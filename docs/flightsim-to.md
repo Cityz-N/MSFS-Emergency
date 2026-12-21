@@ -158,7 +158,7 @@ English only. The voices can be removed again with one button.
 <details>
 <summary><b>Updating and removing</b></summary>
 
-**Update:** close MSFS, quit MSFS Emergency from its icon next to the clock, delete the `msfs-emergency` folder and extract the new version. Your settings, history, vehicles and voices are kept.
+**Update:** close MSFS, quit MSFS Emergency from its icon next to the clock, delete the `msfs-emergency` folder and extract the new version. Your settings, history, vehicles and voices are kept. If an update changes the vehicles, the panel and the settings ask you to press **Make them again**.
 
 **Remove:** close MSFS, turn off **Start with the simulator** if you use it, and press **Remove them** for the vehicles and **Remove voices** for the voices. Then quit the program and delete the folder.
 

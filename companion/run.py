@@ -454,6 +454,11 @@ class App:
             row(False, "In the simulator", "it did not find some vehicles. Restart the simulator: it only finds new ones when it starts. If you link add-ons one by one, link msfs-emergency-vehicles too")
         else:
             row(True if connected else None, "In the simulator", "connected" if connected else "it is running, but not connected yet. Load a flight and check again" if running else "not running. That is fine for making the vehicles")
+        v = self.voices.snapshot() if getattr(self, "voices", None) else None
+        if v:                                   # optional: only an error counts as a problem
+            row(False if v["error"] else (True if v["on"] else None) if v["there"] else None, "Voices",
+                v["error"] if v["error"] else ("installed and on" if v["on"] else "installed, switched off. Turn on Speak the messages") if v["there"] else
+                "not downloaded. They are optional: Download voices, below")
         return {"rows": rows, "report": self.papers(rows)}
 
     def papers(self, rows):
