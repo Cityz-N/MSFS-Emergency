@@ -73,7 +73,6 @@ Events
 - When an event is over, the services leave by themselves
 
 Settings
-- GateFinder is only mentioned if you use it
 - The icon follows the colours of the custom theme
 
 ## 1.0.3

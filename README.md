@@ -145,7 +145,8 @@ Something missing? Press **Check my setup** on the same page: it shows what to f
 <summary><b>Voices</b></summary>
 
 - **Who speaks:** first officer, purser, cabin crew, fire chief, paramedics, police, engineers and more
-- **How they sound:** by intercom, headset, phone or satellite call, faster when it is urgent
+- **How they sound:** by intercom, headset, phone or satellite call. The more serious the event, the faster and more pressing they speak; in an emergency, short and to the point, like a real crew report
+- **Volume:** its own slider, separate from the other sounds
 - **When:** only after you open the panel or the pop-up, never by themselves
 - **Say again:** repeats the last message
 - **Captain:** speaks the answers you choose. Male, female or off
@@ -229,4 +230,4 @@ Tests: `test_app.py`, `test_voices.py`, `test_events.py`, `test_simbrief.py`, `t
 
 [MIT](LICENSE). The font is [Selawik](https://github.com/microsoft/Selawik) by Microsoft, SIL Open Font License (its licence is next to the font). Siren, engine, water and radio recordings by Joseph Sardin, [BigSoundBank](https://bigsoundbank.com), CC0 (see `companion/sounds/CREDITS.txt`).
 
-Not affiliated with Microsoft, Asobo, FSDreamTeam, Hype Performance Group, SimBrief, GateFinder, VATSIM or IVAO. For flight simulation only.
+Not affiliated with Microsoft, Asobo, FSDreamTeam, Hype Performance Group, SimBrief, VATSIM or IVAO. For flight simulation only.
