@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+*.spec
+
+# PyInstaller work folder and the finished downloads
+build/
+dist/
+
+# comes with the MSFS SDK, not ours to put here
+SimConnect.dll
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

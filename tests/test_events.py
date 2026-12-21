@@ -1,0 +1,394 @@
+"""Events: where the aircraft is, the conversations, the history. No simulator needed."""
+import json
+import re
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "companion"))
+import events  # noqa: E402
+
+bad = 0
+
+
+def check(ok, what):
+    global bad
+    bad += not ok
+    print("  ok  " if ok else "  FAIL", what)
+
+
+def ac(**k):
+    return {"lat": 49.0, "lon": 2.5, "hdg": 0, "gs": 0.0, "ground": True, "engines": True, "brake": True, "agl": 0, "vs": 0, **k}
+
+
+print("Where the aircraft is")
+for name, a, place, flown, want in [
+        ("parked at the stand", ac(), "stand", False, "g"), ("at the stand, engines running, no brake", ac(brake=False), "stand", False, "o"),
+        ("stopped on the runway with the brake set", ac(), "runway", False, "h"), ("stopped on a taxiway with the brake set", ac(), "", False, "o"),
+        ("engines off away from any known stand", ac(engines=False), "", False, "g"), ("taxiing", ac(gs=12, brake=False), "", False, "o"),
+        ("take-off run", ac(gs=90, brake=False), "runway", False, None), ("on the runway after landing", ac(), "runway", True, "i"),
+        ("taxiway after landing, brake set", ac(), "", True, "i"), ("stand after landing", ac(), "stand", True, "p")]:
+    p = events.Phase()
+    p.flown = flown
+    got = p.tick(a, 1, place)
+    check(got == want, f"{name}: {got}")
+
+print("Stories only where they make sense")
+GATE = ("jetway", "boarding stairs", "at the gate", "next stand", "your stand")
+d = events.Director(seed=1)
+for x in d.all:
+    if any(g in x["text"].lower() for g in GATE) and set(x["ph"]) & set("oh") and x["cat"] not in ("pax", "dis"):
+        check(False, f"gate story allowed on the way to the runway: {x['title']}")
+wrong = 0
+for ph in events.PHASES:
+    for cat in [None, *events.CATS]:
+        for _ in range(60):
+            x = d.choose(cat, ph)
+            wrong += bool(x and ph not in x["ph"])
+check(not wrong, "a chosen kind never gives a story from another part of the flight")
+check(all(d.choose(None, ph) for ph in events.PHASES), "every part of the flight has stories")
+d = events.Director(seed=1)
+d.tick(ac(), 1, {}, "runway")
+check(d.last == "h" and not d.plan_event("now", "unr", "unr-refuses-to-leave"), "on the runway, 'Refuses to leave' is refused")
+check(d.plan_event("now", "unr") and "h" in d.s["active"]["ph"], f"on the runway: {d.s['active']['title']}")
+check("tower" in d.snapshot()["active"]["advice"].lower(), "the advice fits the runway")
+d = events.Director(seed=1)
+check(d.plan_event("now"), "works before the simulator has sent anything")
+
+print("Conversations")
+trees, cats, titles, extra = events.read_talk()
+names = {x["title"] for x in d.all}
+check(not [t for t in titles if t not in names], f"every named story exists {[t for t in titles if t not in names]}")
+check(all(x["tree"] or x["title"] in titles or x["cat"] + str(x["sev"]) in cats or x["cat"] in cats for x in d.all), "every story has a conversation")
+check(not [x["title"] for x in d.all if x["tree"] and x["tree"] not in trees] and len(d.all) >= 1000 and len({x["id"] for x in d.all}) == len(d.all), f"{len(d.all)} stories, all different")
+check(not [x["title"] for x in d.all if re.search("hijack", x["title"] + x["text"], re.I)], "no hijacks")
+check(all(e["better"] and e["same"] and e["worse"] for e in extra.values() if e["role"] == "for"), "every conversation has news: better, worse and unchanged")
+for tn, t in trees.items():
+    role = extra[tn]["role"]
+    used = {"open" if role == "aside" else "start"} | {extra[tn]["crisis"]} - {""} | {n["when"][2:] for n in t.values() if n["when"][0] == "v"} | {x for n in t.values() for q in n["ask"] + [{"to": n["next"] or []}] for x, _ in q["to"]}
+    problems = [f"{a} unknown" for a in used - set(t)] + [f"{a} never used" for a in set(t) - used] + [f"settled {a}" for a in extra[tn]["settled"] - set(t)]
+    for k, n in t.items():
+        if ("end" in n["flags"]) == bool(n["ask"] or n["next"]):
+            problems.append(f"{k} has no way on, or goes on after the end")
+    # an end can be reached from everywhere, and lines without a question never run in circles
+    good = {k for k, n in t.items() if "end" in n["flags"]}
+    while True:
+        more = {k for k, n in t.items() if k not in good and any(x in good for q in n["ask"] + [{"to": n["next"] or []}] for x, _ in q["to"])}
+        if not more:
+            break
+        good |= more
+    problems += [f"{k} never ends" for k in set(t) - good]
+    if problems:
+        check(False, f"{tn}: {problems}")
+units = {"crash", "engine", "ambulance", "police", "command", "ops", "bus"}
+for tn, t in trees.items():
+    for n in t.values():
+        for q in n["ask"]:
+            for a in q["acts"]:
+                ok = a in ("+call", "+evac", "+alt", "+course:land", "+course:continue", "+open:simbrief") and (a != "+open:simbrief" or t[q["to"][0][0]] is n and "patient" in n["flags"]) or a.startswith("+later:") and a[7:] in trees or a.startswith("+call:") and all(p.split("=")[0] in units and p.split("=")[1].isdigit() for p in a[6:].split(","))
+                if not ok:
+                    check(False, f"{tn}: action {a}")
+
+steps, longest, shown, ends, few = [], 0, 0, {}, []
+t0 = time.time()
+for seed in range(6):
+    d = events.Director(seed=seed)
+    for x in d.all:
+        for ph in x["ph"]:
+            d.phase.flown, d.phase.cur, d.phase.t, d.last = ph in "crdip", ph, 0.0, ph
+            here = {"g": (ac(), "stand"), "o": (ac(gs=10, brake=False), ""), "h": (ac(), "runway"), "i": (ac(gs=10, brake=False), ""), "p": (ac(), "stand"),
+                    "c": (ac(ground=False, gs=250, agl=9000, vs=1500), ""), "r": (ac(ground=False, gs=450, agl=35000), ""), "d": (ac(ground=False, gs=250, agl=9000, vs=-1500), "")}[ph]
+            d.ac = here[0]
+            d.s["flight"] = "cargo" if x["kind"] == "F" else "pax"
+            d.fire(x)
+            first = d.answers()
+            tree = d.trees[d.s["active"]["tree"]]
+            fit = sum(ph in q["ph"] and d.fits_flight(q) for q in tree["start"]["ask"])
+            if fit < 2 and seed == 0:
+                few.append(f"{x['title']} ({ph})")
+            shown = max(shown, len(first))
+            n = 0
+            for _ in range(2000):
+                a = d.s["active"]
+                if a["end"]:
+                    break
+                ans = [x for x in d.answers() if not d.opener(d.node()["ask"][x[0]])]
+                if ans:
+                    d.answer(d.rng.choice(ans)[0])
+                    n += 1
+                else:
+                    if a["wait"] and a["wait"]["for"] in "dlp" and ph not in "goh" and d.rng.random() < 0.15:
+                        d.follow(a, 30, "p")
+                    else:
+                        d.rng.random() < 0.2 and d.ask_news()
+                        d.follow(a, 30, ph)
+            steps.append(n)
+            longest = max(longest, n)
+            ends[d.s["active"]["end"]] = ends.get(d.s["active"]["end"], 0) + 1
+            if any("{" in l["text"] for l in d.s["active"]["talk"]) or "{" in d.s["active"]["text"]:
+                check(False, f"unfilled word in {x['title']}")
+            d.wish.clear()
+check("" not in ends, f"{len(steps)} random conversations all ended: {ends}")
+check(longest < 30 and shown <= 5, f"on average {sum(steps) / len(steps):.1f} decisions, at most {longest}; at most {shown} answers at a time")
+check(not few, f"at least two fitting answers at the start of every story {few[:8]}")
+print(f"       ({time.time() - t0:.1f} s)")
+
+print("Your example: restrain and keep on board")
+d = events.Director(seed=4)
+cruise = ac(ground=False, gs=450, agl=35000)
+d.phase.flown = True
+d.tick(cruise, 1)
+d.fire(next(x for x in d.all if x["title"] == "Drunk and aggressive"))
+i = next(i for i, l in d.answers() if "Restrain" in l)
+d.answer(i)
+for _ in range(400):
+    if d.s["active"]["end"]:
+        break
+    a = d.answers()
+    if a:
+        d.answer(a[0][0])
+    d.tick(ac(gs=10, brake=False) if d.s["active"]["wait"] and d.s["active"]["wait"]["for"] == "d" else cruise, 20)
+for l in d.s["active"]["talk"]:
+    print("      ", ("YOU: " if l["me"] else l["by"] + ": ") + l["text"])
+check(d.wish == [{"police": 2}] and d.snapshot()["active"]["off"]["who"] == "police", f"police called {d.wish}, and the Cabin tab knows it")
+d.handed_over()
+check(d.snapshot()["active"]["end"] and not d.snapshot()["active"]["off"]["who"], "handed over: the story is finished")
+
+print("No answer, short final, gate stories in the air")
+d = events.Director(seed=2)
+d.phase.flown = True
+d.tick(cruise, 1)
+d.fire(next(x for x in d.all if x["title"] == "Chest pain"))
+for _ in range(230):
+    d.tick(cruise, 1)
+talk = d.s["active"]["talk"]
+check(talk[0]["text"] in events.HURRY[3] and talk[1]["by"] == "Cabin crew decided", f"an emergency is pressing: '{talk[0]['text']}', and after three and a half minutes the crew decides")
+d.s["active"].update(stack=[])
+n = len(d.s["active"]["talk"])
+for _ in range(3000):
+    d.tick(ac(ground=False, gs=140, agl=1500, vs=-700), 1)
+check(len(d.s["active"]["talk"]) == n, "nothing new below 3000 ft")
+d = events.Director(seed=2)
+d.tick(ac(), 1, {}, "stand")
+d.fire(next(x for x in d.all if x["title"] == "Refuses to leave"))
+d.tick(ac(ground=False, gs=250, agl=9000, vs=1500), 1)
+check(d.s["active"]["end"] != "", "a gate story does not follow the aircraft into the air")
+
+print("News, other callers, consequences")
+kinds, aside, crisis, t0 = {}, 0, 0, time.time()
+for seed in range(300):
+    d = events.Director(seed=seed)
+    d.phase.flown = True
+    d.tick(cruise, 1)
+    d.fire(next(x for x in d.all if x["title"] == ("Severe abdominal pain", "Engine vibration", "Flaps not equal")[seed % 3]))
+    a = d.s["active"]
+    d.answer(next(i for i, l in d.answers() if l.startswith("Land as soon")) if seed % 3 == 0 else d.answers()[0][0])
+    for _ in range(40):
+        if d.answers():
+            d.answer(d.answers()[-1][0])
+        d.ask_news()
+        d.tick(cruise, 60)
+    for l in a["talk"]:
+        if not l["me"]:
+            k = {1: "worse", -1: "better", 0: "same"}[l["worse"]]
+            kinds[k] = kinds.get(k, 0) + 1
+    aside += a["asides"] > 0
+    crisis += a["crisis"]
+check(all(kinds.get(k, 0) > 150 for k in ("better", "worse", "same")), f"asked for news during 40 minutes, 300 times: {kinds}, other callers in {aside}, a turn for the worse in {crisis} ({time.time() - t0:.0f} s)")
+d = events.Director(seed=5)
+d.phase.flown = True
+d.tick(cruise, 1)
+d.fire(next(x for x in d.all if x["title"] == "Cabin pressure lost"))
+d.answer(0)
+d.tick(ac(ground=False, gs=400, agl=33000, vs=-3500), 5)
+check("level" in d.s["active"]["path"], "pressure: the crew sees that you really descend")
+d.fire(next(x for x in d.all if x["title"] == "Cabin pressure lost"))
+d.answer(0)
+for _ in range(170):
+    d.tick(cruise, 1)
+check(d.s["active"]["hurt"] and d.s["active"]["node"] == "nodescent", "and what happens if you do not")
+check(not [1 for _ in range(400) if (lambda x: x["tree"] in ("gear", "flaps") and "r" not in x["ph"])(d.choose("avi", "d"))], "no landing gear stories at cruising level")
+d.ac = ac(ground=False, agl=5000, gs=200)
+check(not [1 for _ in range(400) if d.choose("avi", "c")["tree"] == "pressure"], "no loss of pressure at 5000 ft")
+back = {}
+for seed in range(120):
+    d = events.Director(seed=seed)
+    d.phase.flown = True
+    d.tick(cruise, 1, {"dest_pos": (60.0, 2.5)})
+    d.fire(next(x for x in d.all if x["title"] == "Engine failure"))
+    d.answer(next(i for i, l in d.answers() if l.startswith("Land as soon")))
+    for k in range(700):
+        if d.answers():
+            d.answer(d.answers()[0][0])
+        d.tick(ac(engines=False), 10, {"dest_pos": (60.0, 2.5)}, "stand")
+        if d.s["active"] and d.s["active"]["cat"] == "fol":
+            back[d.s["active"]["title"]] = back.get(d.s["active"]["title"], 0) + (d.s["active"]["node"] == "start")
+check(len(back) >= 5 and back.get("Why did you divert?"), f"afterwards, at the gate: {list(back)}")
+d.tick(ac(engines=False), 1, {"dest_pos": (49.0, 2.5)}, "stand")
+n = d.s["count"]
+d.come_back({"tree": "f_whydivert", "words": {}, "dest": (49.0, 2.5)})
+check(d.s["count"] == n, "nobody asks why you diverted when you landed at your destination")
+
+print("Changing the route in SimBrief")
+for ph, here, where in (("g", ac(), "stand"), ("r", cruise, "")):
+    d = events.Director(seed=1)
+    d.phase.flown = ph == "r"
+    d.tick(here, 1, {}, where)
+    d.fire(next(x for x in d.all if x["title"] == "Airspace closed on your route"))
+    d.answer(0)
+    a = d.s["active"]
+    first = d.snapshot()["active"]["answers"][0]
+    said = len(a["talk"])
+    check(first[2] == "simbrief" and d.answer(first[0]) and d.answer(first[0]) and d.opens == ["simbrief"] * 2 and len(a["talk"]) == said and len(d.answers()) == 3, f"{events.PHASES[ph]}: the button opens the plan, as often as needed, and the question stays open")
+    for _ in range(40):
+        d.tick(here, 60, {}, where)
+    check(a["node"] == "accept" and not [t for t in a["talk"][said:] if t["text"] in sum(events.HURRY.values(), ())], "40 minutes later nobody has pressed or decided")
+    e = d.answers()
+    d.answer(next(i for i, l in e if l == "The route is changed"))
+    for _ in range(12):
+        d.tick(here, 60, {}, where)
+    check({"changed"} <= set(a["path"]) and {"filed", "level"} & set(a["path"]), "confirmed: the story goes on")
+d.fire(next(x for x in d.all if x["title"] == "Airspace closed on your route"))
+d.answer(0)
+for _ in range(50):
+    d.tick(cruise, 60)
+check("byhand" in d.s["active"]["path"], "never confirmed: after 45 minutes dispatch files it")
+
+print("Cancel and report")
+with tempfile.TemporaryDirectory() as f:
+    d = events.Director(Path(f) / "events.json", seed=3)
+    d.phase.flown = True
+    d.tick(cruise, 1)
+    for x in d.all:
+        d.fire(x)
+        d.remember("f_call", d.s["active"])
+        if d.answers():
+            d.answer(d.answers()[0][0])
+        d.close(cancel=True)
+    check(d.s["active"] is None and not d.s["later"] and {e["end"] for e in d.history} <= {"Cancelled by you", "It is settled", "It ended well", "It ended, with some trouble"}, "every story can be cancelled at any time, and nothing of it comes back")
+    d.fire(d.all[0])
+    check(d.report() and not d.report() and d.snapshot()["active"]["reported"], "reported once from the card")
+    d.close()
+    check(d.history[-1].get("reported") and not d.report(d.history[-1]["n"]), "still marked in the history")
+    n = d.history[-2]["n"]
+    check(d.report(n) and events.Director(Path(f) / "events.json").past(n)["reported"], "and from the history")
+    text = (Path(f) / "reports.txt").read_text(encoding="utf-8")
+    check(text.count("## ") == 2 and "agl 35000" in text and "conversation: " in text, "reports.txt has what is needed to fix them")
+    print("      ", text.splitlines()[0])
+
+print("After something serious")
+def after(title_cat, sev, course="", cancel=False, seed=3, hours=1.5, worse=0):
+    """How many events come by chance on 'busy' in the time after one of this kind."""
+    d = events.Director(seed=seed)
+    d.set_rate("busy")
+    d.phase.flown = True
+    d.tick(cruise, 1)
+    d.fire(next(x for x in d.all if x["cat"] == title_cat and x["sev"] == sev and "r" in x["ph"]))
+    d.s["active"].update(course=course, turns=[0, worse])
+    if not cancel:
+        d.finish()
+        d.s["later"] = []
+    d.close(cancel=cancel)
+    n, first = 0, None
+    for t in range(int(hours * 360)):
+        d.tick(cruise, 10)
+        if d.s["active"]:
+            n, first = n + 1, first or t / 6
+            d.close(cancel=True)
+    return n, first or 1e9
+rs = range(12)
+check(all(after("fir", 3, seed=k, hours=6)[0] == 0 for k in rs), "a fire in flight: nothing new for the rest of it, even on 'busy'")
+check(all(after("med", 2, "land", seed=k, hours=6)[0] == 0 for k in rs), "diverting: nothing new")
+check(all(after("med", 3, seed=k, hours=6, worse=1)[0] == 0 for k in rs), "a patient who got worse: nothing new")
+m3, m2, m1, c = ([after(*a, seed=k, hours=8, **kw) for k in rs] for a, kw in ((("med", 3), {}), (("med", 2), {}), (("med", 1), {}), (("fir", 3), {"cancel": True})))
+check(min(x[1] for x in m3) >= 60 and sum(x[0] for x in m3) > 12, f"an emergency that ended well: quiet for an hour, then as usual ({min(x[1] for x in m3):.0f} min)")
+check(min(x[1] for x in m2) >= 25 and sum(x[0] for x in m2) > 12, f"an urgent one: quiet for 25 minutes ({min(x[1] for x in m2):.0f} min)")
+check(sum(x[0] for x in m1) > 12 and sum(x[0] for x in c) > 12, "a small one, or one cancelled: as usual")
+d = events.Director(seed=2)
+d.phase.flown = True
+d.tick(cruise, 1)
+d.fire(next(x for x in d.all if x["cat"] == "fir" and x["sev"] == 3 and "r" in x["ph"]))
+n = d.s["active"]["n"]
+d.plan_event(1, "med")
+for _ in range(200):
+    d.tick(cruise, 1)
+check(d.s["active"]["n"] == n and d.s["planned"], "what was planned does not cut off a fire")
+d.finish()
+d.s["later"] = []
+d.s["active"]["off"]["who"] = ""
+d.tick(cruise, 1)
+check(d.s["active"]["n"] == n + 1 and not d.s["planned"], "it comes afterwards")
+d.close(cancel=True)
+check(d.calm() is not None, "cancelling the small one keeps the quiet after the big one")
+d.phase.flown = False
+check(d.calm() is None, "a new flight starts afresh")
+
+print("Emergencies per flight, and what the panel says")
+def grave(limit, hours=60):
+    d = events.Director(seed=5)
+    d.set_rate("busy")
+    d.set_limit(limit)
+    d.phase.flown, d.s["hours"], n = True, 20.0, 0
+    for _ in range(hours * 60):
+        d.tick(cruise, 60)
+        if d.s["active"]:
+            n += d.s["active"]["sev"] == 3
+            d.s["active"].update(sev=1, worst=1)         # no quiet time here: only the limit is tested
+            d.close()
+    return n
+g0, g1, g2, gx = grave(0), grave(1), grave(2), grave(None)
+check((g0, g1, g2) == (0, 1, 2) and gx > 3, f"none, one, two, no limit: {g0}, {g1}, {g2}, {gx}")
+d = events.Director(seed=5)
+d.phase.flown = True
+d.tick(cruise, 1)
+fire = next(x for x in d.all if x["cat"] == "fir" and x["sev"] == 3 and "r" in x["ph"])
+d.fire(fire)
+check(d.s["grave"]["n"] == 1 and d.snapshot()["quiet"] is None, "counted, and no quiet message while it goes on")
+d.finish()
+q = d.snapshot()["quiet"]
+check(q and q["rest"] and q["title"] == d.s["active"]["title"], "the panel knows why it is quiet")
+d.close(cancel=True)
+check(d.s["grave"]["n"] == 0 and d.snapshot()["quiet"] is None, "a cancelled one does not count")
+d.fire(fire)
+d.close()
+d.phase.flown = False
+d.tick(ac(), 1, {}, "stand")
+check(d.s["grave"]["n"] == 0, "the next flight starts at zero")
+with tempfile.TemporaryDirectory() as f:
+    d = events.Director(Path(f) / "events.json", seed=1)
+    d.tick(cruise, 1)
+    d.fire(d.choose(None, "r"))
+    d.report(why="moment")
+    check("why: Wrong moment" in (Path(f) / "reports.txt").read_text(encoding="utf-8"), "a report says what is wrong")
+
+print("History and restarts")
+with tempfile.TemporaryDirectory() as f:
+    p = Path(f) / "events.json"
+    p.write_text(json.dumps({"hours": 5, "count": 2, "log": [{"n": 1, "cat": "unr", "kind": "Unruly passenger", "title": "Old one", "text": "x", "time": 1.0, "sev": 2}],
+                             "active": {"n": 2, "cat": "unr", "steps": []}}), encoding="utf-8")
+    d = events.Director(p, seed=1)
+    check(d.s["active"] is None and [e["title"] for e in d.history] == ["Old one"], "events from 0.2.1 are kept")
+    d.phase.flown = True
+    for k in range(20):
+        d.tick(cruise, 1, {"origin": "LFPG", "dest": "EGLL"})
+        d.fire(d.choose(None, "r"))
+        d.answer(d.answers()[0][0])
+    e = events.Director(p, seed=1)
+    check(e.s["active"]["talk"] == d.s["active"]["talk"] and e.answers() == d.answers(), "a restart continues the conversation")
+    d.close()
+    e = events.Director(p, seed=1)
+    pg = e.pages()
+    check(pg["total"] == 21 and pg["pages"] == 3 and len(pg["rows"]) == 8 and pg["rows"][0]["n"] == 22 and pg["rows"][0]["flight"] == "LFPG - EGLL", f"history: {pg['total']} events on {pg['pages']} pages")
+    check(e.past(10)["talk"], "an old event opens with its conversation")
+    check(len(e.pages(page=99)["rows"]) > 0 and all(r["cat"] == pg["rows"][0]["cat"] for r in e.pages(pg["rows"][0]["cat"])["rows"]), "pages and filter")
+    print(f"       {(Path(f) / 'history.jsonl').stat().st_size / 21:.0f} bytes per event")
+    events.KEEP = 5
+    for k in range(101):
+        d.fire(d.choose(None, "r"))
+        d.close()
+    check(5 <= len(d.history) <= 105 and len((Path(f) / "history.jsonl").read_text().splitlines()) == len(d.history), "old ones are dropped at the limit")
+    d.forget()
+    check(events.Director(p).pages()["total"] == 0, "clear")
+print("FAILED" if bad else "all passed")
+sys.exit(bool(bad))

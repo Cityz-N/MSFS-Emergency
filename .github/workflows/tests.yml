@@ -1,0 +1,20 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -X utf8 tests/test_events.py
+      - run: python -X utf8 tests/test_app.py
+      - run: python -X utf8 tests/test_look.py
+      - run: python -X utf8 tests/test_simstart.py
+      - run: python -X utf8 tests/test_simbrief.py
+      - run: python -X utf8 tests/test_voices.py

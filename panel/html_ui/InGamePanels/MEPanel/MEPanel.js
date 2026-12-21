@@ -1,0 +1,899 @@
+/* MSFS Emergency panel. Talks to the companion on http://127.0.0.1:8802.
+   ES5 on purpose: the sim's browser is old. No text fields, so the sim never loses its keyboard. */
+(function () {
+  "use strict";
+  var API = "http://127.0.0.1:8802";
+  var KINDS = [["crash", "Airport fire truck"], ["engine", "City fire engine"], ["ambulance", "Ambulance"], ["police", "Police car"],
+               ["command", "Command"], ["ops", "Airport ops"], ["engineer", "Engineers"], ["bus", "Bus"]];
+  var COLOURS = { crash: "#ff7b4a", engine: "#ff5f5f", ambulance: "#f4f4f4", police: "#5b8cff", command: "#c58cff", ops: "#f5c542", engineer: "#ff9f43", bus: "#55cfa0", stairs: "#b9c0cc" };
+  var PHASES = { armed: "Waiting until you are in range", deploying: "On the way", ready: "Ready and waiting", following: "Following you",
+                 onscene: "Around the aircraft", leaving: "Going back to base", salute: "Water salute" };
+  var HINTS = { runway: "Crews wait at the holding points along the runway, follow you when you land, and surround the aircraft when you stop.",
+                gate: "Crews wait beside your stand and move in when you have parked.",
+                now: "Taxiing: they catch up and follow you. Stopped: they surround the aircraft." };
+
+  function el(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function load(key, fallback) {
+    try {
+      var v = (typeof GetStoredData === "function") ? GetStoredData(key) : window.localStorage.getItem(key);
+      return v ? JSON.parse(v) : fallback;
+    } catch (e) { return fallback; }
+  }
+  function save(key, value) {
+    try {
+      var s = JSON.stringify(value);
+      if (typeof SetStoredData === "function") SetStoredData(key, s); else window.localStorage.setItem(key, s);
+    } catch (e) { /* ignore */ }
+  }
+  function show(node, on) { node.classList.toggle("hidden", !on); }
+  /* only touch the page when something changed: redrawing on every poll would swallow clicks */
+  function html(node, s) { if (node._html !== s) { node._html = s; node.innerHTML = s; } }
+  function text(id, s) { var n = el(id); if (n._text !== s) { n._text = s; n.textContent = s; } }
+  function pick(t, attr) {
+    while (t && t !== document) {
+      if (t.getAttribute && t.getAttribute(attr) !== null) return t.getAttribute(attr);
+      t = t.parentNode;
+    }
+    return null;
+  }
+  function up2(t, id) { while (t) { if (t.id === id) return true; t = t.parentNode; } return false; }
+  function tap(node, fn) { node.addEventListener("click", fn); }
+
+  var S = null, MAP = null, mapKey = "", mapBusy = false, open = false, tab = "dispatch", lastError = 0, timer = null;
+  var prefs = load("MSFSEM_PREFS", null) || {};
+  var want = prefs.want || { crash: 1, engine: 1, ambulance: 1, police: 1, command: 0, ops: 0, bus: 0 };
+  var mode = prefs.mode || "now", runway = null, stand = null, group = null, page = 0;
+  var place_ = "ahead", picking = false, pan = null, medWho = "medic", STORIES = null, evCat = "", evId = "", evPage = 0, evWhen = "now", allTalk = false, medKey = "";
+  var peek = null, peekSeen = "", peekTimer = null, peekHover = false, lastRight = 0;     // peek: { mode: "news" or "hand", key }
+  var medExit = "", ARR = null, arrAt = "", arrTime = 0, arrGroup = "", arrPage = 0;     // ARR: runways and stands where the services can wait
+  var medN = 1, medHow = "walk", zoom = prefs.zoom2 || 4, fold = prefs.fold || {};
+
+  function remember() { save("MSFSEM_PREFS", { want: want, mode: mode, zoom2: zoom, fold: fold, nocars: prefs.nocars, remade: prefs.remade }); }
+
+  // ------------------------------------------------------------ appearance
+  var LOOK = load("MSFSEM_LOOK", null), lookKey = "", PAL = { light: false };
+  function rgbOf(h) { return [parseInt(h.substr(1, 2), 16) || 0, parseInt(h.substr(3, 2), 16) || 0, parseInt(h.substr(5, 2), 16) || 0]; }
+  function hexOf(c) { for (var o = "#", i = 0; i < 3; i++) o += ("0" + Math.max(0, Math.min(255, Math.round(c[i]))).toString(16)).slice(-2); return o; }
+  function rgba(h, a) { return "rgba(" + rgbOf(h).join(", ") + ", " + a + ")"; }
+  function mixHex(a, b, t) { var x = rgbOf(a), y = rgbOf(b); return hexOf([x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t]); }
+  function lum(h) {
+    var c = rgbOf(h), i;
+    for (i = 0; i < 3; i++) { c[i] /= 255; c[i] = c[i] <= 0.03928 ? c[i] / 12.92 : Math.pow((c[i] + 0.055) / 1.055, 2.4); }
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  function applyLook() {
+    if (S && S.look) LOOK = S.look;
+    if (!LOOK || !LOOK.v) { el("em-root").className = "dark"; return; }
+    var c = LOOK.v, key = JSON.stringify(c) + LOOK.scale + LOOK.glass + LOOK.anim, tag = el("em-look-style"), back = c.grad ? mixHex(c.bg, c.bg2, 0.5) : c.bg;
+    if (key === lookKey) return;
+    var sized = lookKey && LOOK.scale !== applyLook.scale;
+    lookKey = key; applyLook.scale = LOOK.scale;
+    save("MSFSEM_LOOK", LOOK);
+    if (!tag) { tag = document.createElement("style"); tag.id = "em-look-style"; document.head.appendChild(tag); }
+    var light = lum(back) > 0.4, soft = mixHex(c.box, c.text, 0.1), half = c.grad_size / 2, R = "#em-root.lk";
+    PAL = { light: light, taxi: mixHex(c.box, c.text, 0.22), stand: mixHex(c.box, c.text, 0.1), road: mixHex(c.box, "#f5b14c", 0.3), runway: mixHex(c.box, c.text, 0.34),
+            text: c.text, muted: mixHex(c.text, c.box, 0.35), accent: lum(c.accent) > lum(c.box) === lum(c.text) > lum(c.box) ? c.accent : c.text };
+    tag.textContent = R + " { --bg: " + rgba(c.bg, c.alpha) + "; --surface: " + rgba(c.box, c.box_alpha) + "; --surface-2: " + rgba(soft, Math.max(0.12, c.box_alpha)) +
+      "; --line: " + rgba(mixHex(c.box, c.text, 0.2), Math.max(0.3, c.box_alpha)) + "; --text: " + c.text + "; --muted: " + mixHex(mixHex(c.text, c.accent, 0.35), back, 0.05 + 0.2 * c.alpha) +
+      "; --accent: " + c.accent + "; --accent-soft: " + rgba(c.accent, 0.18) + "; --on-accent: " + (lum(c.accent) > 0.3 ? "#0b1020" : "#ffffff") +
+      "; --bubble: " + c.icon_bg + "; --bubble-line: " + mixHex(c.icon_bg, c.icon_fg, 0.35) + "; --glyph: " + c.icon_fg + "; --mapbg: " + rgba(c.box, Math.max(0.7, c.box_alpha)) + "; }\n" +
+      R + " #em-bubble.idle { opacity: " + c.icon_idle + "; }\n" + R + " #em-bubble.idle:hover { opacity: 1; }\n" +
+      (c.alpha < 0.6 ? R + " #em-card, " + R + " #em-peek { text-shadow: 0 0 0.25em " + back + ", 0 0 0.5em " + back + "; }\n" +
+        R + " .em-btn.primary, " + R + " .em-seg-btn.on, " + R + " .em-chip.on { text-shadow: none; }\n" : "") +
+      (c.grad ? R + " #em-card, " + R + " #em-peek { background-color: transparent; background-image: linear-gradient(" + c.grad_dir + "deg, " + rgba(c.bg, c.alpha) + " " + (50 - half) + "%, " +
+        rgba(c.bg2, c.alpha) + " " + (50 + half) + "%); }\n" : "");
+    el("em-root").className = (light ? "light" : "dark") + " lk" + (LOOK.glass ? " glass" : "") + (LOOK.anim ? " anim" : "");
+    if (sized) scale();
+  }
+  function sendLook(q) { q.cmd = "look"; act(q); }
+
+  // ------------------------------------------------------------ companion
+  function request(method, path, body, done) {
+    var x = new XMLHttpRequest();
+    x.open(method, API + path, true);
+    x.timeout = 4000;
+    x.onload = function () { var r = null; try { r = JSON.parse(x.responseText); } catch (e) { /* bad answer */ } done(x.status === 200 ? r : null); };
+    x.onerror = x.ontimeout = function () { done(null); };
+    if (body) { x.setRequestHeader("Content-Type", "application/json"); x.send(JSON.stringify(body)); } else x.send();
+  }
+  function act(body) { request("POST", "/api/do", body, function () { setTimeout(poll, 120); }); }
+  function poll() {
+    clearTimeout(timer);
+    request("GET", "/api/state?see=" + (open || peek && peek.mode === "hand" ? 1 : 0), null, function (r) {
+      S = r;
+      if (!r) lastError = Date.now(); else checkMap();
+      render();
+      clearTimeout(timer);
+      timer = setTimeout(poll, !r ? 4000 : open ? (tab === "map" ? 250 : 700) : 2500);
+    });
+  }
+  function checkMap() {
+    var k = S.map + (S.airport ? S.airport.icao + S.airport.source : "-") + "|" + (S.aircraft ? S.aircraft.type + S.aircraft.n_engines : "");
+    if (!open || k === mapKey || mapBusy || !S.airport) return;
+    mapBusy = true;
+    request("GET", "/api/map", null, function (r) {
+      mapBusy = false;
+      if (!r) return;
+      mapKey = k; MAP = r; group = null; page = 0;
+      var i, ok = false;
+      for (i = 0; i < r.stands.length; i++) if (r.stands[i].name === stand) ok = true;
+      if (!ok) stand = null;
+      for (ok = false, i = 0; i < r.runways.length; i++) if (r.runways[i].name === runway) ok = true;
+      if (!ok) runway = null;
+      render();
+    });
+  }
+
+  /* MSFS 2024 often leaves the last repaint out: a closed card stays on screen, an old tab shines through the next one.
+     So after every change the whole layer is painted a few more times (a background nobody can see, 1 and 2 of 255). */
+  var nudged = 0;
+  function nudge() {
+    var idle = nudged <= 0;
+    nudged = 8;
+    if (idle) requestAnimationFrame(paint);
+  }
+  function paint() {
+    nudged--;
+    el("em-root").style.backgroundColor = nudged <= 0 ? "" : nudged % 2 ? "rgba(0, 0, 0, 0.004)" : "rgba(0, 0, 0, 0.008)";
+    if (nudged > 0) requestAnimationFrame(paint);
+  }
+  function watchPaint() {
+    var root = el("em-root");
+    if (typeof MutationObserver === "function") new MutationObserver(function (list) {
+      for (var i = 0; i < list.length; i++) if (list[i].target !== root || list[i].attributeName === "class") { nudge(); return; }
+    }).observe(root, { childList: true, characterData: true, attributes: true, subtree: true });
+    root.addEventListener("mouseover", nudge); root.addEventListener("mouseout", nudge);
+  }
+
+  // ------------------------------------------------------------ drawing the card
+  function render() {
+    var ok = !!(S && S.connected), a = ok && S.aircraft, ap = ok && S.airport, n = S ? S.units.length : 0, b = el("em-bubble");
+    b.classList.toggle("idle", !open && !n);
+    b.classList.toggle("busy", n > 0);
+    b.classList.toggle("error", !S);
+    var ev = S && S.events.active, news = !!(ev && S.events.unseen);
+    b.classList.toggle("alert", news);
+    b.classList.toggle("s3", news && ev.sev === 3);
+    if (news) b.classList.remove("idle");
+    show(el("em-tabdot"), !!ev);
+    renderPeek(ev, news);
+    show(el("em-count"), n > 0 && !open);
+    text("em-count", String(n));
+    applyLook();
+    if (full() !== render.full) {
+      render.full = full();
+      for (var q = el("em-tabs").children, w = 0; w < q.length; w++) show(q[w], render.full || q[w].getAttribute("data-tab") === "events");
+      show(el("em-sirens"), render.full); show(el("em-instant"), render.full); show(el("em-clear").parentNode, render.full);
+      if (!render.full && tab !== "settings" && tab !== "events") { setTab("events"); return; }
+    }
+    if (S && S.program) {
+      var asked = S.program.panel_reset, seen = load("MSFSEM_RESET", null);
+      if (seen !== asked) { save("MSFSEM_RESET", asked); if (seen !== null) { save("MSFSEM_POS", { x: 0.03, y: 0.36 }); scale(); } }
+    }
+    if (!open) return;
+    el("em-dot").className = "em-dot" + (ok && ap ? " on" : !S ? " err" : "");
+    text("em-where", !S ? "Companion not running" : !ok ? "Waiting for the simulator" : !ap ? "No airport nearby" :
+      ap.icao + (a && a.stand && a.stopped ? ", " + a.stand : "") + (a && a.ground && !a.stopped ? ", taxiing" : a && !a.ground ? ", in flight" : "") + (S.standby ? ", services waiting for you" : ""));
+    renderRemake();
+    for (var moving = false, j = 0; S && j < S.units.length; j++) if (S.units[j].left > 5) moving = true;
+    text("em-phase", S && S.mission ? (S.mission.label ? S.mission.label + ": " : "") + (S.mission.phase === "onscene" && moving ? "Moving in" : PHASES[S.mission.phase] || "") : S && S.connected && S.aircraft && !full() ? S.events.place_name : "");
+    var no = S && S.notices.length ? S.notices[S.notices.length - 1] : null, fresh = no && Date.now() / 1000 - no.t < 12;
+    var msg = !S ? "Start MSFS Emergency.exe, then wait a few seconds." : fresh ? no.text : "";
+    show(el("em-notice"), !!msg);
+    text("em-notice", msg);
+    el("em-notice").classList.toggle("warn", !S || !!(no && no.kind === "warn"));
+    if (!S) return;
+    if (tab === "dispatch") renderDispatch();
+    if (tab === "water") renderWater();
+    if (tab === "medical") renderMedical();
+    if (tab === "events") renderEvents();
+    if (tab === "map") drawMap();
+    if (tab === "settings") renderSettings();
+    renderFolds();
+    var card = el("em-card");
+    if (card.offsetHeight !== card._h) { card._h = card.offsetHeight; replace(); }
+    scrollBar();
+  }
+
+  // ------------------------------------------------------------ events
+  function since(t) { var m = Math.round((Date.now() / 1000 - t) / 60); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; }
+  function talkKey(a) { return a ? a.n + ":" + a.talk.length + (a.end ? "e" : "") : ""; }
+  function armPeek() {                                           // closes by itself: later for news than after a right click
+    clearTimeout(peekTimer);
+    if (peek && !peekHover) peekTimer = setTimeout(function () { if (peek && peek.mode === "news") peekSeen = peek.key; peek = null; render(); }, peek.mode === "news" ? 15000 : 8000);
+  }
+  function closePeek(read) {
+    if (peek && peek.mode === "news") peekSeen = peek.key;
+    peek = null; peekHover = false; clearTimeout(peekTimer);
+    if (read && S && S.events.unseen) act({ cmd: "event", do: "seen" });
+    render();
+  }
+  function rightClick(e, fn) {                                   // mousedown, contextmenu and mouseup can all come for one click, or only one of them
+    if (e.type !== "contextmenu" && e.button !== 2) return;
+    e.preventDefault(); e.stopPropagation();
+    var now = Date.now();
+    if (now - lastRight < 350) return;
+    lastRight = now;
+    fn();
+  }
+  function iconRight() {
+    if (open) { toggle(); return; }
+    if (peek) { closePeek(true); return; }
+    peek = { mode: "hand", key: "" }; armPeek(); render(); poll();
+  }
+  var TREND = { worse: "getting worse", better: "improving", same: "no change" };
+  function pill(a, name) { return '<span class="em-pill s' + a.sev + '">' + esc(name) + (a.trend && !a.end ? ", " + TREND[a.trend] : "") + "</span>"; }
+  function calmText(E) {
+    var q = E.quiet;
+    return !q ? "" : "Quiet after \"" + q.title + "\": nothing new comes by chance " + (q.rest ? "until your next flight." : "for " + q.min + (q.min > 1 ? " more minutes." : " more minute."));
+  }
+  function why(v) {                                              // the answer to "what is unrealistic": null if it was something else
+    if (v === null) return false;
+    asking = null;
+    if (v) act({ cmd: "event", do: "report", why: v });
+    render();
+    return true;
+  }
+  function doing(a) { return a.checking ? "Somebody is having a look" : a.waiting ? "Waiting for news" : a.answers.length && a.answers[0][2] ? "Take your time" : "Your decision" + (a.soon ? ", within " + a.soon + (a.soon > 1 ? " minutes" : " minute") : ""); }
+  var WHY = [["moment", "Wrong moment"], ["flight", "Wrong aircraft or flight"], ["much", "Too much"], ["answer", "Bad answer"], ["never", "Could never happen"], ["other", "Something else"]], asking = null;
+  function small(a) {                                            // always there: ask, cancel, report
+    var i, h = "";
+    if (asking === a.n && !a.reported) {
+      for (i = 0; i < WHY.length; i++) h += '<span data-why="' + WHY[i][0] + '">' + WHY[i][1] + "</span>";
+      return '<div class="em-sub">What is unrealistic about it?</div><div class="em-links">' + h + '<span data-why="">Back</span></div>';
+    }
+    return '<div class="em-links">' + (S.voice && S.voice.again ? '<span data-ev="again">Say again</span>' : "") + (a.can_ask ? '<span data-ev="news">Ask for news</span>' : "") + (a.end ? "" : '<span data-ev="stop">Cancel this event</span>') +
+      (a.reported ? "<i>Reported, thank you</i>" : '<span data-ev="report">Report as unrealistic</span>') + "</div>";
+  }
+  function answer(q) {                                           // one that opens a web page looks different: the question stays open
+    return '<div class="em-btn em-answer' + (q[2] ? " primary" : "") + '" data-answer="' + q[0] + '">' + esc(q[1]) + (q[2] ? " (in the browser)" : "") + "</div>";
+  }
+  function peekBody(a) {
+    var h, i, l, u, way = 0, b = [];
+    if (!S) return { c: "s1", h: '<div class="em-peek-title">Companion not running</div><div class="em-peek-text">Start MSFS Emergency.exe.</div>' };
+    if (a) {
+      l = a.talk.length ? a.talk[a.talk.length - 1] : null;
+      h = '<div class="em-peek-head">' + pill(a, a.kind) + '<span class="grow">' + esc(l ? l.by : a.from) + ", " + since(l ? l.time : a.time) + "</span></div>" +
+        '<div class="em-peek-title">' + esc(a.title) + '</div><div class="em-peek-text">' + esc(l ? l.text : a.text) + (a.end ? "<br>" + esc(a.end) + ". " + esc(a.note) : "") + "</div>";
+      for (i = 0; i < a.answers.length && !a.end; i++) h += answer(a.answers[i]);
+      if (!a.end) h += '<div class="em-sub' + (a.sev === 3 && a.soon ? " hot" : "") + '">' + doing(a) + "</div>";
+      return { c: "s" + a.sev, h: h + small(a) };
+    }
+    for (i = 0; i < S.units.length; i++) if (S.units[i].left > 5) way++;
+    u = S.units.length;
+    if (!full()) return { c: "s1", h: '<div class="em-peek-title">Nothing going on</div><div class="em-peek-text">' + (S.events.planned ? "Planned: " + esc(S.events.planned.what) + ", " + esc(S.events.planned.label.toLowerCase()) : esc(calmText(S.events)) || RATE[S.events.rate]) +
+      '</div><div class="em-row"><div class="em-btn primary grow" data-pk="event">Start an event</div></div>' };
+    h = S.medical ? S.medical.stage + (S.medical.how === "ground" ? "" : ", " + S.medical.left + " of " + S.medical.count + " still on board") : S.salute ? { on: "Water salute", ready: "Salute ready: taxi slowly ahead", moving: "Salute trucks on their way" }[S.salute] :
+      u ? (S.mission && PHASES[S.mission.phase] || "Vehicles out") : S.standby ? "Meeting you after landing" : "Nothing going on";
+    h = '<div class="em-peek-title">' + esc(h) + '</div><div class="em-peek-text">' + (u ? u + (u > 1 ? " vehicles" : " vehicle") + " out" + (way ? ", " + way + " on the way" : "") :
+      S.standby ? esc(names(S.standby)) : S.airport ? "At " + esc(S.airport.icao) + ". " + esc(names(want) || "No vehicles chosen") : "No airport nearby") + "</div>";
+    if (S.medical && S.medical.door) b.push('<div class="em-btn primary grow" data-pk="door">Open the ' + esc(S.medical.name) + "</div>");
+    if (u) b.push('<div class="em-btn grow" data-pk="follow">Follow me</div>', '<div class="em-btn rose grow" data-pk="dismiss">Dismiss</div>');
+    else if (S.airport) b.push('<div class="em-btn primary grow" data-pk="now">Dispatch now</div>');
+    if (!u) b.push('<div class="em-btn grow" data-pk="event">Start an event</div>');
+    return { c: "s1", h: h + '<div class="em-row">' + b.join("") + "</div>" };
+  }
+  function renderPeek(a, news) {
+    var p = el("em-peek"), key = talkKey(a), b, W, x, v;
+    if (open) peek = null;
+    else if (news && key !== peekSeen && (!peek || peek.key !== key)) { peek = { mode: "news", key: key }; armPeek(); }
+    else if (peek && peek.mode === "hand" && peek.key !== key) { peek.key = key; armPeek(); }       // an answer was given, or the story went on
+    show(p, !!peek);
+    if (!peek) return;
+    v = peekBody(a);
+    if (p.className !== v.c) p.className = v.c;
+    html(p, v.h);
+    b = el("em-bubble"); W = window.innerWidth; x = b.offsetLeft + b.offsetWidth + 12;
+    if (x + p.offsetWidth > W - 6) x = b.offsetLeft - p.offsetWidth - 12;
+    p.style.left = Math.max(6, x) + "px";
+    p.style.top = Math.max(6, Math.min(window.innerHeight - p.offsetHeight - 6, b.offsetTop)) + "px";
+  }
+  function names(units) {
+    var out = [], i, k;
+    for (i = 0; i < KINDS.length; i++) { k = units[KINDS[i][0]]; if (k) out.push((k > 1 ? k + " x " : "") + KINDS[i][1].toLowerCase()); }
+    return out.join(", ");
+  }
+  /* services asked for in the air: where will they wait? */
+  function loadArrival() {
+    var key = arrAt || S.events.dest || "";
+    if (ARR && ARR.key === key && (ARR.runways.length || Date.now() - arrTime < 20000)) return;
+    if (loadArrival.busy) return;
+    loadArrival.busy = true; arrTime = Date.now();
+    request("GET", "/api/arrival" + (arrAt ? "?icao=" + arrAt : ""), null, function (r) {
+      loadArrival.busy = false;
+      if (r) { r.key = key; if (!ARR || ARR.key !== key) { arrGroup = ""; arrPage = 0; } ARR = r; render(); replace(); }
+    });
+  }
+  function waitAt(k, v) {
+    var w = S.wait_at && S.wait_at.icao === ARR.icao ? S.wait_at : {}, q = { cmd: "wait", icao: ARR.icao, runway: w.runway || "", stand: w.stand || "" };
+    q[k] = v; S.wait_at = q; act(q); render();
+  }
+  function chip(attr, value, label, on) { return '<div class="em-chip' + (on ? " on" : "") + '" ' + attr + '="' + esc(value) + '">' + esc(label) + "</div>"; }
+  function renderWait(a) {
+    var on = !!S.standby && full(), h, i, w, g, list, per = 12, seen = {}, apts = [], n;
+    show(el("em-wait"), on);
+    if (!on) return;
+    loadArrival();
+    if (!ARR) { html(el("em-wait"), ""); return; }
+    w = S.wait_at && S.wait_at.icao === ARR.icao ? S.wait_at : {};
+    h = '<div class="em-sub">Where should they wait?</div>';
+    if (ARR.dest) apts.push(ARR.dest);
+    for (i = 0; a && i < a.alternates.length; i++) apts.push(a.alternates[i].icao);
+    if (ARR.icao) apts.push(ARR.icao);
+    for (n = "", i = 0; i < apts.length; i++) if (!seen[apts[i]]) { seen[apts[i]] = 1; n += chip("data-arr", apts[i], apts[i], apts[i] === ARR.icao); }
+    if (n) h += '<div class="em-chips">' + n + "</div>";
+    if (!ARR.runways.length) h += '<div class="em-hint">' + (ARR.icao ? "The runways of " + esc(ARR.icao) + " are not known yet. " : "") + "They look for the runway that you line up with.</div>";
+    else {
+      h += '<div class="em-hint">Runway</div><div class="em-chips">' + chip("data-wrwy", "", "Not known yet", !w.runway);
+      for (i = 0; i < ARR.runways.length; i++) h += chip("data-wrwy", ARR.runways[i], ARR.runways[i], ARR.runways[i] === w.runway);
+      h += '</div><div class="em-hint">Gate</div><div class="em-chips">' + chip("data-wgate", "", "Not known yet", !w.stand && !arrGroup);
+      g = groups(ARR.stands);
+      if (!arrGroup && w.stand) arrGroup = w.stand.split(" ").slice(0, -1).join(" ") || "Stand";
+      for (i = 0; i < g.order.length; i++) h += chip("data-wgroup", g.order[i], g.order[i], g.order[i] === arrGroup);
+      h += "</div>";
+      list = g.by[arrGroup] || [];
+      if (list.length) {
+        n = Math.ceil(list.length / per); arrPage = (arrPage + n) % n;
+        h += '<div class="em-chips">';
+        for (i = arrPage * per; i < Math.min(list.length, (arrPage + 1) * per); i++) h += chip("data-wgate", list[i], list[i].split(" ").pop(), list[i] === w.stand);
+        if (n > 1) h += '<div class="em-pager"><div class="em-chip" data-wpage="-1">Back</div><span>' + (arrPage + 1) + " of " + n + '</span><div class="em-chip" data-wpage="1">Next</div></div>';
+        h += "</div>";
+      }
+      h += '<div class="em-hint">' + (w.runway && w.stand ? (a && a.sev === 3 ? "An emergency: everybody waits at the runway and follows you to the gate." : "The fire truck and airport ops wait at the runway, ambulance and police at the gate.") : w.stand ? "Everybody waits beside the gate." : w.runway ? "Everybody waits at the runway." : "Without an answer they wait at the runway that you line up with.") + "</div>";
+    }
+    html(el("em-wait"), h);
+  }
+  var WHEN = [["now", "Now"], ["10", "10 min"], ["30", "30 min"], ["60", "1 hour"], ["180", "3 hours"], ["c", "Climb"], ["r", "Cruise"], ["d", "Descent"], ["i", "Taxiing in"], ["p", "Parked"]];
+  var LADDER = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 33, 40, 50, 66, 80, 100];
+  function every(p) { var h = 100 / p; return h <= 1.05 ? "about one every hour" : "about one every " + (h < 10 ? (Math.round(h * 10) / 10) : Math.round(h)) + " hours"; }
+  var RATE = { off: "Only the events you plan.", rare: "About one every 20 hours of running time.", normal: "About one every 8 hours of running time.",
+               often: "About one every 3 hours of running time.", busy: "About one every hour of running time." };
+  /* after an update that changed what is made: on every tab, until made again or put off for this version */
+  function renderRemake() {
+    var V = S && S.vehicles, i, old = false;
+    for (i = 0; V && i < V.sims.length; i++) if (V.sims[i].remake) old = true;
+    var on = old && !V.busy && prefs.remade !== S.version;
+    show(el("em-remake"), on);
+    if (on) html(el("em-remake"), '<div class="em-steps">Make the vehicles again<span>This update changed the vehicles or the water. Close the simulator, then press "Make them again" in the settings.' +
+      '</span><div class="em-row"><div class="em-btn primary grow" data-cars="show">Open the settings</div><div class="em-btn" data-cars="later">Not now</div></div></div>');
+  }
+  /* only the events so far: say once, clearly, how to get the vehicles */
+  function renderNoCars(a) {
+    var V = S.vehicles, i, made = false, on = !full() && !!V && !a && !prefs.nocars;
+    for (i = 0; V && i < V.sims.length; i++) if (V.sims[i].made) made = true;
+    show(el("em-nocars"), on);
+    if (!on) return;
+    html(el("em-nocars"), '<div class="em-steps">' + (made ? "Vehicles are switched off" : "No vehicles yet") + "<span>" + (made ? "Fire trucks, ambulances and police are made, but switched off in the settings." :
+      V.ready ? "You have GSX and the H145 Action Pack: the fire trucks, ambulances and police only have to be made once, with the simulator closed." :
+      "Fire trucks, ambulances and police are optional. They need GSX and the H145 Action Pack.") +
+      '</span><div class="em-row"><div class="em-btn primary grow" data-cars="show">Show me how</div><div class="em-btn" data-cars="no">Not now</div></div></div>');
+  }
+  function renderEvents() {
+    var E = S.events, a = E.active, h = "", i, k, on, l;
+    renderWait(a);
+    renderNoCars(a);
+    show(el("em-event"), !!a || !!S.standby); show(el("em-event-off"), !a);
+    if (!a && S.standby) html(el("em-event"), '<div class="em-hint">Meeting you after landing: ' + esc(names(S.standby)) + '</div><div class="em-row"><div class="em-btn grow" data-ev="unhelp">Cancel the services on arrival</div></div>');
+    if (a) {
+      h = '<div class="em-peek-head">' + pill(a, ["", "Minor", "Urgent", "Emergency"][a.sev]) + esc(a.kind) + ", " + esc(a.from) + ", " + since(a.time) + "</div>" +
+        '<div class="em-ev-title">' + esc(a.title) + '</div><div class="em-ev-text">' + esc(a.text) + "</div>";
+      k = allTalk ? 0 : Math.max(0, a.talk.length - 3);
+      if (a.talk.length > 3) h += '<div class="em-more" data-talk="1">' + (allTalk ? "Show the latest only" : k + (k > 1 ? " earlier messages" : " earlier message")) + "</div>";
+      for (i = k; i < a.talk.length; i++) {
+        l = a.talk[i];
+        h += '<div class="em-ev-up' + (l.me ? " me" : l.worse > 0 ? " worse" : l.worse < 0 ? " better" : "") + '"><span>' + esc(l.by) + "</span>" + esc(l.text) + "</div>";
+      }
+      if (a.end) h += '<div class="em-sub">' + esc(a.end) + ". " + esc(a.note) + "</div>";
+      else h += '<div class="em-sub' + (a.sev === 3 && a.soon ? " hot" : "") + '">' + doing(a) + ". " + esc(a.advice) + "</div>";
+      for (i = 0; i < a.answers.length; i++) h += answer(a.answers[i]);
+      if (a.alternates.length) {
+        h += '<div class="em-sub">Airports to consider</div>';
+        for (i = 0; i < a.alternates.length; i++) {
+          k = a.alternates[i];
+          h += '<div class="em-alt"><div class="grow">' + esc(k.icao) + " <span>" + esc(k.name) + "</span></div><span>" + ("00" + k.brg).slice(-3) + " deg, " + k.nm + " NM, " + k.rwy + " m</span></div>";
+        }
+      }
+      var plane = S.aircraft || {}, n = full() ? names(a.units) : "";
+      if (n) h += '<div class="em-row"><div class="em-btn primary grow' + (a.asked && !S.standby ? " off" : "") + '" data-ev="' + (S.standby ? "unhelp" : "help") + '">' +
+        (a.asked ? (S.standby ? "Cancel the services on arrival" : "Services called") : (plane.ground ? (a.spot ? "Send them there: " : "Call now: ") : "Meet me on arrival: ") + esc(n)) + "</div></div>";
+      k = (full() && a.off.who && plane.stopped ? '<div class="em-btn grow" data-ev="fetch">' + (a.off.how === "ground" ? "Look after them" : "Bring the passenger off") + "</div>" : "") + (a.end ? '<div class="em-btn grow" data-ev="close">Close this event</div>' : "");
+      h += (k ? '<div class="em-row">' + k + "</div>" : "") + small(a);
+      html(el("em-event"), h);
+      return;
+    }
+    if (!STORIES) { STORIES = {}; request("GET", "/api/scenarios", null, function (r) { STORIES = r || null; render(); }); }
+    text("em-ev-state", "Nothing going on. " + E.count + (E.count === 1 ? " event" : " events") + " in " + E.hours.toFixed(1) + " hours of running time. " + E.total + " stories in the library." + (E.quiet ? " " + calmText(E) : ""));
+    html(el("em-ev-later"), E.later ? (E.later > 1 ? E.later + " things" : "Something") + ' from earlier events may come back.<div class="em-links"><span data-ev="no_more">No follow-ups, please</span></div>' : "");
+    show(el("em-ev-later"), !!E.later);
+    seg("em-rate", "data-rate", E.rate);
+    show(el("em-rate-custom"), E.rate === "custom"); show(el("em-pct-row"), E.rate !== "off"); text("em-pct", E.pct + "%");
+    text("em-rate-hint", E.rate === "off" ? RATE.off : "A " + E.pct + "% chance per hour of running time: " + every(E.pct) + "." + (E.possible ? E.possible.left ? " Some parts of the flight or kinds of events are switched off: " + E.possible.left + " of " + E.total + " stories left." : " But every part of the flight or every kind is switched off in the settings, so nothing comes by chance." : ""));
+    h = '<div class="em-chip' + (evCat ? "" : " on") + '" data-evcat="">Anything</div>';
+    for (k in STORIES) if (STORIES.hasOwnProperty(k)) h += '<div class="em-chip' + (k === evCat ? " on" : "") + '" data-evcat="' + k + '">' + esc(STORIES[k].name) + "</div>";
+    html(el("em-ev-cats"), h);
+    l = evCat && STORIES && STORIES[evCat] ? STORIES[evCat].list : [];
+    show(el("em-ev-list"), !!l.length);
+    if (l.length) {
+      h = '<div class="em-chip' + (evId ? "" : " on") + '" data-evid="">Surprise me</div>';
+      for (i = evPage * 9; i < Math.min(l.length, evPage * 9 + 9); i++) h += '<div class="em-chip' + (l[i][0] === evId ? " on" : "") + '" data-evid="' + esc(l[i][0]) + '">' + esc(l[i][1]) + "</div>";
+      k = Math.ceil(l.length / 9);
+      if (k > 1) h += '<div class="em-pager"><div class="em-chip" data-evmore="-1">Back</div><span>' + (evPage + 1) + " of " + k + '</span><div class="em-chip" data-evmore="1">Next</div></div>';
+      html(el("em-ev-list"), h);
+    }
+    for (h = "", i = 0; i < WHEN.length; i++) h += '<div class="em-chip' + (WHEN[i][0] === evWhen ? " on" : "") + '" data-evwhen="' + WHEN[i][0] + '">' + WHEN[i][1] + "</div>";
+    html(el("em-ev-when"), h);
+    text("em-ev-go", E.planned ? "Planned: " + E.planned.what + ", " + E.planned.label.toLowerCase() : evWhen === "now" ? "Start it now" : "Plan it");
+    el("em-ev-go").classList.toggle("off", !!E.planned);
+    show(el("em-ev-cancel"), !!E.planned);
+    for (h = "", i = 0; i < Math.min(4, E.log.length); i++)
+      h += '<div class="em-alt"><div class="grow">' + esc(E.log[i].title) + "</div><span>" + since(E.log[i].time) + "</span></div>";
+    html(el("em-ev-log"), h + '<div class="em-more" data-hist="1">All of them, with the conversations (in the browser)</div>');
+  }
+
+  /* parts that fold away: the title line then shows the current choice */
+  function folded(k) {
+    if (k === "units" && fold.units === undefined) return S.units.length > 0;
+    return fold[k] === undefined ? { stairs: 1, rate: 1, past: 1 }[k] === 1 : fold[k];
+  }
+  function renderFolds() {
+    var t = S.stairs, E = S.events, n = 0, k, i, f, s = document.querySelectorAll(".em-sec");
+    for (k in S.hoses) if (S.hoses.hasOwnProperty(k)) n++;
+    var v = { units: names(want) || "none", hoses: n ? n + " on" : "off", salute: S.salute ? { on: "water on", ready: "ready", moving: "trucks on the way" }[S.salute] : "",
+              stairs: t.h.toFixed(1) + " / " + t.d.toFixed(1) + " / " + t.f.toFixed(1), rate: E.rate === "custom" ? E.pct + "% per hour" : E.rate.charAt(0).toUpperCase() + E.rate.slice(1),
+              plan: E.planned ? E.planned.what + ", " + E.planned.label.toLowerCase() : "", past: E.log.length ? "" : "none yet" };
+    for (i = 0; i < s.length; i++) {
+      k = s[i].getAttribute("data-sec"); f = folded(k);
+      s[i].classList.toggle("open", !f);
+      show(document.querySelector('[data-body="' + k + '"]'), !f);
+      text("em-v-" + k, f || k === "past" ? v[k] : "");
+    }
+  }
+  function scrollBar() {
+    var p = el("em-scroll"), b = el("em-sbar"), over = p.scrollHeight - p.clientHeight;
+    show(b, over > 2);
+    if (over <= 2) return;
+    var h = p.clientHeight, t = Math.max(24, h * h / p.scrollHeight);
+    b.style.top = p.offsetTop + "px"; b.style.height = h + "px";
+    b.firstChild.style.height = t + "px"; b.firstChild.style.top = (h - t) * p.scrollTop / over + "px";
+  }
+
+  function seg(id, attr, value) {
+    var c = el(id).children;
+    for (var i = 0; i < c.length; i++) c[i].classList.toggle("on", c[i].getAttribute(attr) === value);
+  }
+
+  function nearestRunway() {      // the one we are lined up with, if any
+    var a = S.aircraft, best = null, i, r, off, h, dx, dy, x;
+    if (S.hint.runway && MAP) return S.hint.runway;
+    if (!a || !MAP || a.ground) return null;
+    for (i = 0; i < MAP.runways.length; i++) {
+      r = MAP.runways[i];
+      off = Math.abs(((r.hdg - a.hdg + 540) % 360) - 180);
+      if (off > 40) continue;
+      h = r.hdg * Math.PI / 180; dx = a.x - r.x; dy = a.y - r.y;
+      x = Math.abs(dx * Math.cos(h) - dy * Math.sin(h)) + off * 30;
+      if (!best || x < best[0]) best = [x, r.name];
+    }
+    return best && best[1];
+  }
+
+  function groups(names) {        // stands by letter or area, so a big airport stays tappable
+    var g = {}, order = [], i, m, k;
+    if (!names) for (names = [], i = 0; i < MAP.stands.length; i++) names.push(MAP.stands[i].name);
+    for (i = 0; i < names.length; i++) {
+      m = names[i].split(" ");
+      k = m.length > 1 ? m.slice(0, -1).join(" ") : "Stand";
+      if (!g[k]) { g[k] = []; order.push(k); }
+      g[k].push(names[i]);
+    }
+    return { by: g, order: order };
+  }
+
+  function renderDispatch() {
+    if (!stand && S.hint.stand) { stand = S.hint.stand; group = null; }
+    var i, h, r, g, list, per = 15, total = 0;
+    seg("em-mode", "data-mode", mode);
+    text("em-mode-hint", HINTS[mode] + (S.least ? " Away from a stand or with the engines running, a fire truck and airport ops always come along." : ""));
+    show(el("em-going"), S.going !== null && S.going !== undefined);
+    if (S.going !== null && S.going !== undefined) html(el("em-going"), "The event is over<span>The services leave in " + (S.going > 90 ? Math.ceil(S.going / 60) + " minutes" : S.going > 60 ? "about a minute" : "less than a minute") +
+      '</span><div class="em-row"><div class="em-btn grow" data-keep="1">Keep them here</div></div>');
+    show(el("em-runways"), mode === "runway");
+    show(el("em-stand-row"), mode === "gate");
+    show(el("em-groups"), mode === "gate");
+    if (mode === "runway") {
+      r = runway || nearestRunway(); h = "";
+      if (MAP) for (i = 0; i < MAP.runways.length; i++)
+        h += '<div class="em-chip' + (MAP.runways[i].name === r ? " on" : "") + '" data-runway="' + esc(MAP.runways[i].name) + '">' + esc(MAP.runways[i].name) + "</div>";
+      html(el("em-runways"), h);
+    }
+    if (mode === "gate" && MAP) {
+      g = groups();
+      if (!group || !g.by[group]) group = stand && stand.indexOf(" ") > 0 ? stand.split(" ").slice(0, -1).join(" ") : g.order[0];
+      list = g.by[group] || [];
+      page = Math.max(0, Math.min(page, Math.ceil(list.length / per) - 1));
+      for (h = "", i = page * per; i < Math.min(list.length, (page + 1) * per); i++)
+        h += '<div class="em-chip' + (list[i] === stand ? " on" : "") + '" data-stand="' + esc(list[i]) + '">' + esc(list[i].split(" ").pop()) + "</div>";
+      html(el("em-stands"), h);
+      for (h = "", i = 0; i < g.order.length; i++)
+        h += '<div class="em-chip' + (g.order[i] === group ? " on" : "") + '" data-group="' + esc(g.order[i]) + '">' + esc(g.order[i]) + "</div>";
+      html(el("em-groups"), h);
+    }
+    for (h = "", i = 0; i < KINDS.length; i++) {
+      var k = KINDS[i][0], c = want[k] || 0;
+      total += c;
+      h += '<div class="em-unit' + (c ? " on" : "") + '"><span class="grow">' + KINDS[i][1] + '</span><div class="em-step" data-unit="' + k + ':-1">-</div><span class="em-num">' + c +
+        '</span><div class="em-step" data-unit="' + k + ':1">+</div></div>';
+    }
+    html(el("em-units"), h);
+    var what = mode === "runway" ? (runway || nearestRunway()) : mode === "gate" ? stand : "";
+    text("em-go", mode === "now" ? "Dispatch now" : what ? (S.aircraft && !S.aircraft.ground ? "Have them ready at " : "Send them to ") + (mode === "runway" ? "runway " : "") + what :
+      mode === "runway" ? "Choose the runway above" : "Choose your stand above");
+    el("em-go").classList.toggle("off", !S.airport || (mode !== "now" && !what) || (!total && !S.units.length));
+    show(el("em-scene-row"), S.units.length > 0);
+    for (h = "", i = 0; i < S.units.length; i++) {
+      var u = S.units[i];
+      h += '<div class="em-veh"><i style="background-color:' + COLOURS[u.kind] + '"></i><div class="grow">' + esc(u.name) + "</div><span>" +
+        (u.failed ? "Not found in the sim" : esc(u.label) + (u.left > 25 ? ", " + Math.round(u.left / 10) * 10 + " m" : "")) + "</span>" + (u.leaving ? '<b class="em-x none"></b>' : '<b class="em-x' + (u.busy ? " busy" : "") + '" data-off="' + u.id + '" title="' + (u.busy ? "Needed for the passengers" : "Dismiss this one") + '"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></b>') + "</div>";
+    }
+    html(el("em-list"), h);
+  }
+
+  function renderWater() {
+    var a = S.aircraft, c = MAP && MAP.craft, h = "", i, p, k, t, st, chips = "";
+    text("em-water-hint", !a ? "" : a.stopped ? "Tap where the water should go. Each fire truck takes one target; a second tap stops it." :
+      "Stop the aircraft to aim hoses. A salute can be set up at any time.");
+    for (i = 0; i < el("em-places").children.length; i++) { t = el("em-places").children[i]; t.classList.toggle("on", t.getAttribute("data-place") === place_); }
+    if (c) {
+      /* nose up: x = right, y = -forward */
+      var y0 = -c.nose - 3, hh = c.length + 6, w = c.span + 8;
+      h = '<svg viewBox="' + (-w / 2) + " " + y0 + " " + w + " " + hh + '">';
+      for (i = 0; i < c.hull.length; i++) {
+        for (p = "", k = 0; k < c.hull[i].length; k++) p += c.hull[i][k][1] + "," + (-c.hull[i][k][0]) + " ";
+        h += '<polygon class="em-hull" points="' + p + '"/>';
+      }
+      var small_ = function (id) {                              // circles never touch, also with five legs close together
+        var o = c.targets[id], m = c.length / 27, q, d;
+        for (q in c.targets) if (q !== id && c.targets.hasOwnProperty(q)) { d = Math.sqrt(Math.pow(o.fwd - c.targets[q].fwd, 2) + Math.pow(o.right - c.targets[q].right, 2)); if (d * 0.46 < m) m = d * 0.46; }
+        return Math.max(m, c.length / 75);
+      };
+      for (t in c.targets) if (c.targets.hasOwnProperty(t)) {
+        st = S.hoses[t] === true ? " on" : S.hoses[t] === false ? " go" : "";
+        h += '<circle class="em-aim' + st + '" data-aim="' + t + '" stroke-width="' + (c.length / 110) + '" cx="' + c.targets[t].right + '" cy="' + (-c.targets[t].fwd) + '" r="' + small_(t) + '"/>';
+        chips += '<div class="em-chip' + st + '" data-aim="' + t + '">' + esc(c.targets[t].name) + "</div>";
+      }
+      h += '</svg><div class="em-aims">' + chips + "</div>";
+    }
+    html(el("em-plane"), h);
+    show(el("em-off-row"), Object.keys(S.hoses).length > 0);
+    text("em-salute", S.salute ? "Stop the salute" : place_ === "map" ? "Choose the place on the map" : "Water salute");
+    text("em-salute-hint", S.salute === "moving" ? "Two fire trucks are driving to either side of the taxiway." : S.salute === "ready" ? "Trucks in place. Taxi slowly straight ahead; the water starts as you get near." :
+      S.salute === "on" ? "Water on. It stops when your tail has passed." : "For the salute, two fire trucks wait on both sides of the taxiway and you roll under the arch.");
+  }
+
+  var CARS = { medic: ["ambulance", "ambulance", "ambulances"], fire: ["ambulance", "ambulance", "ambulances"], police: ["police", "police car", "police cars"] };
+  function cabinEvent() {                                        // the open event, if it has somebody to take off
+    var a = S.events.active;
+    return a && a.off && a.off.who ? a : null;
+  }
+  var EXITS = { rear: "Rear left", front_l: "Front left", front_r: "Front right", jetway: "Jetway" };
+  function full() { return !S || S.full !== false; }              // with vehicles and people, or only the events
+  function renderMedical() {
+    var m = S.medical, t = S.stairs, a = cabinEvent(), key = a ? [a.n, a.off.who, a.off.count, a.off.how].join(":") : "", plane = S.aircraft || {}, i, car, here = 0, way = 0, s;
+    if (a && key !== medKey) { medWho = a.off.who; medN = Math.max(1, a.off.count); medHow = a.off.how; }       // once per change: the pilot can still choose otherwise
+    medKey = key;
+    car = CARS[m ? m.who : medWho];
+    for (i = 0; i < S.units.length; i++) if (S.units[i].kind === car[0]) { if (S.units[i].left > 5 || S.units[i].label === "Getting ready") way++; else here++; }
+    show(el("em-med-ev"), !!a);
+    if (a) {
+      s = here + way ? (here + way) + " " + (here + way > 1 ? car[2] : car[1]) + (way ? " on the way" : " in place") : S.standby ? "Services are waiting for your landing" : a.asked ? "Services called" : "Nobody called yet";
+      html(el("em-med-ev"), esc(a.title) + "<span>" + esc(s) + "</span>");
+    }
+    show(el("em-med-opts"), !m);
+    text("em-med-n", String(medN));
+    s = medWho === "medic" && medHow === "ground";
+    var can = S.exits || [], pol = medWho === "police" && can.length > 1;
+    if (medExit && can.indexOf(medExit) < 0) medExit = "";
+    show(el("em-exit"), pol); show(el("em-exit-title"), pol);
+    if (pol) { for (s = chip("data-exit", "", "By chance", !medExit), i = 0; i < can.length; i++) s += chip("data-exit", can[i], EXITS[can[i]] || can[i], medExit === can[i]); html(el("em-exit"), s); }
+    s = medWho === "medic" && medHow === "ground";
+    text("em-med-hint", pol ? "Police take passengers off at the front, or through the jetway if there is one. The engines can keep running." : s ? "Somebody lies hurt beside the aircraft. A paramedic looks after them, then the stretcher takes them to the ambulance." : "Passengers leave by the rear left door. The engines can keep running.");
+    show(el("em-med-count"), !s); text("em-med-whose", s ? "Who comes" : "Who brings them out");
+    seg("em-med-how", "data-how", S.gsx || medHow !== "walk" ? medHow : "stretcher");
+    seg("em-med-who", "data-who", medWho);
+    show(el("em-med-how"), medWho === "medic");
+    text("em-med-go", m ? "Stop and send them away" : a && !plane.ground ? "Ready after landing" : !plane.stopped ? "Stop the aircraft first" : s ? (way ? "Look after them, the ambulance is on the way" : here ? "Look after them" : "Send an ambulance") : pol && medExit === "jetway" ? "Take them off by the jetway" : way ? "Send the stairs, " + car[1] + " is on the way" :
+      here ? "Send the stairs" : "Send stairs and " + (medWho === "police" ? "police" : "ambulance"));
+    el("em-med-go").classList.toggle("off", !m && !plane.stopped);
+    show(el("em-med-steps"), !!m);
+    if (m) html(el("em-med-steps"), esc(m.stage) + "<span>" + (m.how === "ground" ? "Beside the aircraft" : m.left + " of " + m.count + " still on board") + '</span><div class="em-bar"><i style="width:' + Math.round((m.step + 1) / 8 * 100) + '%"></i></div>');
+    show(el("em-door-row"), !!(m && m.door));
+    text("em-door", "Open " + (m && m.name || "rear door"));
+    text("em-t-h", t.h.toFixed(1)); text("em-t-d", t.d.toFixed(1)); text("em-t-f", t.f.toFixed(1));
+  }
+
+  function renderSettings() {
+    var c = S.config, sw = document.querySelectorAll(".em-switch");
+    seg("em-theme", "data-v", LOOK.theme); show(el("em-theme-cw"), LOOK.clearway); text("em-scale", String(LOOK.scale));
+    for (var i = 0; i < sw.length; i++) sw[i].classList.toggle("on", !!c[sw[i].getAttribute("data-sw")]);
+    text("em-vol", String(c.volume));
+    text("em-about", "MSFS Emergency " + S.version + (S.airport ? ". Taxiways of " + S.airport.icao + " from " + (S.airport.source === "simulator" ? "the simulator" : S.airport.source) : "") +
+      (!full() ? ". Real vehicles and people can be switched on in the settings page" : S.gsx ? "" : ". GSX passengers not found: only the stretcher is available"));
+  }
+
+  // ------------------------------------------------------------ map
+  var view = null, SPANS = [6000, 2400, 1200, 700, 400, 220, 130];
+  function drawMap() {
+    var box = el("em-mapbox"), cv = el("em-map"), w = box.offsetWidth, h = box.offsetHeight, g = cv.getContext("2d"), a = S.aircraft, i, k, q;
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    nudge(); g.clearRect(0, 0, w, h);
+    if (!MAP || !a) return;
+    var own = a, far0 = a.x * a.x + a.y * a.y > 6e7;
+    if (pan || far0) a = { x: pan ? pan.x : 0, y: pan ? pan.y : 0, hdg: own.hdg };       // moved by hand, or the aircraft is still far out
+    view = { x: a.x, y: a.y, s: w / SPANS[zoom], w: w, h: h };
+    var light = PAL.light, s = w / SPANS[zoom], X = function (x) { return w / 2 + (x - view.x) * s; }, Y = function (y) { return h / 2 - (y - view.y) * s; };
+    var far = SPANS[zoom] * 0.9;
+    g.lineCap = "butt";
+    for (i = 0; i < MAP.runways.length; i += 2) {
+      q = MAP.runways[i]; k = q.hdg * Math.PI / 180;
+      g.strokeStyle = PAL.runway; g.lineWidth = Math.max(3, q.w * s);
+      g.beginPath(); g.moveTo(X(q.x), Y(q.y)); g.lineTo(X(q.x + Math.sin(k) * q.len), Y(q.y + Math.cos(k) * q.len)); g.stroke();
+    }
+    g.lineCap = "round";
+    for (i = 0; i < MAP.lines.length; i++) {
+      q = MAP.lines[i];
+      if (Math.abs(q[0] - a.x) > far && Math.abs(q[2] - a.x) > far || Math.abs(q[1] - a.y) > far && Math.abs(q[3] - a.y) > far) continue;
+      if (q[4] === 2) continue;
+      g.strokeStyle = q[4] === 3 ? PAL.stand : q[4] === 6 || q[4] === 7 ? PAL.road : PAL.taxi;
+      g.lineWidth = Math.max(1, Math.min(14, (q[4] === 3 ? 4 : q[5] * 0.55) * s));
+      g.beginPath(); g.moveTo(X(q[0]), Y(q[1])); g.lineTo(X(q[2]), Y(q[3])); g.stroke();
+    }
+    g.font = "normal " + Math.round(h / 24) + "px Selawik, Roboto, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    for (i = 0; i < MAP.runways.length; i++) {
+      q = MAP.runways[i]; k = q.hdg * Math.PI / 180;
+      g.fillStyle = PAL.text; g.fillText(q.name, X(q.x - Math.sin(k) * 14 / s), Y(q.y - Math.cos(k) * 14 / s));
+    }
+    if (MAP.route && MAP.route.length > 1) {                    // GateFinder's taxi route
+      g.strokeStyle = light ? "#1f8a62" : "#4fd1a1"; g.lineWidth = 3; g.beginPath();
+      for (i = 0; i < MAP.route.length; i++) { q = MAP.route[i]; if (i) g.lineTo(X(q[0]), Y(q[1])); else g.moveTo(X(q[0]), Y(q[1])); }
+      g.stroke();
+    }
+    for (i = 0; i < MAP.stands.length; i++) {
+      q = MAP.stands[i]; k = q.name === (stand || S.hint.stand);
+      if (!k && SPANS[zoom] > 450) continue;
+      g.fillStyle = k ? (light ? "#1f8a62" : "#4fd1a1") : PAL.muted;
+      if (SPANS[zoom] > 450) { g.beginPath(); g.arc(X(q.x), Y(q.y), 4, 0, 6.3); g.fill(); } else g.fillText(q.name.split(" ").pop(), X(q.x), Y(q.y));
+    }
+    if (S.salute_at) {
+      g.strokeStyle = light ? "#1479b0" : "#5cc8f5"; g.lineWidth = 2; g.beginPath(); g.arc(X(S.salute_at[0]), Y(S.salute_at[1]), Math.max(7, 25 * s), 0, 6.3); g.stroke();
+    }
+    if (S.scene) {                                              // an event with a place of its own
+      g.strokeStyle = PAL.light ? "#c0392b" : "#ff7b6b"; g.lineWidth = 2; g.beginPath(); g.arc(X(S.scene.at[0]), Y(S.scene.at[1]), Math.max(7, 14 * s), 0, 6.3); g.stroke();
+    }
+    a = own;
+    var r = a.hdg * Math.PI / 180, P = function (f, rt) { return [X(a.x + Math.sin(r) * f + Math.cos(r) * rt), Y(a.y + Math.cos(r) * f - Math.sin(r) * rt)]; }, c = MAP.craft;
+    g.fillStyle = PAL.accent;
+    if (c.length * s > 12) {
+      for (i = 0; i < 3; i++) {
+        g.beginPath();
+        for (k = 0; k < c.hull[i].length; k++) { q = P(c.hull[i][k][0], c.hull[i][k][1]); if (k) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }
+        g.closePath(); g.fill();
+      }
+    } else { g.beginPath(); g.arc(X(a.x), Y(a.y), 5, 0, 6.3); g.fill(); }
+    for (i = 0; i < S.units.length; i++) {
+      q = S.units[i]; k = q.hdg * Math.PI / 180;
+      var L = Math.max(5, 4.5 * s), W = Math.max(3, 1.5 * s), x = X(q.x), y = Y(q.y), sn = Math.sin(k), cs = Math.cos(k);
+      g.fillStyle = COLOURS[q.kind]; g.strokeStyle = light ? "#39435a" : "#05101a"; g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(x + sn * L, y - cs * L); g.lineTo(x + cs * W - sn * L, y + sn * W + cs * L); g.lineTo(x - cs * W - sn * L, y - sn * W + cs * L);
+      g.closePath(); g.fill(); g.stroke();
+    }
+    text("em-map-hint", picking ? "Tap a straight taxiway for the salute" : MAP.route && MAP.route.length > 1 ? "Green: your route from GateFinder" : S.scene ? "Red ring: " + S.scene.what : S.units.length ? S.units.length + " vehicles" : "");
+  }
+
+  // ------------------------------------------------------------ layout: icon and card
+  function place(x, y, persist) {
+    var b = el("em-bubble"), c = el("em-card"), W = window.innerWidth, H = window.innerHeight, s = b.offsetWidth || 48;
+    x = Math.max(0, Math.min(W - s, x)); y = Math.max(0, Math.min(H - s, y));
+    b.style.left = x + "px"; b.style.top = y + "px";
+    if (persist) save("MSFSEM_POS", { x: x / W, y: y / H });
+    if (!open) return;
+    var cw = c.offsetWidth, ch = c.offsetHeight, cx = x + s + 12;
+    if (cx + cw > W - 6) cx = x - cw - 12;
+    c.style.left = Math.max(6, cx) + "px";
+    c.style.top = Math.max(6, Math.min(H - ch - 6, y + s / 2 > H / 2 ? y + s - ch : y)) + "px";      // icon low on the screen: the card grows upwards from it
+  }
+  function replace() { var b = el("em-bubble"); place(b.offsetLeft, b.offsetTop, false); }
+  function scale() {
+    el("em-root").style.fontSize = (13 * (LOOK && LOOK.scale || 100) / 100 * (window.innerHeight || 1080) / 1080) + "px";
+    el("em-scroll").style.maxHeight = Math.round(window.innerHeight * 0.6 - 6 * parseFloat(el("em-root").style.fontSize)) + "px";
+    var p = load("MSFSEM_POS", null) || { x: 0.03, y: 0.36 };
+    place(p.x * window.innerWidth, p.y * window.innerHeight, false);
+  }
+  function toggle() {
+    open = !open;
+    show(el("em-card"), open);
+    render(); replace(); poll();
+  }
+  function setTab(t) {
+    if (t !== tab) el("em-scroll").scrollTop = 0;
+    tab = t;
+    if (t !== "map") picking = false;
+    if (t === "events" && S && S.events.unseen) act({ cmd: "event", do: "seen" });
+    var p = document.querySelectorAll(".em-pane"), b = el("em-tabs").children, i;
+    for (i = 0; i < p.length; i++) show(p[i], p[i].getAttribute("data-pane") === t);
+    for (i = 0; i < b.length; i++) b[i].classList.toggle("on", b[i].getAttribute("data-tab") === t);
+    el("em-gear").classList.toggle("on", t === "settings");
+    render(); replace(); poll();
+  }
+  function drag(handle, click) {
+    handle.addEventListener("mousedown", function (e) {
+      if (e.button !== 0 || handle.id === "em-head" && (pick(e.target, "data-tab") || /em-icon-btn/.test((e.target.className && e.target.className.baseVal === undefined ? e.target.className : "svg") + " " + ((e.target.parentNode || {}).className || "")))) return;
+      var b = el("em-bubble"), x0 = e.clientX, y0 = e.clientY, bx = b.offsetLeft, by = b.offsetTop, moved = false, cap = el("em-capture");
+      cap.classList.add("on");
+      function move(ev) {
+        if (!moved && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 5) return;
+        moved = true;
+        place(bx + ev.clientX - x0, by + ev.clientY - y0, false);
+      }
+      function up() {
+        cap.classList.remove("on");
+        document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
+        if (moved) place(b.offsetLeft, b.offsetTop, true); else if (click) click();
+      }
+      document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
+      e.preventDefault();
+    });
+  }
+
+  function mapMouse() {                                          // drag to move, wheel to zoom, tap to pick a place
+    var box = el("em-mapbox");
+    box.addEventListener("mousedown", function (e) {
+      if (e.button !== 0 || !view) return;
+      var x0 = e.clientX, y0 = e.clientY, v = view, moved = false, b = box.getBoundingClientRect();
+      function move(ev) {
+        if (!moved && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 5) return;
+        moved = true;
+        pan = { x: v.x - (ev.clientX - x0) / v.s, y: v.y + (ev.clientY - y0) / v.s };
+        drawMap();
+      }
+      function up() {
+        document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
+        if (moved || !picking) return;
+        picking = false;
+        act({ cmd: "salute", at: [v.x + (x0 - b.left - v.w / 2) / v.s, v.y - (y0 - b.top - v.h / 2) / v.s] });
+      }
+      document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
+      e.preventDefault();
+    });
+    box.addEventListener("wheel", function (e) {
+      zoom = Math.max(0, Math.min(SPANS.length - 1, zoom + (e.deltaY < 0 ? 1 : -1)));
+      remember(); drawMap(); e.preventDefault(); e.stopPropagation();
+    });
+  }
+
+  // ------------------------------------------------------------ start
+  var started = false;
+  function start() {
+    if (started) return;
+    started = true;
+    drag(el("em-bubble"), toggle); drag(el("em-head"), null);
+    tap(el("em-close"), toggle);
+    tap(el("em-gear"), function () { setTab(tab !== "settings" ? "settings" : full() ? "dispatch" : "events"); });
+    tap(el("em-tabs"), function (e) { var t = pick(e.target, "data-tab"); if (t) setTab(t); });
+    tap(el("em-card"), function (e) {
+      var v, p, t = e.target;
+      if ((v = pick(t, "data-cars"))) { if (v === "show") act({ cmd: "page", view: "services" }); else { if (v === "later") prefs.remade = S.version; else prefs.nocars = 1; remember(); render(); replace(); } }
+      else if ((v = pick(t, "data-sec"))) { fold[v] = !folded(v); remember(); render(); replace(); }
+      else if ((v = pick(t, "data-off"))) act({ cmd: "dismiss", id: +v });
+      else if (pick(t, "data-keep")) act({ cmd: "keep" });
+      else if ((v = pick(t, "data-exit")) !== null) { medExit = v; render(); }
+      else if ((v = pick(t, "data-arr"))) { arrAt = v; arrTime = 0; render(); }
+      else if ((v = pick(t, "data-wrwy")) !== null) waitAt("runway", v);
+      else if ((v = pick(t, "data-wgate")) !== null) { if (!v) arrGroup = ""; waitAt("stand", v); }
+      else if ((v = pick(t, "data-wgroup"))) { arrGroup = v; arrPage = 0; render(); replace(); }
+      else if ((v = pick(t, "data-wpage"))) { arrPage += +v; render(); replace(); }
+      else if (pick(t, "data-talk")) { allTalk = !allTalk; render(); replace(); }
+      else if (pick(t, "data-hist")) act({ cmd: "page", view: "events" });
+      else if ((v = pick(t, "data-mode"))) { mode = v; remember(); render(); replace(); }
+      else if ((v = pick(t, "data-runway"))) { runway = v; render(); }
+      else if ((v = pick(t, "data-stand"))) { stand = v; render(); }
+      else if ((v = pick(t, "data-group"))) { group = v; page = 0; render(); replace(); }
+      else if ((v = pick(t, "data-stand-page"))) { page += +v; render(); }
+      else if ((v = pick(t, "data-unit"))) { p = v.split(":"); want[p[0]] = Math.max(0, Math.min(4, (want[p[0]] || 0) + +p[1])); remember(); render(); }
+      else if ((v = pick(t, "data-aim"))) act({ cmd: "hose", target: v, on: !(S && S.hoses.hasOwnProperty(v)) });
+      else if ((v = pick(t, "data-place"))) { place_ = v; render(); }
+      else if ((v = pick(t, "data-who"))) { medWho = v; render(); replace(); }
+      else if ((v = pick(t, "data-vol"))) act({ cmd: "config", volume: S.config.volume + +v });
+      else if ((v = pick(t, "data-rate"))) { if (v !== "custom") act({ cmd: "event", do: "rate", rate: v }); }
+      else if ((v = pick(t, "data-pct"))) act({ cmd: "event", do: "rate", pct: LADDER[Math.max(0, Math.min(LADDER.length - 1, LADDER.indexOf(S.events.pct) + +v))] });
+      else if ((v = pick(t, "data-evcat")) !== null) { evCat = v; evId = ""; evPage = 0; render(); replace(); }
+      else if ((v = pick(t, "data-evid")) !== null) { evId = v; render(); }
+      else if ((v = pick(t, "data-evmore"))) { p = Math.ceil(STORIES[evCat].list.length / 9); evPage = (evPage + +v + p) % p; render(); replace(); }
+      else if ((v = pick(t, "data-evwhen"))) { evWhen = v; render(); }
+      else if (why(pick(t, "data-why"))) return;
+      else if ((v = pick(t, "data-answer"))) act({ cmd: "event", do: "answer", i: +v });
+      else if ((v = pick(t, "data-ev"))) {
+        if (v === "report") { asking = S.events.active.n; render(); }
+        else if (v === "again") act({ cmd: "voice", do: "again" });
+        else if (v === "fetch") { medKey = ""; setTab("medical"); }
+        else if (v !== "help" || !S.events.active.asked) act({ cmd: "event", do: v });
+      }
+      else if ((v = pick(t, "data-med"))) { medN = Math.max(1, Math.min(4, medN + +v)); render(); }
+      else if ((v = pick(t, "data-how"))) { medHow = v; render(); replace(); }
+      else if ((v = pick(t, "data-tune"))) { p = v.split(":"); v = { cmd: "tune" }; v[p[0]] = +p[1]; act(v); }
+      else if ((v = pick(t, "data-zoom"))) { zoom = Math.max(0, Math.min(SPANS.length - 1, zoom + +v)); remember(); render(); }
+      else if ((v = pick(t, "data-sw"))) { p = { cmd: "config" }; p[v] = !S.config[v]; act(p); }
+      else if ((v = pick(t, "data-scale"))) sendLook({ scale: LOOK.scale + +v });
+    });
+    tap(el("em-theme"), function (e) { var v = pick(e.target, "data-v"); if (v) sendLook({ theme: v }); });
+    tap(el("em-page"), function () { act({ cmd: "page" }); });
+    tap(el("em-go"), function () {
+      if (!S || el("em-go").classList.contains("off")) return;
+      act({ cmd: "dispatch", where: mode, runway: runway || nearestRunway(), stand: stand, units: want });
+    });
+    tap(el("em-follow"), function () { act({ cmd: "follow" }); });
+    tap(el("em-form"), function () { act({ cmd: "form" }); });
+    tap(el("em-dismiss"), function () { act({ cmd: "dismiss" }); });
+    tap(el("em-clear"), function () { act({ cmd: "clear" }); });
+    tap(el("em-salute"), function () {
+      if (S && S.salute) act({ cmd: "water_off" });
+      else if (place_ === "map") { setTab("map"); picking = true; zoom = Math.min(zoom, 2); render(); }
+      else act({ cmd: "salute", where: place_ });
+    });
+    tap(el("em-center"), function () { pan = null; render(); });
+    tap(el("em-ev-go"), function () { if (S && !S.events.planned) act({ cmd: "event", do: "plan", when: evWhen, cat: evCat, id: evId || null }); });
+    tap(el("em-ev-cancel"), function () { act({ cmd: "event", do: "cancel" }); });
+    tap(el("em-peek"), function (e) {
+      var v = pick(e.target, "data-answer"), a = S && S.events.active;
+      if (v !== null) { peek = { mode: "hand", key: talkKey(a) }; peekSeen = peek.key; armPeek(); act({ cmd: "event", do: "answer", i: +v }); return; }
+      if (pick(e.target, "data-why") !== null) { armPeek(); why(pick(e.target, "data-why")); return; }
+      if ((v = pick(e.target, "data-ev"))) {
+        if (v === "again") { armPeek(); act({ cmd: "voice", do: "again" }); return; }
+        if (v === "report") { asking = a.n; peek = { mode: "hand", key: talkKey(a) }; peekSeen = peek.key; armPeek(); render(); return; }
+        if (v === "stop") { peekSeen = talkKey(a); peek = null; peekHover = false; clearTimeout(peekTimer); } else { peek = { mode: "hand", key: talkKey(a) }; peekSeen = peek.key; armPeek(); }
+        act({ cmd: "event", do: v }); render(); return;
+      }
+      if ((v = pick(e.target, "data-pk"))) {
+        if (v === "now") act({ cmd: "dispatch", where: "now", units: want });
+        else if (v === "event") act({ cmd: "event", do: "plan", when: "now", cat: "", id: null });
+        else act({ cmd: v });
+        armPeek(); return;
+      }
+      closePeek(false); toggle();
+      setTab(a || !full() ? "events" : S && S.medical ? "medical" : "dispatch");
+    });
+    el("em-peek").addEventListener("mouseover", function () { peekHover = true; clearTimeout(peekTimer); });
+    el("em-peek").addEventListener("mouseleave", function () { peekHover = false; armPeek(); });
+    var kinds = ["mousedown", "mouseup", "contextmenu"], q;
+    for (q = 0; q < 3; q++) {
+      el("em-bubble").addEventListener(kinds[q], function (e) { rightClick(e, iconRight); });
+      el("em-peek").addEventListener(kinds[q], function (e) { rightClick(e, function () { closePeek(true); }); });
+    }
+    el("em-scroll").addEventListener("wheel", function (e) {
+      var p = el("em-scroll");
+      if (p.scrollHeight - p.clientHeight < 3) return;
+      p.scrollTop += (e.deltaY < 0 ? -1 : 1) * p.clientHeight * 0.18;
+      scrollBar(); e.preventDefault();
+    });
+    mapMouse();
+    tap(el("em-water-off"), function () { act({ cmd: "water_off" }); });
+    tap(el("em-med-go"), function () {
+      if (!S || el("em-med-go").classList.contains("off")) return;
+      act(S.medical ? { cmd: "medical_stop" } : { cmd: "medical", count: medN, how: S.gsx || medHow !== "walk" ? medHow : "stretcher", who: medWho, exit: medWho === "police" && medExit || null });
+    });
+    tap(el("em-door"), function () { act({ cmd: "door" }); });
+    tap(el("em-door-go"), function () { act({ cmd: "door_go" }); });
+    window.addEventListener("resize", scale);
+    watchPaint(); scale(); setTimeout(scale, 500); poll();
+  }
+
+  if (typeof TemplateElement !== "undefined" && window.customElements) {
+    class MEPanel extends TemplateElement {
+      connectedCallback() { super.connectedCallback(); start(); }
+    }
+    window.customElements.define("ingamepanel-msfs-emergency", MEPanel);
+    if (typeof checkAutoload === "function") checkAutoload();
+  } else if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();

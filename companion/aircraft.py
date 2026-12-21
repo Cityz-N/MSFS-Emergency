@@ -1,0 +1,435 @@
+"""The size and shape of the user's aircraft: doors, engines, wheels, wings. All metres from the aircraft's
+reference point, as (forward, right). Best source wins: the aircraft's GSX profile (the user's own, then the one
+shipped with the aircraft), its cfg files, the simulator's door variables, then typical figures for its type."""
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+
+import geo
+
+FT = 0.3048
+
+# length, wingspan, main-deck sill height, engine height, [engine (fwd of mid-fuselage as a share of length, right)], rear-mounted
+TYPES = {
+    "A318": (31.4, 34.1, 3.4, 1.9, [(0.10, 5.75)]), "A319": (33.8, 35.8, 3.4, 1.9, [(0.10, 5.75)]),
+    "A320": (37.6, 35.8, 3.4, 1.9, [(0.09, 5.75)]), "A20N": (37.6, 35.8, 3.4, 1.9, [(0.09, 5.75)]),
+    "A321": (44.5, 35.8, 3.4, 1.9, [(0.08, 5.75)]), "A310": (46.7, 43.9, 4.5, 2.3, [(0.08, 7.9)]),
+    "A300": (54.1, 44.8, 4.5, 2.3, [(0.08, 7.9)]), "A330": (63.7, 60.3, 4.7, 2.6, [(0.08, 9.4)]),
+    "A340": (63.7, 60.3, 4.7, 2.6, [(0.08, 9.4), (0.0, 19.2)]), "A350": (66.8, 64.8, 4.9, 2.7, [(0.08, 10.5)]),
+    "A380": (72.7, 79.8, 5.1, 3.2, [(0.09, 14.9), (0.0, 25.7)]), "A220": (38.7, 35.1, 2.9, 1.8, [(0.08, 5.5)]),
+    "B737": (39.5, 35.8, 2.85, 1.5, [(0.10, 4.83)]), "B736": (31.2, 34.3, 2.85, 1.5, [(0.10, 4.83)]),
+    "B738": (39.5, 35.8, 2.85, 1.5, [(0.10, 4.83)]), "B739": (42.1, 35.8, 2.85, 1.5, [(0.10, 4.83)]),
+    "B747": (70.7, 64.4, 4.9, 2.6, [(0.09, 11.7), (0.0, 20.8)]), "B748": (76.3, 68.4, 4.9, 2.6, [(0.09, 11.7), (0.0, 20.8)]),
+    "B757": (47.3, 38.1, 3.9, 2.0, [(0.09, 6.5)]), "B767": (54.9, 47.6, 4.2, 2.4, [(0.09, 7.9)]),
+    "B777": (73.9, 64.8, 4.9, 2.8, [(0.09, 9.6)]), "B787": (62.8, 60.1, 4.6, 2.5, [(0.09, 9.7)]),
+    "MD11": (61.2, 51.7, 4.8, 2.6, [(0.09, 8.2)]), "MD80": (45.1, 32.8, 2.45, 3.6, [(-0.27, 2.7)]),
+    "CRJ": (36.4, 24.9, 1.9, 3.0, [(-0.28, 2.6)]), "E190": (36.2, 28.7, 2.7, 1.5, [(0.10, 4.5)]),
+    "E170": (29.9, 26.0, 2.7, 1.5, [(0.10, 4.5)]), "AT7": (27.2, 27.1, 1.25, 2.6, [(0.06, 4.05)]),
+    "DH8": (32.8, 28.4, 1.2, 3.0, [(0.10, 4.4)]), "BAE146": (28.6, 26.3, 1.9, 2.4, [(0.07, 4.2), (0.0, 7.0)]),
+}
+# fuselage width, and how far the nose sticks out ahead of the nose wheel
+BODY = {"A310": (5.64, 6.7), "A300": (5.64, 6.7), "A330": (5.64, 6.7), "A340": (5.64, 6.7), "A350": (5.96, 4.9), "A380": (7.14, 5.0),
+        "A220": (3.5, 3.4), "B737": (3.76, 4.0), "B736": (3.76, 4.0), "B738": (3.76, 4.0), "B739": (3.76, 4.0), "B747": (6.5, 7.8),
+        "B748": (6.5, 7.8), "B757": (3.76, 5.2), "B767": (5.03, 5.2), "B777": (6.2, 5.9), "B787": (5.77, 5.6), "MD11": (6.02, 7.6),
+        "MD80": (3.35, 5.0), "CRJ": (2.7, 3.3), "E190": (3.0, 3.9), "E170": (3.0, 3.9), "AT7": (2.87, 1.6), "DH8": (2.7, 2.4), "BAE146": (3.56, 4.0)}
+# variants longer or shorter than the figure for their type
+LENGTHS = [(r"A345|A340-?5", 67.9), (r"A346|A340-?6", 75.4), (r"A342|A340-?2", 59.4), (r"A332|A338|A330-?[28]", 58.8), (r"A35K|A350-?10", 73.8),
+           (r"B77L|B772|B77F|777-?2|777F", 63.7), (r"B788|787-?8", 56.7), (r"B78X|787-?10", 68.3), (r"B753|757-?3", 54.4), (r"B762|767-?2", 48.5),
+           (r"B764|767-?4", 61.4), (r"AT4\d|ATR ?42", 22.7), (r"BCS1|A220-?1|CS100", 35.0), (r"CRJ-?2|CRJ2", 26.8), (r"E195|E290|E295", 41.5), (r"E75|E175", 31.7)]
+PATTERNS = [
+    (r"A318", "A318"), (r"A319", "A319"), (r"A20N|A320|320 ?NEO", "A320"), (r"A21N|A321", "A321"), (r"A31\d", "A310"),
+    (r"A30[06]", "A300"), (r"A33\d|A330", "A330"), (r"A34\d|A340", "A340"), (r"A35\d|A350|A35K", "A350"), (r"A38\d|A380", "A380"),
+    (r"A22\d|BCS[13]|CS[13]00", "A220"), (r"737-?6|B736", "B736"), (r"737-?9|B739|B39M|MAX ?9", "B739"), (r"737|B73\d|B3\dM|MAX ?8", "B738"),
+    (r"747-?8|B748|748[IF]", "B748"), (r"74\d|B74\d|747", "B747"), (r"75\d|B75\d|757", "B757"), (r"76\d|B76\d|767", "B767"),
+    (r"77\d|B77\w|777", "B777"), (r"78\d|B78\w|787", "B787"), (r"MD-?11|DC-?10", "MD11"), (r"MD-?8\d|MD-?90|B712|717|DC-?9", "MD80"),
+    (r"CRJ|CL60|CL65", "CRJ"), (r"E19\d|E29\d|ERJ-?19|E-?JET", "E190"), (r"E17\d|E75|ERJ-?17", "E170"),
+    (r"ATR|AT4\d|AT7\d", "AT7"), (r"DH8|DASH ?8|Q400", "DH8"), (r"BAE ?146|RJ85|RJ1H|B46\d|AVRO", "BAE146"),
+]
+
+
+# More legs than nose, left and right: (id, name, metres ahead of the middle of the main gear, right of the centre line). Measured from drawings, to about 0.3 m
+WINGS_AND_BODY = {"B747": (1.5, 5.5, -1.55, 1.92), "B748": (1.5, 5.6, -1.55, 1.92), "A380": (1.7, 6.2, -1.7, 2.65)}
+CENTRE = {"A340": -0.9, "MD11": -0.8}
+NO_CENTRE = re.compile(r"(?i)DC-?10-?1\d|A342|A340-?2")          # DC-10-10; the others of its family have one
+
+
+def type_key(*names):
+    text = " ".join(n for n in names if n).upper()
+    return next((k for p, k in PATTERNS if re.search(r"(?<![\dA-Z])(?:" + p + ")", text)), None)
+
+
+def _numbers(v):
+    out = []
+    for x in v.split(";")[0].split(","):
+        try:
+            out.append(float(x.strip().strip('"')))
+        except ValueError:
+            break
+    return out
+
+
+def read_cfg(path: Path):
+    """{section: {key: value}} ; tolerant of comments and odd encodings. Encrypted files give {}."""
+    try:
+        text = path.read_bytes()
+    except OSError:
+        return {}
+    if text.count(b"\0") > 10:
+        return {}
+    out, sec = {}, ""
+    for line in text.decode("utf-8", "replace").splitlines():
+        line = line.split("//")[0].strip()
+        if line.startswith("[") and "]" in line:
+            sec = line[1:line.index("]")].strip().lower()
+        elif "=" in line and not line.startswith(";"):
+            k, v = line.split("=", 1)
+            out.setdefault(sec, {})[k.strip().lower()] = v.strip()
+    return out
+
+
+def all_keys(cfg, prefix):
+    """prefix.N entries from any section, in order."""
+    rows = []
+    for sec in cfg.values():
+        for k, v in sec.items():
+            m = re.fullmatch(re.escape(prefix) + r"\.(\d+)", k)
+            if m:
+                rows.append((int(m.group(1)), _numbers(v)))
+    return [v for _, v in sorted(rows, key=lambda r: r[0])]
+
+
+def part(d, name):
+    """A cfg file of an aircraft: next to the others (2020), in common/config or in one of its presets (2024)."""
+    for p in (d / name, d / "common" / "config" / name):
+        if p.is_file():
+            return p
+    return next(iter(sorted(d.glob("presets/*/*/config/" + name))), d / name)
+
+
+def base_folder(d):
+    """The aircraft a livery folder builds on (base_container in its aircraft.cfg), or None."""
+    for sec in read_cfg(part(d, "aircraft.cfg")).values():
+        v = sec.get("base_container", "").split(";")[0].strip().strip('"').strip()
+        if v:
+            return re.split(r"[\\/]", v.rstrip("\\/"))[-1]
+    return None
+
+
+def gsx_files(names, dirs):
+    """GSX profiles for this aircraft, best first: the user's own, then one shipped with the aircraft."""
+    home = Path(os.environ.get("APPDATA", "")) / "virtuali" / "Airplanes"
+    own, out = [], []
+    try:
+        for deep in ("*/gsx.cfg", "*/*/gsx.cfg", "*/*/*/gsx.cfg"):
+            own += [([x.lower() for x in f.relative_to(home).parts[:-1]], f) for f in sorted(home.glob(deep))]
+    except OSError:
+        pass
+    for n in names:
+        n = (n or "").lower()
+        out += [f for p, f in own if n and p[0] == n]           # Airplanes/<aircraft>/..., the usual place
+        out += [f for p, f in own if n and n in p[1:]]          # Airplanes/<collection>/<choice>/<aircraft>, as downloads are packed
+    return out + [d / "gsx.cfg" for d in dirs if d and (d / "gsx.cfg").is_file()]
+
+
+def gsx_profile(names, dirs):
+    """(what the best readable profile says, its file), or (None, None). Read only."""
+    for f in gsx_files(names, dirs):
+        g = read_gsx(f)
+        if g:
+            return g, f
+    return None, None
+
+
+def profile_stamp(folders):
+    """Changes when a profile for this aircraft is added, saved or removed."""
+    out = []
+    for f in gsx_files([d.name for d in folders], folders):
+        try:
+            s = f.stat()
+            out.append((str(f), s.st_mtime_ns, s.st_size))
+        except OSError:
+            pass
+    return out
+
+
+def read_gsx(path):
+    """{'doors': [(fwd, right, up)], 'engines': [...], 'nose': fwd, 'root': (fwd, right), 'tip': (fwd, right)} or None."""
+    cfg = read_cfg(path)
+
+    def pos(sec, key):
+        try:
+            v = [float(x) for x in cfg.get(sec, {}).get(key, "").split()]
+        except ValueError:
+            return None
+        return (v[1], v[0], v[2]) if len(v) >= 3 and any(v[:3]) else None
+    # exit heights count from the aircraft's reference point, or from the ground
+    absolute = any(re.match(r"1|true|yes", s.get("absoluteheights", "").strip().lower()) for s in cfg.values())
+    doors = []
+    for sec in cfg:
+        if re.fullmatch(r"(exit|service)\d", sec) and cfg[sec].get("remove", "0").strip() != "1":
+            q = pos(sec, "pos")
+            if q and q[2] > (0.5 if absolute else -2.0):               # lower ones are built-in stairs, not door sills
+                doors.append(q)
+    out = {"doors": doors, "engines": [q for q in (pos("aircraft", f"engine{i}pos") for i in range(1, 7)) if q],
+           "root": pos("aircraft", "wingrootpos"), "tip": pos("aircraft", "wingtippos"), "nose": None, "absolute": absolute}
+    n = _numbers(cfg.get("aircraft", {}).get("nosegear", ""))
+    if n and n[0] > 1:
+        out["nose"] = n[0]
+    return out if doors or out["engines"] else None
+
+
+class Aircraft:
+    def __init__(self):
+        self.key, self.title, self.source, self.profile = None, "", "typical figures", None
+        self.set_type("A320")
+
+    def set_type(self, key, span=None):
+        self.key = key
+        length, sp, sill, eh, eng = TYPES[key or "A320"]
+        k = 1.0
+        if key is None and span:                # unknown type: scale an airliner to the wingspan the simulator reports
+            k = max(0.2, span / sp)
+        self.length, self.span, self.sill = length * k, (span or sp), max(1.0, sill * min(k, 1.5))
+        self.nose, self.tail = self.length / 2, -self.length / 2
+        self.width = max(1.4, min(7.2, BODY.get(key, (3.95, 5.1))[0] * k))
+        self.engines = [(s * self.length, x * side * k, eh * k) for s, x in eng for side in (-1, 1)]
+        self.engines.sort(key=lambda e: e[1])
+        lat = max(0.9, self.span * 0.095)
+        self.gear = {"L": (-1.2 * k, -lat), "R": (-1.2 * k, lat)}
+        self.nose_gear = self.nose - BODY.get(key, (0, self.length * 0.1 if self.length < 22 else 5.1))[1]
+        self.right_doors, self.firsts = [], {}        # firsts: side -> the first door there, if known
+        self._legs()
+        self.doors = [(self.nose - 5.5 * k, -self.width / 2, self.sill, -90.0), (self.tail + 7.5 * k, -self.width / 2, self.sill, -90.0)]
+        self._shape()
+
+    def _legs(self, wheels=()):
+        """Every main leg: id -> (name, forward, right). The number comes from the type; the aircraft's own contact points give the places if they agree."""
+        gear, mid = self.gear, (self.gear["L"][0] + self.gear["R"][0]) / 2
+        self.legs = {"brake_l": ("Main gear left", *gear["L"]), "brake_r": ("Main gear right", *gear["R"])}
+        found = []
+        for f, r in sorted(wheels):                 # points close together belong to one leg
+            near = next((g for g in found if any(abs(f - a) < 2.2 and abs(r - b) < 1.3 for a, b in g)), None)
+            near.append((f, r)) if near else found.append([(f, r)])
+        found = sorted((sum(a for a, _ in g) / len(g), sum(b for _, b in g) / len(g)) for g in found)
+        if self.key in WINGS_AND_BODY:
+            wf, wr, bf, br = WINGS_AND_BODY[self.key]
+            left, right = sorted(x for x in found if x[1] < -0.8), sorted(x for x in found if x[1] > 0.8)
+            own = len(found) == 4 and len(left) == len(right) == 2
+            for side, own_side, s, word in (("l", left, -1, "left"), ("r", right, 1, "right")):
+                wing, body = (max(own_side, key=lambda x: abs(x[1])), min(own_side, key=lambda x: abs(x[1]))) if own else ((mid + wf, s * wr), (mid + bf, s * br))
+                self.legs["brake_" + side] = ("Wing gear " + word, *wing)
+                self.legs["body_" + side] = ("Body gear " + word, *body)
+        elif self.key in CENTRE and not NO_CENTRE.search(self.title):
+            middle = [x for x in found if abs(x[1]) < 0.8]
+            self.legs["gear_c"] = ("Centre gear", *(middle[0] if len(middle) == 1 else (mid + CENTRE[self.key], 0.0)))
+
+    def _shape(self):
+        """Outline polygons used to keep vehicles clear."""
+        w, half = self.width / 2, self.span / 2
+        rear_engines = all(abs(e[1]) < w + 2.5 and e[0] < 0 for e in self.engines) if self.engines else False
+        root = self.length * (0.02 if rear_engines else 0.12)
+        sweep = half * (0.45 if self.span > 22 else 0.05)
+        chord, tip = self.length * 0.17, self.length * 0.05
+        self.wing_te = root - chord
+        self.wing_mid = {s: (root - chord * 0.5 - sweep * 0.5, s * half * 0.52) for s in (-1, 1)}
+        self.wing_le = root
+        self.wing_shape = (root, sweep, chord, tip)
+        tail_half, tw = half * 0.38, self.length * 0.09
+        self.hull = [
+            [(self.nose, -w * 0.5), (self.nose, w * 0.5), (self.nose - w * 2, w), (self.tail + self.length * 0.12, w), (self.tail, 0.5),
+             (self.tail, -0.5), (self.tail + self.length * 0.12, -w), (self.nose - w * 2, -w)],
+            [(root, w), (root - sweep, half), (root - sweep - tip, half), (root - chord, w),
+             (root - chord, -w), (root - sweep - tip, -half), (root - sweep, -half), (root, -w)],
+            [(self.tail + tw * 1.6, 0.6), (self.tail + tw * 0.6, tail_half), (self.tail, tail_half), (self.tail, -tail_half),
+             (self.tail + tw * 0.6, -tail_half), (self.tail + tw * 1.6, -0.6)],
+        ]
+        for fwd, right, _ in self.engines:      # pods ahead of the wing
+            if not rear_engines:
+                r = 1.2 + self.span * 0.012
+                self.hull.append([(fwd + r * 1.8, right - r), (fwd + r * 1.8, right + r), (fwd - r * 1.8, right + r), (fwd - r * 1.8, right - r)])
+
+    def clearance(self, p):
+        """Metres from a point (forward, right) to the aircraft."""
+        return min(geo.poly_dist(p, h) for h in self.hull)
+
+    # ------------------------------------------------ loading
+    def load(self, title, model, wingspan_m, folders, points):
+        """folders: the aircraft's own folder, then the one it builds on. points: the simulator's INTERACTIVE POINT rows
+        [(fwd, right, up, type)] in metres from the aircraft's reference point."""
+        self.title, self.source = title, "typical figures"
+        key = type_key(title, model)
+        self.set_type(key, wingspan_m if wingspan_m and wingspan_m > 4 else None)
+        text = f"{title} {model}".upper()
+        long = next((v for p, v in LENGTHS if re.search(r"(?<![\dA-Z])(?:" + p + ")", text)), None) if key else None
+        if long:
+            self.length = long
+        names = [d.name for d in folders or [] if d]             # MSFS 2024 streams its own aircraft: a name, but no folder
+        folders = [d for d in folders or [] if d and d.is_dir()]
+        cfg = {}
+        for n in ("flight_model.cfg", "engines.cfg", "systems.cfg", "aircraft.cfg"):
+            cfg[n] = next((c for c in (read_cfg(part(d, n)) for d in folders) if c and (n != "flight_model.cfg" or all_keys(c, "point"))), {})
+        fm, eng = cfg["flight_model.cfg"], cfg["engines.cfg"]
+        # every position in the cfg files counts from the datum, the simulator counts from the aircraft's own origin
+        d0 = next((_numbers(sec["reference_datum_position"]) for sec in fm.values() if "reference_datum_position" in sec), [])
+        dz, dx, dy = (d0 + [0.0, 0.0, 0.0])[:3]
+
+        def at(v):
+            return (v[0] + dz) * FT, (v[1] + dx) * FT, (v[2] + dy) * FT
+        gsx, file = gsx_profile(names, folders)
+        self.profile = None if not file else "shipped" if any(file.parent == d for d in folders) else "own"
+        wheels = [(*at(v[1:4]), v[8] * FT if len(v) > 8 else 0.0) for v in all_keys(fm, "point") if len(v) >= 5 and int(v[0]) == 1]
+        engines = [at(v) for v in all_keys(eng, "engine") if len(v) >= 3] if fm else []
+        doors = []
+        for name in ("interactive_point", "exit"):
+            for c in (cfg["flight_model.cfg"], cfg["aircraft.cfg"], cfg["systems.cfg"]) if not doors and fm else ():
+                doors += [at(v[1:4]) for v in all_keys(c, name) if len(v) >= 5 and int(v[4]) == 0]
+        doors += [p[:3] for p in points if p[3] == 0]
+        # some aircraft (A330 of 2024) board by the second door: the first one is then only listed as an emergency exit
+        spare = [p[:3] for p in points if p[3] == 2 and self.width * 0.22 < abs(p[1]) < self.width * 0.5 + 0.9]
+        ahead = max((d[0] for d in (doors or spare) if abs(d[1]) > 0.4), default=None)
+        firsts = [d for d in spare if ahead is not None and d[0] > ahead + 5]          # less than that: a cockpit window
+        # wheels: the main legs, the nose leg, and how far the ground is below the origin
+        ground, nose_wheel = None, gsx["nose"] if gsx else None
+        if wheels:
+            front = max(wheels, key=lambda w: w[0])
+            lat = max(abs(w[1]) for w in wheels)
+            if lat > 0.8:
+                mains = [w for w in wheels if abs(w[1]) > lat * 0.35]
+                for side, s in (("L", -1), ("R", 1)):
+                    g = [w for w in mains if w[1] * s > 0]
+                    if g:
+                        self.gear[side] = (sum(w[0] for w in g) / len(g), sum(w[1] for w in g) / len(g))
+                if front[0] > self.gear["L"][0] + 1.0 and abs(front[1]) < 0.5:
+                    nose_wheel = front[0]
+            mains = [w for w in wheels if w is not front] or wheels
+            ground = sum(w[2] + w[3] for w in mains) / len(mains)     # once the legs carry the weight
+        if gsx and gsx["absolute"] and ground is not None:
+            gsx["doors"] = [(f, r, up + ground) for f, r, up in gsx["doors"]]
+        mid_gear = (self.gear["L"][0] + self.gear["R"][0]) / 2
+        # nose and tail: from the nose wheel; failing that the front door; failing that the main wheels
+        over = BODY.get(key, (0, self.length * 0.1 if self.length < 22 else 5.1))[1]
+        if nose_wheel is not None and abs(nose_wheel - mid_gear) < self.length:
+            self.nose, sure_nose = nose_wheel + over, True
+        else:
+            known = [d[0] for d in (gsx["doors"] if gsx else []) + doors + firsts if abs(d[1]) > 0.4 and abs(d[0]) < self.length * 0.6]
+            self.nose = max(known) + (2.0 if self.length < 22 else 5.2 if self.width < 4.6 else 6.6) if known else mid_gear + self.length * 0.46
+            sure_nose = bool(known)
+        if not wheels and sure_nose and key:    # encrypted or streamed files: the main wheels are about in the middle on every airliner
+            mid_gear = self.nose - self.length * 0.48
+            self.gear = {s: (mid_gear, r) for s, (_, r) in self.gear.items()}
+        self.nose_gear = self.nose - over if nose_wheel is not None or not wheels else None         # none: a tailwheel aircraft
+        front = max((w[0] for w in wheels), default=0)
+        self._legs([w[:2] for w in wheels if w[0] < front - 5])
+        if key is None and wheels:              # unknown type: the hull's own contact points tell the length
+            mid = [at(v[1:4])[0] for v in all_keys(fm, "point") if len(v) >= 5 and int(v[0]) != 1 and abs(v[2]) < 1.0]
+            if mid and 3 < self.nose - min(mid) < 90:
+                self.length = self.nose - min(mid)
+        self.tail = self.nose - self.length
+
+        def real(d):
+            """A left or right door in the side of the fuselage; hidden dummy points lie outside it."""
+            return self.tail + self.length * 0.06 < d[0] < self.nose - self.length * 0.03 and self.width * 0.22 < abs(d[1]) < self.width * 0.5 + 0.9
+        found = [d for d in (gsx["doors"] if gsx else []) if real(d)]
+        own = [d for d in doors if real(d)]
+        left = [d for d in found if d[1] < 0] or [d for d in own if d[1] < 0]
+        if found or own:
+            self.source = "GSX profile" if found else "aircraft files" if fm else "simulator"
+        if left and self.length >= 30 and min(d[0] for d in left) > mid_gear - 2:      # only doors ahead of the wing: find the rear one
+            behind = [d for d in own + found if d[0] < mid_gear - self.length * 0.12]
+            rear = min(behind, key=lambda d: (d[1] > 0, d[0])) if behind else (self.tail + self.length * 0.2, -self.width * 0.42, left[0][2])
+            left.append((rear[0], -abs(rear[1]), rear[2]))
+        if ground is not None and left:         # door sills as built, if they make sense for the type
+            ups = sorted(d[2] - ground for d in left)
+            if key is None and 0.3 < ups[0] < 7 or abs(ups[0] - self.sill) < 0.9:
+                self.sill = round(ups[0], 2)
+        one = {}
+        for d in sorted(left, reverse=True):
+            if not any(abs(d[0] - f) < 1.2 for f in one):
+                one[d[0]] = (d[0], d[1], round(d[2] - ground, 2) if ground is not None and abs(d[2] - ground - self.sill) < 0.8 else self.sill, -90.0)
+        if one:
+            self.doors = list(one.values())
+        else:
+            gap = 2.0 if self.length < 22 else 5.5
+            self.doors = [(self.nose - gap, -self.width / 2, self.sill, -90.0)]
+            if self.length >= 22:
+                self.doors.append((self.tail + self.length * 0.2, -self.width * 0.42, self.sill, -90.0))
+        self.right_doors = [(d[0], d[1], round(d[2] - ground, 2) if ground is not None and abs(d[2] - ground - self.sill) < 0.8 else self.sill, 90.0)
+                            for d in sorted((d for d in found + own if d[1] > 0), reverse=True)]
+        reach = max(6.0, self.length * 0.2)      # further back it is the second door
+        self.firsts = {}
+        for s in (-1, 1):
+            c = [d for d in found + own + [x for x in spare if real(x)] if d[1] * s > 0 and d[0] > self.nose - reach]
+            if c:
+                d = max(c)
+                self.firsts[s] = (d[0], d[1], round(d[2] - ground, 2) if ground is not None and abs(d[2] - ground - self.sill) < 0.8 else self.sill, 90.0 * s)
+        sure = bool(gsx and gsx["engines"] and abs(sum(e[1] for e in gsx["engines"])) < 1.5)      # some profiles are half filled in
+        if sure:
+            engines = gsx["engines"]
+        if engines and max(abs(e[1]) for e in engines) < self.span / 2 and all(self.tail < e[0] < self.nose + 3 for e in engines):
+            eh = self.engines[0][2] if self.engines else 2.0
+            self.engines = sorted(((e[0], e[1], e[2] - ground if ground is not None and 0.6 < e[2] - ground < 12 else eh) for e in engines),
+                                  key=lambda e: e[1])
+        elif not engines:
+            self.engines = [(e[0] + (self.nose + self.tail) / 2, e[1], e[2]) for e in self.engines]
+        self._shape()
+        rear_engines = self.engines and all(abs(e[1]) < self.width / 2 + 2.5 and e[0] < mid_gear for e in self.engines)
+        # the wing: where GSX says, or hung on the main wheels, which sit just ahead of its trailing edge
+        root, tip = (gsx or {}).get("root"), (gsx or {}).get("tip")
+        half = self.span / 2
+        le, sweep, chord, end = self.wing_shape
+        if root and tip and tip[1] > half * 0.6 and abs(root[0] - mid_gear) < self.length * 0.25:
+            le, sweep = root[0] + chord / 2, root[0] + chord / 2 - (tip[0] + end / 2)
+        elif wheels or self.nose != self.length / 2:
+            le = mid_gear - self.length * 0.02 + chord
+        w = self.width / 2
+        if not sure and not rear_engines and key:       # the files give the thrust line's middle; the pod hangs ahead of the wing
+            self.engines = [(max(f, le + 0.6 - sweep * (abs(r) - w) / (half - w)), r, h) for f, r, h in self.engines]
+            self._shape()
+        self.wing_le, self.wing_te = le, le - chord
+        self.wing_mid = {s: (le - chord * 0.5 - sweep * 0.5, s * half * 0.52) for s in (-1, 1)}
+        self.hull[1] = [(le, w), (le - sweep, half), (le - sweep - end, half), (le - chord, w),
+                        (le - chord, -w), (le - sweep - end, -half), (le - sweep, -half), (le, -w)]
+        return self
+
+    # ------------------------------------------------ things to aim at
+    def rear_door(self):
+        return min(self.doors, key=lambda d: d[0])
+
+    def front_door(self, side=-1):
+        """The very first door on the left (-1) or right (1); not known: opposite the first one of the other side."""
+        if side in self.firsts:
+            return self.firsts[side]
+        f, r, up, _ = self.firsts.get(-side) or self.boarding_door()
+        return f, side * abs(r), up, 90.0 * side
+
+    def boarding_door(self):
+        """Where the jetway goes: the foremost door that the aircraft uses for passengers."""
+        return max(self.doors, key=lambda d: d[0])
+
+    def way_out(self, way):
+        return self.rear_door() if way == "rear" else self.boarding_door() if way == "jetway" else self.front_door(1 if way == "front_r" else -1)
+
+    def targets(self):
+        """id -> (label, forward, right, height)"""
+        out = {**{k: (*v, 0.5) for k, v in self.legs.items()},
+               "wing_l": ("Left wing", *self.wing_mid[-1], self.sill * 1.0), "wing_r": ("Right wing", *self.wing_mid[1], self.sill * 1.0)}
+        if self.nose_gear is not None:
+            out = {"gear_n": ("Nose gear", self.nose_gear, 0.0, 0.4), **out}
+        for i, (f, r, h) in enumerate(self.engines):
+            out[f"eng_{i + 1}"] = (f"Engine {i + 1}", f, r, h)
+        if self.has_apu():                      # the end of the tail cone, a little outside: the water has to reach it, not to pass through the tail
+            out["apu"] = ("APU", self.tail - 0.3, 0.0, self.sill + self.width * 0.45)
+        return out
+
+    def has_apu(self):
+        """In the tail, as on nearly every airliner. The ATR has none; small aircraft of unknown type: better not to claim one."""
+        return self.key != "AT7" and (self.key is not None or self.length >= 22)
+
+    def summary(self):
+        return {"title": self.title, "type": self.key, "source": self.source, "length": round(self.length, 1), "span": round(self.span, 1),
+                "nose": round(self.nose, 1), "tail": round(self.tail, 1), "width": round(self.width, 1), "sill": self.sill,
+                "engines": [[round(e[0], 1), round(e[1], 1)] for e in self.engines], "doors": [[round(d[0], 1), round(d[1], 1)] for d in self.doors],
+                "hull": [[[round(a, 1), round(b, 1)] for a, b in h] for h in self.hull],
+                "targets": {k: {"name": v[0], "fwd": round(v[1], 1), "right": round(v[2], 1)} for k, v in self.targets().items()}}

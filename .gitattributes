@@ -1,0 +1,7 @@
+* text=auto
+*.spb binary
+*.wav binary
+*.gz binary
+*.ttf binary
+*.ico binary
+*.png binary

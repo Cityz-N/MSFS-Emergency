@@ -1,0 +1,599 @@
+"""Copies the engine's objects into Microsoft Flight Simulator through SimConnect, once per drawn frame."""
+from __future__ import annotations
+
+import collections
+import ctypes as C
+import logging
+import re
+import struct
+import threading
+import time
+from ctypes import wintypes as W
+from pathlib import Path
+
+import airport as airports
+import weather
+from engine import NATIVE
+from aircraft import base_folder, profile_stamp
+from diversions import R_ALL, R_LENGTH, Book
+from vehicles import simulators
+
+log = logging.getLogger("sim")
+HERE = Path(__file__).resolve().parent
+UNUSED = 0xFFFFFFFF
+RECV = {1: "exception", 2: "open", 3: "quit", 8: "data", 12: "assigned", 15: "system", 18: "airports", 28: "facility", 29: "facility_end"}
+D_USER, D_TITLE, D_POINTS, D_MOVE, D_STATE, D_FRAME, D_GROUND, D_FACILITY, D_DOORS, D_GOAL = range(1, 11)
+D_JETWAY, D_RAMP = 40, 41            # 11 is D_LENGTH of diversions.py
+R_USER, R_TITLE, R_POINTS, R_LOADED, R_AIRPORTS, R_DOORS, R_CHECK = range(1, 8)
+R_CREATE, R_GROUND, R_REMOVE, R_FACILITY, R_JETWAY = 10000, 2000000, 4000000, 6000000, 6900000
+JETWAY = 18             # the kind of row that says which parking has one
+USER = ["PLANE LATITUDE|degrees", "PLANE LONGITUDE|degrees", "PLANE HEADING DEGREES TRUE|degrees", "GROUND VELOCITY|knots",
+        "SIM ON GROUND|bool", "BRAKE PARKING POSITION|bool", "GENERAL ENG COMBUSTION:1|bool", "GENERAL ENG COMBUSTION:2|bool",
+        "GENERAL ENG COMBUSTION:3|bool", "GENERAL ENG COMBUSTION:4|bool", "ABSOLUTE TIME|seconds", "WING SPAN|meters", "GROUND ALTITUDE|feet",
+        "PLANE ALT ABOVE GROUND|feet", "VERTICAL SPEED|feet per minute", "CAMERA STATE|enum",
+        "TIME OF DAY|enum", "AMBIENT TEMPERATURE|celsius", "AMBIENT PRECIP STATE|mask", "SURFACE CONDITION|enum", "AMBIENT WIND VELOCITY|knots", "AMBIENT VISIBILITY|meters"]
+MOVE = ["PLANE LATITUDE|degrees", "PLANE LONGITUDE|degrees", "PLANE ALTITUDE|feet", "PLANE PITCH DEGREES|degrees",
+        "PLANE BANK DEGREES|degrees", "PLANE HEADING DEGREES TRUE|degrees", "VELOCITY BODY Z|feet per second"]
+NPOINTS = 16
+FACILITY = {
+    0: ("AIRPORT", "<ddd", ["LATITUDE", "LONGITUDE", "ALTITUDE"]),
+    1: ("RUNWAY", "<ddfffiiii", ["LATITUDE", "LONGITUDE", "HEADING", "LENGTH", "WIDTH", "PRIMARY_NUMBER", "PRIMARY_DESIGNATOR",
+                                 "SECONDARY_NUMBER", "SECONDARY_DESIGNATOR"]),
+    14: ("TAXI_POINT", "<iff", ["TYPE", "BIAS_X", "BIAS_Z"]),
+    15: ("TAXI_PARKING", "<iiiIffff", ["TYPE", "NAME", "SUFFIX", "NUMBER", "HEADING", "RADIUS", "BIAS_X", "BIAS_Z"]),
+    16: ("TAXI_PATH", "<ifiiI", ["TYPE", "WIDTH", "START", "END", "NAME_INDEX"]),
+    17: ("TAXI_NAME", "<32s", ["NAME"]),
+}
+
+
+class INITPOS(C.Structure):
+    _fields_ = [(n, C.c_double) for n in ("lat", "lon", "alt", "pitch", "bank", "hdg")] + [("ground", W.DWORD), ("speed", W.DWORD)]
+
+
+class PROCESS(C.Structure):
+    _fields_ = [("size", W.DWORD), ("usage", W.DWORD), ("pid", W.DWORD), ("heap", C.c_size_t), ("module", W.DWORD), ("threads", W.DWORD),
+                ("parent", W.DWORD), ("priority", W.LONG), ("flags", W.DWORD), ("exe", W.WCHAR * 260)]
+
+
+def sim_runs():
+    """Is there a simulator to connect to? Every SimConnect_Open without one loses four Windows handles inside SimConnect.dll."""
+    k = C.WinDLL("kernel32")
+    k.CreateToolhelp32Snapshot.restype = W.HANDLE
+    snap = k.CreateToolhelp32Snapshot(2, 0)
+    if snap in (None, W.HANDLE(-1).value):
+        return True                     # cannot tell: try
+    try:
+        e = PROCESS()
+        e.size = C.sizeof(e)
+        more = k.Process32FirstW(W.HANDLE(snap), C.byref(e))
+        while more:
+            if e.exe.lower().startswith("flightsimulator"):         # FlightSimulator.exe, FlightSimulator2024.exe
+                return True
+            more = k.Process32NextW(W.HANDLE(snap), C.byref(e))
+        return False
+    finally:
+        k.CloseHandle(W.HANDLE(snap))
+
+
+def find_airplane(root, loaded):
+    """Folder of the loaded aircraft from the path the sim reports (SimObjects\\Airplanes\\Name\\aircraft.cfg)."""
+    if not root or not loaded:
+        return None
+    parts = re.split(r"[\\/]", loaded)
+    low = [p.lower() for p in parts]
+    if "airplanes" not in low:
+        return None
+    name = parts[low.index("airplanes") + 1]
+    for base in (root / "Community", root / "Community2024", *sorted(root.glob("Official*/*"))):
+        if base.is_dir():
+            for pkg in base.iterdir():
+                d = pkg / "SimObjects" / "Airplanes" / name
+                if d.is_dir():
+                    return d
+    return None
+
+
+def aircraft_folders(root, loaded):
+    """The loaded aircraft's folder, and the one it builds on when it is only a livery."""
+    out, path = [], loaded
+    for _ in range(3):
+        d = find_airplane(root, path)
+        if not d or d in out:
+            m = re.search(r"(?i)airplanes[\\/]([^\\/]+)", path or "")
+            if m and not out:                   # streamed by MSFS 2024: no files, but the name finds its GSX profile
+                out.append(Path("SimObjects") / "Airplanes" / m.group(1))
+            break
+        out.append(d)
+        name = base_folder(d)
+        if not name:
+            break
+        path = "SimObjects\\Airplanes\\" + name + "\\aircraft.cfg"
+    return out
+
+
+class SimLink(threading.Thread):
+    def __init__(self, engine, lock, commands, book=None):
+        super().__init__(daemon=True, name="sim")
+        self.e, self.lock, self.commands = engine, lock, commands
+        self.connected, self.stopping = False, False
+        self.roots = {y: r for y, r in reversed(simulators())}          # 2020 or 2024 -> packages folder
+        self.year, self.root = None, next((self.roots[y] for y in sorted(self.roots)), None)
+        self.found_sim = lambda: None   # called when it is known which simulator this is
+        self.lnm = airports.lnm_path()
+        self.book = None if self.lnm else Book(book)                    # airports to divert to; Little Navmap knows them all
+        self.h = None
+        self.want_icao = None           # chosen in the panel
+        self.dest = None                # (icao, lat, lon) from GateFinder
+        self.hook = lambda ac, dt: None
+        self.diag = {"errors": [], "ground": None, "state": None}
+
+    # ------------------------------------------------ plumbing
+    def load(self):
+        for p in (HERE / "SimConnect.dll", Path(r"C:\MSFS SDK\SimConnect SDK\lib\SimConnect.dll"), Path(r"C:\MSFS 2024 SDK\SimConnect SDK\lib\SimConnect.dll")):
+            if p.exists():
+                self.dll = C.WinDLL(str(p))
+                break
+        else:
+            raise FileNotFoundError("SimConnect.dll")
+        self.dll.SimConnect_AICreateSimulatedObject.argtypes = [W.HANDLE, C.c_char_p, INITPOS, W.DWORD]
+        self.dll.SimConnect_AddToDataDefinition.argtypes = [W.HANDLE, W.DWORD, C.c_char_p, C.c_char_p, W.DWORD, C.c_float, W.DWORD]
+
+    def call(self, fn, *args):
+        r = getattr(self.dll, "SimConnect_" + fn)(self.h, *args)
+        if r < 0 and fn != "GetNextDispatch":
+            log.debug("%s failed: %08x", fn, r & 0xFFFFFFFF)
+        return r
+
+    def sent(self, what):
+        n = W.DWORD()
+        self.call("GetLastSentPacketID", C.byref(n))
+        self.packets[n.value] = what
+        if len(self.packets) > 4000:
+            for k in list(self.packets)[:1000]:
+                del self.packets[k]
+
+    def define(self, did, items, kind=4):
+        for it in items:
+            name, _, unit = it.partition("|")
+            self.call("AddToDataDefinition", did, name.encode(), unit.encode() if unit else None, kind, 0.0, UNUSED)
+            self.sent(f"variable {name}")
+
+    def put(self, did, oid, *values):
+        buf = struct.pack(f"<{len(values)}d", *values)
+        self.call("SetDataOnSimObject", did, oid, 0, 0, len(buf), buf)
+
+    def event(self, oid, eid, data):
+        self.call("TransmitClientEvent", oid, eid, data, 1, 0x10)
+
+    # ------------------------------------------------ session
+    def run(self):
+        try:
+            self.load()
+        except OSError as ex:
+            self.e.note("SimConnect.dll was not found next to the companion", "warn")
+            log.error("%s", ex)
+            return
+        while not self.stopping:
+            h = W.HANDLE()
+            if sim_runs() and self.dll.SimConnect_Open(C.byref(h), b"MSFS Emergency", None, 0, None, 0) >= 0 and h.value:
+                self.h = h
+                try:
+                    self.session()
+                except Exception:       # keep the companion alive; a new session starts clean
+                    log.exception("session ended")
+                    self.diag["errors"].append("session error, see the log")
+                self.connected, self.year = False, None
+                if self.book:
+                    self.book.save()
+                with self.lock:
+                    self.e.clear()
+                    self.e.ac = self.e.airport = None
+                self.dll.SimConnect_Close(self.h)
+                self.h = None
+            for _ in range(30):
+                if self.stopping:
+                    return
+                time.sleep(0.1)
+
+    def session(self):
+        self.packets, self.live, self.seq = {}, {}, 0       # live: obj id -> record
+        self.gone = collections.deque()
+        self.last_time, self.glow = None, 0.0
+        self.title, self.loaded, self.points, self.span = None, None, [], 0
+        self.described = self.renewed = self.watcher = None         # renewed: the aircraft whose GSX profile was saved meanwhile
+        self.folders, self.stamp = [], []
+        self.fac, self.fac_seq, self.pending, self.bad, self.building = None, 0, None, set(), None
+        self.jetways, self.jet_for, self.jet_seq = [], None, 0
+        self.near, self.asked_near, self.asked_ac = [], 0.0, 0.0
+        self.open_goal, self.door_index = None, None
+        self.define(D_USER, USER)
+        self.define(D_TITLE, ["TITLE", "ATC MODEL"], 9)
+        self.define(D_POINTS, [f"INTERACTIVE POINT {f}:{i}|{u}" for i in range(NPOINTS)
+                               for f, u in (("POSZ", "meters"), ("POSX", "meters"), ("POSY", "meters"), ("TYPE", "enum"))])
+        self.define(D_DOORS, [f"INTERACTIVE POINT OPEN:{i}|percent over 100" for i in range(NPOINTS)])
+        self.define(D_MOVE, MOVE)
+        self.define(D_STATE, ["WAGON FRONT LINK ORIENTATION|number"])
+        self.define(D_RAMP, [f"BOARDINGRAMP {a} {b}|{u}" for b in ("TARGET", "CURRENT") for a, u in (("ORIENTATION", "percent"), ("ELEVATION", "meters"))])
+        self.define(D_FRAME, ["VELOCITY BODY Y|meters per second"])
+        self.define(D_GROUND, ["GROUND ALTITUDE|feet"])
+        for i, n in enumerate(("FREEZE_LATITUDE_LONGITUDE_SET", "FREEZE_ALTITUDE_SET", "FREEZE_ATTITUDE_SET"), 1):
+            self.call("MapClientEventToSimEvent", i, n.encode())
+        names = ["OPEN AIRPORT", *FACILITY[0][2]]
+        for k in (1, 14, 15, 16, 17):
+            names += ["OPEN " + FACILITY[k][0], *FACILITY[k][2], "CLOSE " + FACILITY[k][0]]
+        for n in names + ["CLOSE AIRPORT"]:
+            self.call("AddToFacilityDefinition", D_FACILITY, n.encode())
+            self.sent("facility field " + n)
+        for n in ("OPEN AIRPORT", "OPEN JETWAY", "PARKING_GATE", "PARKING_SUFFIX", "PARKING_SPOT", "CLOSE JETWAY", "CLOSE AIRPORT"):
+            self.call("AddToFacilityDefinition", D_JETWAY, n.encode())
+            self.sent("jetway field " + n)
+        if self.book:
+            self.book.open(self)
+        self.call("RequestDataOnSimObject", R_USER, D_USER, 0, 2, 0, 0, 0, 0)       # every drawn frame
+        self.ask_aircraft()
+        data, size = C.c_void_p(), W.DWORD()
+        self.quit = False
+        while not self.stopping and not self.quit:
+            got = False
+            while self.call("GetNextDispatch", C.byref(data), C.byref(size)) >= 0 and data.value:
+                got = True
+                self.receive(C.string_at(data.value, size.value))
+                if self.quit:
+                    break
+            if not got:
+                time.sleep(0.002)
+        with self.lock:
+            self.e.clear()
+            self.sync()
+
+    def ask_aircraft(self):
+        self.asked_ac = time.time()
+        self.call("RequestDataOnSimObject", R_TITLE, D_TITLE, 0, 1, 0, 0, 0, 0)
+        self.call("RequestDataOnSimObject", R_POINTS, D_POINTS, 0, 1, 0, 0, 0, 0)
+        self.call("RequestSystemState", R_LOADED, b"AircraftLoaded")
+
+    def receive(self, b):
+        kind = RECV.get(struct.unpack_from("<I", b, 8)[0])
+        if kind == "data":
+            req, oid = struct.unpack_from("<II", b, 12)
+            body = b[40:]
+            if req == R_USER:
+                self.frame(struct.unpack_from(f"<{len(USER)}d", body))
+            elif req == R_TITLE:
+                t, m = (body[i:i + 256].split(b"\0")[0].decode("utf-8", "replace") for i in (0, 256))
+                if (t, m) != self.title:
+                    self.title = (t, m)
+                    self.describe()
+            elif req == R_POINTS:
+                v = struct.unpack_from(f"<{4 * NPOINTS}d", body)
+                self.points = [(v[i], v[i + 1], v[i + 2], int(v[i + 3])) for i in range(0, len(v), 4)]
+                self.points = [p for p in self.points if abs(p[0]) + abs(p[1]) > 0.1]
+                self.point_rows = [(v[4 * i], v[4 * i + 1], int(v[4 * i + 3])) for i in range(NPOINTS)]
+                self.describe()
+            elif req == R_DOORS:
+                v = struct.unpack_from(f"<{NPOINTS}d", body)
+                self.door_open = self.door_index is not None and v[self.door_index] > 0.6
+            elif req >= R_GROUND and req < R_REMOVE:
+                r = self.live.get(req - R_GROUND)
+                if r:
+                    r["ground"] = struct.unpack_from("<d", body)[0]
+                    self.diag["ground"] = round(r["ground"], 2)
+            elif req == R_CHECK:
+                self.diag["state"] = round(struct.unpack_from("<d", body)[0], 2)
+        elif kind == "assigned":
+            req, oid = struct.unpack_from("<II", b, 12)
+            self.assigned(req - R_CREATE, oid)
+        elif kind == "exception":
+            code, sid, idx = struct.unpack_from("<III", b, 12)
+            what = self.packets.get(sid, "?")
+            msg = f"exception {code} ({what})"
+            if msg not in self.diag["errors"] and not str(what).startswith("length request "):
+                self.diag["errors"] = (self.diag["errors"] + [msg])[-20:]
+                log.warning(msg)
+            if isinstance(what, tuple):
+                r = self.live.get(what[1])
+                if r and r["sim"] is None:
+                    r["obj"].failed = True
+                    kind = next((k for k, t in NATIVE.items() if t == r["obj"].title), None)
+                    if kind:                        # not in this simulator after all: another vehicle comes the next time
+                        self.e.native, self.e.missing = self.e.native - {kind}, self.e.missing | {kind}
+                    self.e.note(f"The sim could not create {r['obj'].title}. Restart the simulator if the vehicles were only just installed.", "warn")
+            elif str(what).startswith("length request "):
+                self.book.failed(int(what.split()[2]))
+            elif str(what).startswith("facility "):
+                self.facility_failed(msg)
+        elif kind == "system":
+            s = b[24:].split(b"\0")[0].decode("utf-8", "replace")
+            if struct.unpack_from("<I", b, 12)[0] == R_LOADED and s != self.loaded:
+                self.loaded = s
+                self.describe()
+        elif kind == "airports":
+            req, n = struct.unpack_from("<II", b, 12)
+            rows = {}
+            ln = (len(b) - 28) // n if n else 0
+            for i in range(n):
+                q = b[28 + i * ln:28 + (i + 1) * ln]
+                if ln >= 33:
+                    lat, lon = struct.unpack_from("<dd", q, 9)
+                    rows[q[:6].split(b"\0")[0].decode("ascii", "ignore")] = (q[6:9].split(b"\0")[0].decode("ascii", "ignore"), lat, lon)
+            last = struct.unpack_from("<I", b, 20)[0] + 1 >= struct.unpack_from("<I", b, 24)[0]
+            if req == R_ALL:
+                if self.book:
+                    self.book.listed(rows, last)
+                return
+            self.found.update(rows)
+            if last:
+                self.near = self.found
+        elif kind == "facility":
+            f = struct.unpack_from("<7I", b, 12)
+            if f[0] >= R_LENGTH:
+                if self.book:
+                    self.book.facility(f[0], f[3], b[40:])
+            elif f[0] >= R_JETWAY:
+                if f[3] == JETWAY and len(b) >= 52:
+                    self.jetways.append(struct.unpack_from("<iii", b, 40))
+            elif self.fac and f[0] == self.fac["req"] and f[3] in FACILITY:
+                name, fmt, fields = FACILITY[f[3]]
+                if len(b) - 40 < struct.calcsize(fmt):
+                    self.facility_failed(f"{name}: {len(b) - 40} bytes instead of {struct.calcsize(fmt)}")
+                else:
+                    self.fac["rows"].setdefault(f[3], []).append(dict(zip(fields, struct.unpack_from(fmt, b, 40))))
+        elif kind == "facility_end":
+            req = struct.unpack_from("<I", b, 12)[0]
+            if req >= R_LENGTH:
+                if self.book:
+                    self.book.finished(req)
+            elif req >= R_JETWAY:
+                self.dock(self.jet_for)
+            elif self.fac and req == self.fac["req"]:
+                fac, self.fac = self.fac, None
+                self.build(fac["icao"], fac["rows"])
+        elif kind == "open":
+            self.year = 2024 if struct.unpack_from("<I", b, 268)[0] >= 12 else 2020
+            self.root = self.roots.get(self.year, self.root)
+            self.connected = True
+            log.info("connected to %s (MSFS %d)", b[12:268].split(b"\0")[0].decode("utf-8", "replace"), self.year)
+            with self.lock:
+                self.found_sim()
+        elif kind == "quit":
+            self.quit = True
+
+    # ------------------------------------------------ aircraft and airport
+    def describe(self):
+        if not self.title or not self.title[0]:
+            return
+        what = (self.title, self.loaded, round(self.span or 0, 1), [tuple(round(x, 2) for x in p) for p in self.points])
+        if what == self.described:              # asked again every now and then; only read the files when something changed
+            if not (self.watcher and self.watcher.is_alive()):      # not on this thread: it takes 15 ms
+                self.watcher = threading.Thread(target=self.watch_profile, args=(what, list(self.folders), self.stamp), daemon=True)
+                self.watcher.start()
+            return
+        with self.lock:
+            if self.e.medical or self.e.hoses:
+                return
+        folders = aircraft_folders(self.root, self.loaded)
+        again = self.renewed == what
+        self.folders, self.stamp, self.renewed = folders, profile_stamp(folders), None
+        with self.lock:
+            self.described = what
+            self.e.craft.load(self.title[0], self.title[1], self.span, folders, self.points)
+        self.door_index = self.door_at(None)
+        if again and self.e.craft.profile:
+            self.e.note("The GSX profile was read again: doors and engines are up to date")
+        log.info("aircraft %s: %s", self.title, self.e.craft.summary())
+
+    def door_at(self, exit_):
+        """The number of the door that is used now, or None if this aircraft does not say where its doors are."""
+        c = self.e.craft
+        f, r, *_ = c.way_out(exit_ or "rear")
+        rows = [(abs(a - f) + abs(x - r), i) for i, (a, x, t) in enumerate(getattr(self, "point_rows", [])) if t in (0, 2) and x * r > 0 and abs(x) > 0.3]
+        return min(rows)[1] if rows and min(rows)[0] < 2.5 else None
+
+    def watch_profile(self, what, folders, stamp):
+        """A profile saved in GSX while the aircraft is loaded: read it the next time the aircraft is asked for."""
+        if profile_stamp(folders) != stamp and self.described == what:
+            self.described, self.renewed = None, what
+
+    def pick_airport(self, lat, lon, ground):
+        """Keep the airport the aircraft is at (or heading to) loaded."""
+        now = time.time()
+        if now - self.asked_near > 15:
+            self.asked_near, self.found = now, {}
+            self.call("RequestFacilitiesList_EX1", 0, R_AIRPORTS)
+        if self.fac and now - self.fac["t"] > 10:
+            self.facility_failed("no answer")
+        if self.fac or self.building or self.e.units:
+            return
+        f = airports.geo.Frame(lat, lon)
+        cur = self.e.airport
+        goal = self.want_icao
+        if not goal and not ground and self.dest and self.dest[0] not in self.bad and airports.math.hypot(*f.xy(self.dest[1], self.dest[2])) < 70000:
+            goal = self.dest[0]             # on the way in: the airport we are going to, not one we fly over
+        if goal:
+            if cur and cur.icao == goal or goal in self.bad:
+                return
+            return self.request(goal, self.near.get(goal, ("",))[0] if self.near else "")
+        if cur and airports.math.hypot(*f.xy(cur.frame.lat, cur.frame.lon)) < (7000 if ground else 20000) and (ground or now % 60 > 2):
+            return
+        c = sorted((airports.math.hypot(*f.xy(v[1], v[2])), k) for k, v in (self.near or {}).items())
+        c = [x for x in c if x[0] < (12000 if ground else 28000) and x[1] not in self.bad]
+        if not c and self.lnm and not self.near:
+            c = [(d * 1000, k) for d, k in airports.lnm_nearest(self.lnm, lat, lon) if k not in self.bad]
+        if c and (not cur or cur.icao != c[0][1]):
+            self.request(c[0][1], self.near.get(c[0][1], ("",))[0] if self.near else "")
+
+    def request(self, icao, region):
+        self.fac_seq += 1
+        self.fac = {"req": R_FACILITY + self.fac_seq, "icao": icao, "rows": {}, "t": time.time()}
+        self.call("RequestFacilityData", D_FACILITY, self.fac["req"], icao.encode(), region.encode())
+        self.sent("facility request " + icao)
+
+    def ask_jetways(self, ap):
+        """Which stands of the airport have a jetway. Without an answer: none, and stairs are used."""
+        self.jetways, self.jet_for, self.jet_seq = [], ap, (self.jet_seq + 1) % 90000
+        self.call("RequestFacilityData", D_JETWAY, R_JETWAY + self.jet_seq, ap.icao.encode(), b"")
+        self.sent("jetway request " + ap.icao)
+
+    def dock(self, ap):
+        if not ap:
+            return
+        by = {}
+        for s in ap.stands:
+            by.setdefault(s.key, []).append(s)
+        n = 0
+        for name, suffix, number in self.jetways:       # as seen at LFPG: PARKING_GATE is the letter, PARKING_SPOT the number
+            for s in by.get((name, number, suffix), ()):
+                n, s.jetway = n + (not s.jetway), True
+        self.jet_for = None
+        log.info("%s: %d jetways, %d stands with one", ap.icao, len(self.jetways), n)
+
+    def facility_failed(self, why):
+        fac, self.fac = self.fac, None
+        log.warning("facility data: %s", why)
+        self.diag["errors"] = (self.diag["errors"] + [f"facility data: {why}"])[-20:]
+        if fac:
+            self.build(fac["icao"], None)
+
+    def build(self, icao, rows):
+        """Off the frame loop: a big airport takes half a second."""
+        self.building = icao
+
+        def work():
+            ap = None
+            try:
+                if rows and rows.get(0) and rows.get(16):
+                    names = [r["NAME"].split(b"\0")[0].decode("latin-1") for r in rows.get(17, [])]
+                    ap = airports.from_facility(icao, rows[0][0], rows.get(14, []), rows.get(15, []), rows[16], names, rows.get(1, []))
+                if ap is None and self.lnm:
+                    ap = airports.from_lnm(self.lnm, icao)
+            except Exception:
+                log.exception("airport %s", icao)
+            with self.lock:
+                if ap and not self.e.units:
+                    self.e.airport, self.e.trail.path = ap, None
+                    if ap.source == "simulator":
+                        self.commands.append(lambda: self.ask_jetways(ap))
+                    log.info("airport %s from %s: %d nodes, %d stands, %d holds, %d runway ends", icao, ap.source, len(ap.nodes), len(ap.stands), len(ap.holds), len(ap.runways))
+                elif not ap:
+                    self.bad.add(icao)
+                    if icao == self.want_icao:
+                        self.e.note(f"No taxiways found for {icao}", "warn")
+            self.building = None
+        threading.Thread(target=work, daemon=True).start()
+
+    # ------------------------------------------------ every frame
+    def frame(self, v):
+        lat, lon, hdg, gs, ground, brake, e1, e2, e3, e4, now, span, gnd, agl, vs, cam, tod, temp, precip, surface, wind, vis = v
+        self.glow = {1: 0.0, 3: 1.0}.get(int(tod), 0.4) * self.e.config.get("water_glow", 100)      # the water's own weak light: by night only
+        dt = 0.0 if self.last_time is None else now - self.last_time        # simulated time: stands still when paused
+        self.last_time = now
+        if not 0 <= dt < 10:                        # somebody changed the clock in the simulator: that is not flying time
+            dt = 0.0
+        if abs(lat) < 0.02 and min(abs(lon), abs(lon - 90)) < 0.02:         # the main menu parks the aircraft at 0,0 (2020) or 0,90 (2024)
+            return
+        if span and abs(span - self.span) > 0.2:
+            self.span = span
+            self.describe()
+        if time.time() - self.asked_ac > 20:
+            self.ask_aircraft()
+        self.pick_airport(lat, lon, bool(ground))
+        if self.book:
+            self.book.tick(lat, lon)
+        with self.lock:
+            while self.commands:
+                self.commands.popleft()()
+            med = self.e.medical
+            if med and med["step"] < 5:
+                self.door_index = self.door_at(med["exit"])
+            if med and med["step"] == 5 and self.door_index is not None:
+                if not med.get("polled"):
+                    med["polled"], self.door_open = True, False
+                    self.call("RequestDataOnSimObject", R_DOORS, D_DOORS, 0, 4, 0, 0, 0, 0)
+            elif self.door_index is not None and getattr(self, "door_open", None) is not None:
+                self.door_open = None
+                self.call("RequestDataOnSimObject", R_DOORS, D_DOORS, 0, 0, 0, 0, 0, 0)
+            ac = {"lat": lat, "lon": lon, "hdg": hdg, "gs": gs, "ground": bool(ground), "brake": bool(brake),
+                         "engines": any((e1, e2, e3, e4)), "door": bool(getattr(self, "door_open", False)), "agl": agl, "vs": vs, "cam": int(cam)}
+            ac["weather"] = weather.words(temp, wind, vis, rain=bool(int(precip) & 4), snow=bool(int(precip) & 8) or bool(ground) and int(surface) == 3, icy=bool(ground) and int(surface) == 2)
+            self.e.tick(ac, dt)
+            self.hook(ac, dt)
+            self.user_ground = gnd
+            self.sync()
+
+    def sync(self):
+        objs = {o.id: o for o in self.e.objects()}
+        for oid in [k for k in self.live if k not in objs]:
+            r = self.live.pop(oid)
+            if r["sim"] is not None:
+                self.call("AIRemoveObject", r["sim"], R_REMOVE + oid)
+            else:
+                self.gone.append(oid)           # created but not yet numbered: remove it when its number arrives
+        air = self.e.airport
+        if not air:
+            return
+        waiting = sum(1 for r in self.live.values() if r["sim"] is None and not r["obj"].failed)
+        now = time.time()
+        for oid, o in objs.items():
+            r = self.live.get(oid)
+            lat, lon = air.frame.ll(*o.pos)
+            if r is None:
+                if waiting >= 4:
+                    continue
+                waiting += 1
+                self.live[oid] = {"obj": o, "sim": None, "ground": None, "alt": None, "last": None, "state": None, "frame": None, "t": now}
+                p = INITPOS(lat, lon, self.user_ground, 0, 0, o.hdg, 1, 0)
+                self.call("AICreateSimulatedObject", o.title.encode(), p, R_CREATE + oid)
+                self.sent(("create", oid))
+                continue
+            if r["sim"] is None or o.failed:
+                continue
+            g = r["ground"] if r["ground"] else self.user_ground
+            r["alt"] = g if r["alt"] is None or abs(r["alt"] - g) > 3 else r["alt"] + (g - r["alt"]) * 0.25     # soften mesh steps
+            row = (lat, lon, r["alt"] + o.h * 3.28084, o.pitch, 0.0, o.hdg % 360, o.speed * 3.28084)
+            if row != r["last"] or now - r["t"] > 1.0:
+                self.put(D_MOVE, r["sim"], *row)
+                r["last"], r["t"] = row, now
+            state = (self.glow * 0.4 if " Arch " in o.title else self.glow) if " Water " in o.title else o.state      # the big arch is close to the eye: dimmer
+            if o.title == NATIVE["stairs"]:         # its own steps: the angle first, then the height, not all at once
+                was = r["state"] or 0.0
+                if r["state"] is None or was != state:
+                    step = 40.0 * min(0.2, now - r.get("ramp", now))
+                    r["ramp"] = now
+                    r["state"] = at = max(state, was - step) if state < was else min(state, was + step)
+                    row = (min(at, 100.0), 3.329 + max(0.0, at - 100) / 100 * 2.623)
+                    self.put(D_RAMP, r["sim"], *row, *row)
+                else:
+                    r["ramp"] = now
+            elif r["state"] != state:
+                self.put(D_STATE, r["sim"], float(state))
+                r["state"] = state
+                if o.state and self.diag["state"] is None:
+                    self.call("RequestDataOnSimObject", R_CHECK, D_STATE, r["sim"], 4, 1, 0, 0, 3)
+            if o.frame is not None and o.frame != r["frame"]:
+                self.put(D_FRAME, r["sim"], float(int(o.frame)))
+                r["frame"] = o.frame
+
+    def assigned(self, oid, sim):
+        if oid in self.gone:
+            self.gone.remove(oid)
+            self.call("AIRemoveObject", sim, R_REMOVE + oid)
+            return
+        r = self.live.get(oid)
+        if not r:
+            return
+        r["sim"] = r["obj"].sim_id = sim
+        self.call("AIReleaseControl", sim, R_REMOVE + oid)
+        for e in (1, 2, 3):
+            self.event(sim, e, 1)
+        self.call("RequestDataOnSimObject", R_GROUND + oid, D_GROUND, sim, 2, 1, 0, 0, 0)
+
+    def open_door(self):
+        """Best effort: many add-on aircraft only open doors from their own tablet."""
+        if self.door_index is None:
+            return False
+        if self.open_goal != self.door_index:
+            self.call("ClearDataDefinition", D_GOAL)
+            self.define(D_GOAL, [f"INTERACTIVE POINT GOAL:{self.door_index}|percent over 100"])
+            self.open_goal = self.door_index
+        self.put(D_GOAL, 0, 1.0)
+        return True

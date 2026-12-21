@@ -1,0 +1,8 @@
+Recordings by Joseph SARDIN, BigSoundBank.com, licence CC0 (public domain):
+  fire.wav      2731  siren of a large fire truck    https://bigsoundbank.com/UPLOAD/bwf-en/2731.wav
+  police.wav    0886  gendarmerie siren              https://bigsoundbank.com/UPLOAD/bwf-en/0886.wav
+  ambulance.wav 1463  ambulance three-tone siren     https://bigsoundbank.com/UPLOAD/bwf-en/1463.wav
+  truck.wav     1442  truck engine                   https://bigsoundbank.com/UPLOAD/bwf-en/1442.wav
+  water.wav     0507  small cascade                  https://bigsoundbank.com/UPLOAD/bwf-en/0507.wav
+  radio.wav     0589  walkie-talkie                  https://bigsoundbank.com/UPLOAD/bwf-en/0589.wav
+Cut to seamless loops by build/build_sounds.py. Generated there: wail, yelp, pinpon, hilo, chime, urgent, message.
