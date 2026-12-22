@@ -13,6 +13,14 @@
 - A salute brings only the two fire trucks, and they leave once you are through
 - The salute's arch is dimmer at night and more even, without bright patches
 - Services waiting for an unknown runway wait until you are lined up on final, below about 3000 ft (with Appear at once: 1500 ft)
+- Fire trucks spray only from their place: one held up on the way tries again, or picks another safe place, instead of spraying from wherever it stopped
+- With GSX installed, its de-icing mist rises where the water lands. The hose streams are smoother
+- Dispatch again with more of a kind: only the extra vehicles come, the others stay where they are
+- Your own dispatch replaces services that an event which is over asked to meet you on arrival
+- Vehicles coming from behind or beside the aircraft take a place on their side, never round to the front
+- Vehicles queueing for the aircraft no longer drive into each other
+- An event still open when the program closes is ended and kept in the history; it no longer comes back at the next start
+- Check my setup also shows the voices
 
 ## 1.2.0
 

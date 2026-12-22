@@ -74,6 +74,7 @@ class Unit:
         self.vmax = self.spec["vmax"]
         self.wait = 0.0
         self.blocked = 0.0
+        self.waits = None           # "plane": stopped for the aircraft; "queue": behind one that is. Never pushes through then
         self.retry = None           # the place it already looked for a way around to
         self.jam = 0.0              # seconds it has stood nose to nose with somebody
         self.through = -1.0         # until then, nobody holds it up
@@ -334,6 +335,20 @@ class Engine:
                 o.disc(u.goal, 3.0)
         return o
 
+    def arrive(self, u, goal, hdg, label, done, lead=9.0, tries=3, missed=None):
+        """Like send, but done only once it really stands there: a drive cut short (blocked too long) is tried again.
+        missed: what to do when it still could not get there; else done anyway."""
+        def check():
+            if u.obj.dead or u.leaving:
+                return
+            if geo.dist(u.pos, goal) <= 6.0:
+                done()
+            elif tries > 0:
+                self.after(1.0, lambda: self.arrive(u, goal, hdg, label, done, lead, tries - 1, missed))
+            else:
+                (missed or done)()
+        self.send(u, goal, hdg, label, check, lead=lead)
+
     def send(self, u, goal, hdg, label, done=None, lead=9.0, vmax=None, strict=True):
         """Drive a unit to a pose by road."""
         self.recall(u)
@@ -471,7 +486,8 @@ class Engine:
             u.v = max(want, u.v - 4.5 * dt)
         if u.v > 0 and self.clock > u.through and self.bump(u, u.v * dt):       # not into each other
             u.v, u.jam = 0.0, u.jam + dt
-            if u.jam > 5 + 3 * (o.id % 3):          # hopelessly stuck: one after the other gets through
+            queue = u.waits or any(x is not u and not x.hidden and x.waits and geo.dist(x.pos, u.pos) < (u.spec["len"] + x.spec["len"]) / 2 + 12 for x in self.units)
+            if u.jam > 5 + 3 * (o.id % 3) and not queue:          # hopelessly stuck, nose to nose: one after the other gets through. Never in a queue waiting for the aircraft
                 u.jam, u.through, u.force = 0.0, self.clock + 9.0, self.clock + 9.0
         elif u.v > 1:
             u.jam = 0.0
@@ -672,8 +688,9 @@ class Engine:
 
     def ahead(self, u):
         """Metres to something in the way, or None."""
-        if u.blocked > 5 + 2 * (u.obj.id % 4):     # each waits a different time, so one of two goes first
+        if u.blocked > 5 + 2 * (u.obj.id % 4) and not u.waits:     # each waits a different time, so one of two goes first; never in a queue for the aircraft
             u.force, u.blocked = self.clock + 5.0, 0.0
+        u.waits = None
         look = 9 + u.v * u.v / 4.5
         others = [x for x in self.units if x is not u and not x.hidden and geo.dist(x.pos, u.pos) < look + 14]
         plane = self.ac["ground"] and geo.dist(u.pos, self.pos) < look + 70 and self.gs > 0.8
@@ -692,8 +709,10 @@ class Engine:
                         return d
                     continue
                 if self.clock > u.force and geo.dist(x.pos, p) < (3.4 if x.moving else 2.8):
+                    u.waits = "queue" if x.waits else None          # behind one that waits for the aircraft
                     return d
             if plane and self.craft.clearance(self.l(p)) < 9 and self.craft.clearance(self.l(u.pos)) > 4:
+                u.waits = "plane"
                 return d
             d += 2.5
         return None
@@ -774,8 +793,9 @@ class Engine:
         u.task = "follow"
 
     # ------------------------------------------------ missions
-    def dispatch(self, req, event=None):
-        """event: the number of the event they come for; they leave when it is over."""
+    def dispatch(self, req, event=None, mine=False):
+        """event: the number of the event they come for; they leave when it is over. mine: the pilot's own call from the panel,
+        which replaces what an earlier event asked for on arrival, unless that event is still going on: then both come, and the panel says so."""
         if not self.ac or not self.airport:
             self.note("No airport with taxiways in range yet", "warn")
             return False
@@ -784,7 +804,15 @@ class Engine:
         if not any(want.values()) and not self.around and not (event and self.exposed()):
             self.note("Choose at least one vehicle", "warn")
             return False
-        m = {"where": where, "phase": "armed", "want": want, "icao": self.airport.icao, "label": "", "event": event}
+        if mine and self.standby:
+            ev = (self.standby_event or (None, False))[0]
+            if ev is not None and ev == self.event:
+                extra = {k: n for k, n in self.real(self.standby).items() if n > want.get(k, 0)}
+                if extra:
+                    want.update(extra)
+                    self.note("Also coming, asked for by the event: " + ", ".join(f"{n} {KINDS[k]['name'].lower()}" for k, n in extra.items()))
+            self.standby = None
+        m = {"where": where, "phase": "armed", "want": want, "icao": self.airport.icao, "label": "", "event": event, "mine": mine}
         if where == "runway":
             r = self.airport.runway(req.get("runway")) or self.airport.landing_runway(self.pos, self.hdg)
             if not r:
@@ -800,7 +828,8 @@ class Engine:
                 self.note("Choose your arrival stand", "warn")
                 return False
             m["stand"], m["label"] = s, s.name
-        self.stop_water()
+        if where != "now" or not self.around:
+            self.stop_water()                   # a new place: everybody moves. Only adding vehicles here: the water stays on
         self.mission = m
         return True
 
@@ -928,8 +957,16 @@ class Engine:
         if m["phase"] == "armed":
             if not self.in_range():
                 return
-            self.ensure_units(m["want"], not self.ac["ground"], m.get("event"))
+            there = [u for u in self.around if not u.scene and not u.leaving]
+            new = self.ensure_units(m["want"], not self.ac["ground"], m.get("event"))
             m["phase"] = "deploying"
+            if m["where"] == "now" and there and self.ac["ground"]:      # more of a kind: only the new ones take their places, the others stay
+                if new:
+                    self.station(new)
+                else:
+                    m["phase"] = "onscene" if self.stopped else "following"
+                    self.note("They are all there already")
+                return
             if m["where"] == "runway":
                 if m.get("split"):              # ambulances and police wait at the gate
                     for u in self.by_need():
@@ -1010,8 +1047,8 @@ class Engine:
     def run_standby(self):
         if not self.standby or not self.airport:
             return
-        if self.mission and self.mission["phase"] not in ("armed", "leaving"):
-            self.standby = None                 # something else was arranged in the meantime
+        if self.mission and (self.mission["phase"] not in ("armed", "leaving") or self.mission.get("mine")):
+            self.standby = None                 # something else was arranged in the meantime: the pilot's own call wins
             return
         if self.ac["ground"]:
             if self.gs < 20:
@@ -1258,7 +1295,7 @@ class Engine:
             self.form_up(only=new)
 
     def form_up(self, again=False, only=None):
-        """Around the stopped aircraft: beside and behind it first; in front of the nose only once it is parked.
+        """Around the stopped aircraft: beside and behind it first; in front of the nose only once it is parked, and only for those coming from ahead.
         again: it is parked now, those who wanted a place in front move there."""
         if not self.stopped:
             self.note("The aircraft has to be stopped", "warn")
@@ -1277,12 +1314,19 @@ class Engine:
             for u in team:
                 others = [x.goal if x.moving and x.goal else x.pos for x in self.units if x is not u]
                 best = next(((self.w(f, r), (self.hdg + h) % 360, f) for f, r, h in self.slots(u.kind) if self.free(self.w(f, r), others)), None)
-                if best and best[2] > front and self.l(u.pos)[0] <= front and geo.dist(best[0], u.pos) > 4:
+                if best and best[2] > front and self.l(u.pos)[0] > front and geo.dist(best[0], u.pos) > 4:      # only those already ahead of the nose
                     self.send(u, best[0], best[1], "Taking position", lambda u=u: self.on_scene(u))
             return
         for u in team:
             spot = None
-            for f, r, h in self.slots(u.kind):
+            lf, lr = self.l(u.pos)
+            ahead = lf > front                  # coming from behind or beside: never around to the front, and a place on its own side first
+            slots = self.slots(u.kind)
+            if not ahead:
+                slots = [s for s in slots if s[0] <= front]
+                if u.kind not in ("ambulance", "stairs") and abs(lr) > 3:          # the ambulance goes to the door side, wherever it comes from
+                    slots.sort(key=lambda s: abs(s[1]) > 3 and (s[1] > 0) != (lr > 0))
+            for f, r, h in slots:
                 p = self.w(f, r)
                 if self.free(p, used):
                     if f > front and not parked:
@@ -1291,7 +1335,7 @@ class Engine:
                     spot = (p, (self.hdg + h) % 360)
                     break
             if spot is None:                    # everything taken: the nearest free place on a ring
-                spot = self.ring_spot(used, parked, front)
+                spot = self.ring_spot(used, parked and ahead, front)
             if spot is None:
                 continue
             used.append(spot[0])
@@ -1677,8 +1721,18 @@ class Engine:
             if self.clock < limit and any(not x.obj.dead and geo.dist(x.pos, p) < 14 for x in away):      # let them out first
                 self.after(0.5, go)
                 return
-            self.send(u, p, h, f"Moving to {the(self.craft.targets()[target][0])}", lambda: self.spray(u, target), lead=7)
+            self.arrive(u, p, h, f"Moving to {the(self.craft.targets()[target][0])}", lambda: self.spray(u, target), lead=7, missed=lambda: self.respot(u, target, p))
         go()
+
+    def respot(self, u, target, tried):
+        """It could not reach its place: another one from where it is now, else it sprays from here. A fire is always put out."""
+        if self.hoses.get(target) is not u or u.obj.dead:
+            return
+        s = self.hose_spot(u, target, True)
+        if s and geo.dist(s[0], tried) > 3 and geo.dist(s[0], u.pos) > 6:
+            self.arrive(u, s[0], s[1], f"Moving to {the(self.craft.targets()[target][0])}", lambda: self.spray(u, target), lead=7)
+        else:
+            self.spray(u, target)
 
     def hose_spot(self, u, target, make_room=False):
         """Where a truck can hit the target without spraying over the fuselage, blocking others or standing in the jet blast.
@@ -1936,7 +1990,7 @@ class Engine:
                 u.label = "Ready for the salute"
                 there()
             else:
-                self.send(u, p, face, "To the salute position", there, lead=9)
+                self.arrive(u, p, face, "To the salute position", there, lead=9)
         self.note("Salute ready on your way in" if air else "Salute: taxi slowly under the arch once both trucks are in place")
         return True
 
@@ -1969,7 +2023,7 @@ class Engine:
             def there():
                 s["ready"] += 1
             for u, p in zip((a, b), sides):
-                self.send(u, p, geo.heading(p, c), "To the salute position", there, lead=9)
+                self.arrive(u, p, geo.heading(p, c), "To the salute position", there, lead=9)
             self.note("Salute moved further ahead, so the trucks are in place in time")
             return
         if s["ready"] >= 2 and not s["on"] and along < 210 and abs(off) < 60:

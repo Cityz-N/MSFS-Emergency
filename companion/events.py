@@ -256,6 +256,16 @@ class Director:
         elif old:
             self.history = [{**e, "talk": [], "end": "", "flight": ""} for e in old if not self.s["active"] or e["n"] != self.s["active"]["n"]]
             self.write_book()
+        if self.s["active"]:                    # the program was cut off (Windows shut down, it crashed): the event ends now
+            self.shut("Closed: the program had stopped")
+
+    def shut(self, why="Closed when the program stopped"):
+        """The program stops: an open event is closed for good and goes into the history. It never comes back on the next start."""
+        a = self.s["active"]
+        if a:
+            if not a["end"]:
+                a["end"] = why
+            self.close()
 
     def write_book(self):
         if self.book:
@@ -863,6 +873,7 @@ class Director:
                     self.s["calm"] = None
                 self.s["later"] = [x for x in self.s["later"] if x["n"] != a["n"]]
             end = "Cancelled by you" if cancel and not a["end"] else a["end"] or "Closed by you"
+            a.setdefault("note", "")
             self.history.append({**{k: a[k] for k in ("n", "id", "tree", "node", "place", "cat", "kind", "title", "text", "time", "sev", "flight", "talk", "note")}, "end": end, **({"reported": True} if a.get("reported") else {})})
             if self.book and len(self.history) <= KEEP + 100:
                 with self.book.open("a", encoding="utf-8") as f:

@@ -367,7 +367,7 @@ class App:
         """Commands run between two frames, on the simulator thread."""
         e, cmd = self.engine, q.get("cmd")
         acts = {
-            "dispatch": lambda: e.dispatch(q), "follow": e.follow_all, "form": e.form_up, "dismiss": lambda: e.dismiss_one(q["id"]) if isinstance(q.get("id"), int) else e.dismiss(), "keep": e.keep, "wait": lambda: self.wait(q), "clear": e.clear,
+            "dispatch": lambda: e.dispatch(q, mine=True), "follow": e.follow_all, "form": e.form_up, "dismiss": lambda: e.dismiss_one(q["id"]) if isinstance(q.get("id"), int) else e.dismiss(), "keep": e.keep, "wait": lambda: self.wait(q), "clear": e.clear,
             "hose": lambda: e.hose(str(q.get("target")), bool(q.get("on", True))), "water_off": e.stop_water,
             "salute": lambda: e.start_salute(str(q.get("where") or "ahead"), q.get("at")),
             "medical": lambda: e.medical_start(q.get("count", 1), q.get("how", "walk"), q.get("who", "medic"), q.get("exit")),
@@ -753,6 +753,8 @@ def main():
     else:
         tray(app, srv)
     app.sim.stopping = True
+    with app.lock:
+        app.director.shut()
     app.voices.close()
     if not args.sim:
         app.sim.join(3)         # lets the vehicles disappear from the sim

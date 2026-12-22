@@ -23,6 +23,8 @@ The mod doesn't cause failures in the aircraft: how you fly the situation is up 
 
 ## Pictures
 
+![In the simulator](docs/images/MSFS-Emergency-In-Sim.jpg)
+
 | | |
 |---|---|
 | ![Hear your crew](docs/images/02-Offline-Voices.jpg) | ![Plan an event](docs/images/03-Event-Planning.jpg) |
