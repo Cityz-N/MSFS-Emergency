@@ -22,7 +22,7 @@ import sys
 import uuid
 from pathlib import Path
 
-CONTENT = 3     # raise it when what is made changes (models, water): vehicles made with a lower number have to be made again. 2: 1.3.0, new water
+CONTENT = 6     # raise it when what is made changes (models, water): vehicles made with a lower number have to be made again. 2: 1.3.0, new water
 WATER = Path(__file__).resolve().parent / "data" / "water"        # our own water, ready made: only in the version to share
 log = logging.getLogger("vehicles")
 OWN = "msfs-emergency"                                        # the folder of this package itself

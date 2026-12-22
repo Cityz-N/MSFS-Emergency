@@ -38,13 +38,16 @@ def sim_dirs() -> list[Path]:
     return [d for d in found if (d / "UserCfg.opt").is_file()]
 
 
+FROM_SIM = "--from-sim"         # started by MSFS: if it is running already, the second copy just ends, without opening a page
+
+
 def our_program():
     """(program, command line): the exe, or from the source files Python without a console window, running run.py."""
     py = Path(sys.executable)
     if getattr(sys, "frozen", False):
-        return str(py), ""
+        return str(py), FROM_SIM
     w = py.with_name("pythonw.exe")
-    return str(w if w.is_file() else py), f'"{Path(__file__).resolve().parent / "run.py"}"'
+    return str(w if w.is_file() else py), f'"{Path(__file__).resolve().parent / "run.py"}" {FROM_SIM}'
 
 
 def _programs(raw: bytes) -> list[tuple[str, str]]:
@@ -113,6 +116,26 @@ def status() -> dict:
         except (OSError, ET.ParseError, LookupError, ValueError):
             pass
     return {"available": bool(dirs), "on": on}
+
+
+def update() -> bool:
+    """Our entry from an older version (same program, other command line) gets the current one. True when it was changed."""
+    exe, done = our_program(), False
+    for d in sim_dirs():
+        try:
+            root = ET.fromstring((d / "exe.xml").read_bytes())
+        except (OSError, ET.ParseError, LookupError, ValueError):
+            continue
+        for a in root.iter("Launch.Addon"):
+            if (a.findtext("Name") or "").strip().lower() == NAME.lower() and (a.findtext("Path") or "").strip().lower() == exe[0].lower() \
+                    and (a.findtext("CommandLine") or "").strip() != exe[1]:
+                try:
+                    _change(d, exe)
+                    done = True
+                except (OSError, ValueError):
+                    pass
+                break
+    return done
 
 
 def set_enabled(on: bool) -> None:

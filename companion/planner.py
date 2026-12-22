@@ -102,6 +102,25 @@ def join(p, h, q, hq, obs, radii):
     return None
 
 
+def reach(a, b, obs: Obstacles, near_b=True):
+    """Off the road from a to b, around the aircraft. When they are far apart (no taxiway near the aircraft, as at the end
+    of some runways): straight over the open ground to a point well short of the aircraft, the way round only for the rest.
+    near_b: the aircraft is at the b end (arriving), else at the a end (leaving). None when there is no way."""
+    way = detour(a, b, obs)
+    if way is not None:
+        return way
+    short = 160.0 if obs.hot else 140.0
+    if geo.dist(a, b) <= short + 10:
+        return None
+    if near_b:
+        p = geo.step(b, geo.heading(b, a), short)
+        tail = detour(p, b, obs)
+        return [a] + tail if tail else None
+    p = geo.step(a, geo.heading(a, b), short)
+    head = detour(a, p, obs)
+    return head + [b] if head else None
+
+
 def plan(airport, start, start_hdg, goal, goal_hdg, obs: Obstacles, lead=10.0, radius=8.0, avoid=None, strict=True, runway=None):
     """Path points from a vehicle's pose to a final pose. `lead` metres before the goal are driven straight in.
 
@@ -127,13 +146,13 @@ def plan(airport, start, start_hdg, goal, goal_hdg, obs: Obstacles, lead=10.0, r
         off = [(x * OFF_ROAD, i) for x, i in off]
         nodes = airport.route(on, off, blocked, avoid, runway) if on and off else None
         direct = detour(start, gate, obs) if d < 160 else None
-        if obs.hot and not direct and (not nodes or detour(airport.nodes[nodes[-1]], gate, obs) is None):
+        if obs.hot and not direct and (not nodes or reach(airport.nodes[nodes[-1]], gate, obs) is None):
             obs.hot = None              # no way around the blast: then as short as possible through it
             return plan(airport, start, start_hdg, goal, goal_hdg, obs, lead, radius, avoid, strict, runway)
         if nodes:
             road = [airport.nodes[i] for i in nodes]
-            first = detour(start, road[0], obs) or [start, road[0]]
-            last = detour(road[-1], gate, obs)
+            first = reach(start, road[0], obs, False) or [start, road[0]]
+            last = reach(road[-1], gate, obs)
             if last is None:
                 last = [road[-1], gate]
             pts = first + road[1:] + last[1:]
@@ -142,7 +161,7 @@ def plan(airport, start, start_hdg, goal, goal_hdg, obs: Obstacles, lead=10.0, r
             if direct and (ln(direct) * OFF_ROAD * 0.7 < ln(first) * OFF_ROAD + ln(road) + ln(last) * OFF_ROAD or obs.hot and sum(map(obs.hot, geo.resample(pts, 3.0))) > 2):
                 pts = direct
         else:
-            pts = direct or [start, gate]
+            pts = direct or reach(start, gate, obs) or [start, gate]
         pts = [p for i, p in enumerate(pts) if i == 0 or geo.dist(p, pts[i - 1]) > 0.5]
         pts = shape_ends(pts, start_hdg, gate, goal_hdg, obs, radius)
     out = pts + [goal]

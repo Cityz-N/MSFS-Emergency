@@ -168,6 +168,11 @@ class App:
         self.simbrief = simbrief.SimBrief(str(self.engine.config.get("simbrief") or ""))
         self.last_sim = 0.0
         self.args, self.with_sim = args, {"available": False, "on": False} if args.sim else simstart.status()
+        if self.with_sim.get("on"):
+            try:
+                simstart.update()
+            except Exception:                   # never a reason not to start
+                log.exception("exe.xml update")
         self.link, self.linked, self.map_version = gatefinder.Link(), None, 0
         if not args.sim or args.gatefinder:
             self.link.start()
@@ -727,6 +732,7 @@ def main():
     ap.add_argument("--voice-program", default="", help="for tests: this instead of the downloaded voice program")
     ap.add_argument("--voice-folder", default="", help="for tests: where the voices are kept")
     ap.add_argument("--port", type=int, default=PORT)
+    ap.add_argument(simstart.FROM_SIM, action="store_true", help="started by MSFS (exe.xml): if it runs already, end quietly")
     args = ap.parse_args()
     out = [] if sys.stderr is None else [logging.StreamHandler()]
     if not args.sim:
@@ -739,7 +745,7 @@ def main():
         srv = ThreadingHTTPServer(("127.0.0.1", args.port), None)
     except OSError:
         log.error("Port %d is in use: the companion is probably already running.", args.port)
-        if not args.sim and sys.stderr is None:         # started a second time from its icon: show the page of the first one
+        if not args.sim and not args.from_sim and sys.stderr is None:         # started a second time from its icon: show the page of the first one. Not when MSFS starts it
             webbrowser.open(f"http://127.0.0.1:{args.port}/settings")
         sys.exit(1)
     app = App(args)

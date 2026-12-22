@@ -14,10 +14,13 @@
 - The salute's arch is dimmer at night and more even, without bright patches
 - Services waiting for an unknown runway wait until you are lined up on final, below about 3000 ft (with Appear at once: 1500 ft)
 - Fire trucks spray only from their place: one held up on the way tries again, or picks another safe place, instead of spraying from wherever it stopped
-- With GSX installed, its de-icing mist rises where the water lands. The hose streams are smoother
 - Dispatch again with more of a kind: only the extra vehicles come, the others stay where they are
 - Your own dispatch replaces services that an event which is over asked to meet you on arrival
-- Vehicles coming from behind or beside the aircraft take a place on their side, never round to the front
+- Vehicles coming from behind or beside the aircraft, or still leaving the garage, take a place on their side, never round to the front
+- Two fire trucks take one side of the aircraft each
+- The hose streams are smoother
+- Vehicles never cut across under the aircraft where the nearest taxiway is far away, as at the end of some runways
+- Fire trucks never spray from ahead of the nose, unless there is no other way: with the engines running they go straight to a place beside or behind
 - Vehicles queueing for the aircraft no longer drive into each other
 - An event still open when the program closes is ended and kept in the history; it no longer comes back at the next start
 - Check my setup also shows the voices

@@ -21,6 +21,13 @@ with tempfile.TemporaryDirectory() as d:
     simstart.set_enabled(True)
     t = f.read_text()
     assert t.count("MSFS Emergency companion") == 1 and "<Path>C:\\a &amp; b\\MSFS Emergency.exe</Path>" in t and "run.py" not in t
+    assert "<CommandLine>--from-sim</CommandLine>" in t, "MSFS starts it with --from-sim"
+    f.write_text(t.replace("<CommandLine>--from-sim</CommandLine>", "<CommandLine></CommandLine>"))      # an entry from 1.3.0 and older
+    assert simstart.update() and "<CommandLine>--from-sim</CommandLine>" in f.read_text() and "Clearway for VATSIM" in f.read_text()
+    assert not simstart.update(), "nothing to do the second time"
+    f.write_text(f.read_text().replace("<CommandLine>--from-sim</CommandLine>", "<CommandLine></CommandLine>").replace("a &amp; b", "elsewhere"))
+    assert not simstart.update() and "<CommandLine></CommandLine>" in f.read_text(), "another copy's entry is left alone"
+    simstart.set_enabled(True)
     del sys.frozen
     sys.executable = real
     simstart.set_enabled(False)

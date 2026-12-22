@@ -1314,18 +1314,24 @@ class Engine:
             for u in team:
                 others = [x.goal if x.moving and x.goal else x.pos for x in self.units if x is not u]
                 best = next(((self.w(f, r), (self.hdg + h) % 360, f) for f, r, h in self.slots(u.kind) if self.free(self.w(f, r), others)), None)
-                if best and best[2] > front and self.l(u.pos)[0] > front and geo.dist(best[0], u.pos) > 4:      # only those already ahead of the nose
+                if best and best[2] > front and self.l(u.pos)[0] > front and not u.hidden and geo.dist(best[0], u.pos) > 4:      # only those already ahead of the nose
                     self.send(u, best[0], best[1], "Taking position", lambda u=u: self.on_scene(u))
             return
+        fire = [self.l(x.goal if x.moving and x.goal else x.pos)[1] for x in self.units if x.spec.get("fire") and x not in team and not x.leaving and not x.scene]
         for u in team:
             spot = None
             lf, lr = self.l(u.pos)
-            ahead = lf > front                  # coming from behind or beside: never around to the front, and a place on its own side first
+            ahead = lf > front and not u.hidden  # coming from behind or beside: never around to the front, and a place on its own side first.
+            # Still in the garage: its way there is not known yet and may well come round from behind, so not in front either
             slots = self.slots(u.kind)
             if not ahead:
                 slots = [s for s in slots if s[0] <= front]
                 if u.kind not in ("ambulance", "stairs") and abs(lr) > 3:          # the ambulance goes to the door side, wherever it comes from
                     slots.sort(key=lambda s: abs(s[1]) > 3 and (s[1] > 0) != (lr > 0))
+            if u.spec.get("fire") and fire:          # the next fire truck takes the side with fewer of them: one each side of the aircraft
+                right = sum(r > 3 for r in fire) - sum(r < -3 for r in fire)
+                if right:
+                    slots.sort(key=lambda s: (s[1] > 3) == (right > 0) or abs(s[1]) <= 3)
             for f, r, h in slots:
                 p = self.w(f, r)
                 if self.free(p, used):
@@ -1339,6 +1345,8 @@ class Engine:
             if spot is None:
                 continue
             used.append(spot[0])
+            if u.spec.get("fire"):
+                fire.append(self.l(spot[0])[1])
             self.send(u, spot[0], spot[1], "Taking position", lambda u=u: self.on_scene(u))
 
     def on_scene(self, u):
@@ -1691,7 +1699,7 @@ class Engine:
                     best = (c, u, s)
         if not best:                            # a fire is always put out: whoever stands in the way makes room
             u = min(idle, key=lambda u: (u.kind != "crash", geo.dist(u.pos, self.pos)))
-            s = self.hose_spot(u, target, True)
+            s = self.hose_spot(u, target, True) or self.hose_spot(u, target, True, front=True)        # ahead of the nose only as the very last way
             if not s:
                 self.note("No safe place to spray that from", "warn")
                 return False
@@ -1734,22 +1742,25 @@ class Engine:
         else:
             self.spray(u, target)
 
-    def hose_spot(self, u, target, make_room=False):
+    def hose_spot(self, u, target, make_room=False, front=None):
         """Where a truck can hit the target without spraying over the fuselage, blocking others or standing in the jet blast.
-        Engines running: from further away. make_room: places taken by vehicles that can move count as free."""
+        Engines running: from further away. make_room: places taken by vehicles that can move count as free.
+        front: may it stand ahead of the nose. By default only with the engines off and when it is out of the garage and ahead already."""
         c = self.craft
         _, tf, tr, th = c.targets()[target]
         side = 1 if tr > 0 else -1
         stay = set(self.hoses.values()) | (set(self.medical["team"]) if self.medical else set())
         used = [x.goal if x.moving and x.goal else x.pos for x in self.units if x is not u and (x in stay or not make_room)]
         gate, running = self.at_stand(), self.ac["engines"]
+        if front is None:
+            front = not running and not u.hidden and self.l(u.pos)[0] > c.nose - 2
         nose, apu, middle = target == "gear_n", target == "apu", abs(tr) < 1.0             # middle: from either side
         want = FAR if running else 24
         belly = target.startswith("body") or target == "gear_c"            # under the fuselage, between the other legs
         brake = target.startswith("brake") or nose or belly
         legs = [q[1:] for k, q in c.legs.items() if k != target] if brake else []
         # at a stand, nothing goes ahead of the wing, where the terminal is; the nose gear is reached from its right, away from the jetway
-        front = tf + 1.0 if nose else c.wing_te - 3
+        ahead = tf + 1.0 if nose else c.wing_te - 3
         # the water passes under the nose, but never through the wing; an engine in the fin is above the fuselage
         hull = c.hull[1] if nose else [] if belly or middle and target.startswith("eng") else c.hull[0]
         best = None
@@ -1757,7 +1768,7 @@ class Engine:
             for a in range(0, 360, 12):
                 f, r = tf + math.cos(math.radians(a)) * d, tr + math.sin(math.radians(a)) * d
                 off = min(abs(geo.turn(a, 0)), abs(geo.turn(a, 180)))       # angle away from straight ahead / behind
-                if r * side < 1.0 and not middle or c.clearance((f, r)) < MARGIN + 1.7 or (gate and (f > front or nose and r < 1.0)):
+                if r * side < 1.0 and not middle or c.clearance((f, r)) < MARGIN + 1.7 or (gate and (f > ahead or nose and r < 1.0)) or (f > c.nose - 2 and not front):
                     continue
                 if brake and off > 48 and not (nose and gate):                                      # brakes and tyres: never from the side
                     continue
