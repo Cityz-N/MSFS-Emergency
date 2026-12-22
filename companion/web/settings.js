@@ -1,7 +1,10 @@
 "use strict";
 const $ = (id) => document.getElementById(id), all = (q) => [...document.querySelectorAll(q)];
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-let S = null, held = null, notice = null, cat = "", page = 0, histKey = "", view = location.hash.slice(1) || "look";
+let S = null, held = null, notice = null, cat = "", page = 0, histKey = "", view = "setup";
+const goTo = (v) => { view = $("view-" + v) ? v : "setup"; };        // "program" of older versions is part of Setup now
+goTo(location.hash.slice(1));
+window.addEventListener("hashchange", () => { goTo(location.hash.slice(1)); render(); });
 const LADDER = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 33, 40, 50, 66, 80, 100];
 const every = (p) => { const h = 100 / p; return h <= 1.05 ? "about one every hour" : `about one every ${h < 10 ? h.toFixed(1).replace(/\.0$/, "") : Math.round(h)} hours`; };
 const RATE = { off: "Only the events you plan yourself in the panel.", rare: "About one every 20 hours of running time.", normal: "About one every 8 hours of running time.",
@@ -108,10 +111,10 @@ if (!pctHeld) $("pct").value = LADDER.indexOf(S.events.pct) < 0 ? 8 : LADDER.ind
 $("pctV").textContent = LADDER[+$("pct").value] + "%";
 $("rateHint").textContent = (S.events.rate === "off" ? RATE.off : `A ${S.events.pct}% chance per hour of running time: ${every(S.events.pct)}.`) + ` ${S.events.count} so far, in ${S.events.hours.toFixed(1)} hours.`;
   const key = S.events.history + "|" + cat + "|" + page;
-  if (view === "events" && key !== histKey) { histKey = key; history_(); }
+  if (view === "history" && key !== histKey) { histKey = key; history_(); }
 
   all("[data-p]").forEach((n) => put(n, n.dataset.p === "with_sim" ? P.with_sim.on : P[n.dataset.p]));
-  $("withSimRow").hidden = $("handySim").hidden = !P.with_sim.available;
+  $("withSimRow").hidden = !P.with_sim.available;
   const a = S.aircraft, facts = [["Version", S.version], ["Simulator", S.connected ? "connected" : "not connected"], ["Aircraft", a ? a.type : "none yet"],
     a && ["Doors and engines", a.profile ? (a.profile === "own" ? "from your GSX profile" : "from the GSX profile that came with the aircraft") : { "aircraft files": "from the aircraft's own files", simulator: "from the simulator" }[a.measured] || "typical figures for this type"],
     ["Airport", S.airport ? `${S.airport.icao}, taxiways from ${S.airport.source}` : "none nearby"], S.full && ["GSX passengers", S.gsx ? "found" : "not found: only the stretcher is available"],
@@ -167,7 +170,7 @@ function voice(V) {
 
 function garage(G) {
   $("garage").hidden = !G;
-  if (!G) return;
+  if (!G) { $("remake").hidden = true; return; }
   const ready = G.sims.filter((s) => s.build && s.gsx), made = G.sims.some((s) => s.made);
   const rows = G.sims.flatMap((s) => [[`MSFS ${s.year}`, (s.made ? s.remake ? "made by an older version: make them again" : s.old ? "vehicles are made (by an older version, they still work)" : "vehicles are made" : "no vehicles yet")],
     ["H145 Action Pack", s.build ? `found, build ${s.build}${s.build === 500 || s.build === 406 ? "" : ": builds 406 and 500 were tried"}` : s.build === 0 ? "found, build unknown" : "not found"], ["GSX", s.gsx ? "found" : "not found"],
@@ -176,8 +179,10 @@ function garage(G) {
   if ($("needs").dataset.h !== h) { $("needs").dataset.h = h; $("needs").innerHTML = h; }
   $("steps").hidden = made;
   const remake = G.sims.filter((s) => s.remake).map((s) => s.year);
-  $("remake").hidden = !remake.length || G.busy;
-  $("remake").textContent = `This update changed the vehicles or the water. Close MSFS ${remake.join(" and ")} and press "Make them again" to get them.`;
+  $("remake").hidden = !remake.length && !G.busy; $("remake").classList.toggle("busy", G.busy);
+  $("remakeHead").textContent = G.busy ? (made ? "Making the vehicles again" : "Making the vehicles") : "Your vehicles need updating";
+  $("remakeText").textContent = G.busy ? "Leave the simulator closed until this is done." : G.error || `This update changed the vehicles and effects of MSFS ${remake.join(" and ")}. ` + (S.connected ? "Close the simulator, then make them again." : "Make them again before you start the simulator. It takes about a minute.");
+  $("remakeGo").textContent = G.busy ? `${G.part}%` : "Make them again"; $("remakeGo").disabled = G.busy || !ready.length;
   put($("full"), G.on && made); $("full").disabled = !made; $("garageOn").classList.toggle("off", !made);
   $("fullWhy").textContent = made ? "" : G.busy ? "the vehicles are being made" : ready.length ? "make the vehicles first" : "GSX and the H145 Action Pack are needed first";
   if (!garage.typed) put($("pack"), G.folder);
@@ -226,14 +231,14 @@ async function reports() {
   reports.text = r;
   const n = (r.match(/^## /gm) || []).length;
   $("repN").textContent = n || ""; $("repCopy").hidden = !n;
-  $("repHint").textContent = n ? "Each one is kept with its conversation and where the aircraft was, in reports.txt next to the history." : "Use \"Report as unrealistic\" on an event, in the panel or in the history above. It is kept here with everything needed to fix it.";
+  $("repHint").textContent = n ? "Each one is kept with its conversation and where the aircraft was, in reports.txt next to the history." : "Use \"Report as unrealistic\" on an event, in the panel or in the history. It is kept here with everything needed to fix it.";
 }
 reports();
 $("repCopy").addEventListener("click", () => navigator.clipboard.writeText(reports.text).then(() => toast("Copied")));
 
 // ---------------------------------------------------------------- clicks
 const click = (id, f) => $(id).addEventListener("click", f);
-$("nav").addEventListener("click", (e) => { if (e.target.dataset.view) { view = e.target.dataset.view; history.replaceState(null, "", "#" + view); render(); } });
+$("nav").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) { view = b.dataset.view; history.replaceState(null, "", "#" + view); scrollTo(0, 0); render(); } });
 click("theme", (e) => { if (e.target.dataset.v) act({ cmd: "look", theme: e.target.dataset.v }); });
 click("copy", () => act({ cmd: "look", copy: true }));
 click("reset", () => act({ cmd: "look", reset: true }));
@@ -269,13 +274,13 @@ click("check", async () => {
   try {
     const r = await (await fetch("/api/setup")).json(), bad = r.rows.filter((x) => x.ok === false).length;
     $("checks").innerHTML = r.rows.map((x) => `<li class="${x.ok ? "ok" : x.ok === null ? "meh" : "no"}"><b>${esc(x.what)}</b> <span>${esc(x.text)}</span></li>`).join("") + `<li class="sum">${bad ? "Start with the first line marked with a cross." : "Everything needed is in place."}</li>`;
-    $("checks").hidden = $("handy").hidden = $("papers").hidden = $("papersNote").hidden = false;
+    $("checks").hidden = $("papers").hidden = $("papersNote").hidden = false;
     click.report = r.report;
   } catch { toast("The program is not running"); }
   $("check").disabled = false;
 });
 click("papers", () => navigator.clipboard.writeText(click.report).then(() => toast("Copied")));
-click("make", () => act({ cmd: "vehicles", do: "make" }));
+for (const id of ["make", "remakeGo"]) click(id, () => act({ cmd: "vehicles", do: "make" }));
 click("unmake", () => { if (confirm("Remove the vehicles package from the Community folder? They can be made again.")) act({ cmd: "vehicles", do: "remove" }); });
 click("flight", (e) => { if (e.target.dataset.v) act({ cmd: "event", do: "flight", flight: e.target.dataset.v }); });
 $("sbUser").addEventListener("input", () => { flight.typed = true; });

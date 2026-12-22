@@ -1,38 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ModelInfo version="1.1" guid="{ba587b1f-71e5-5e7c-904c-800dcc01ef7e}">
 	<LODS>
-		<LOD minSize="0" ModelFile="jet18.gltf"></LOD>
+		<LOD minSize="0.4" ModelFile="jet18.gltf"></LOD>
 	</LODS>
 	<Behaviors>
 		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
 		<Component ID="ES_Flow"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Flow</ANIM_NAME><ANIM_LENGTH>34</ANIM_LENGTH><ANIM_DELTA>1</ANIM_DELTA><ANIM_WRAP>1</ANIM_WRAP><ANIM_CODE>(A:ANIMATION DELTA TIME,seconds) 30 *</ANIM_CODE></UseTemplate></Component>
 		<Component ID="ES_CORE" Node="ES_CORE"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_0" Node="ES_STREAK_0"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_1" Node="ES_STREAK_1"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_2" Node="ES_STREAK_2"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_3" Node="ES_STREAK_3"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_4" Node="ES_STREAK_4"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_5" Node="ES_STREAK_5"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_6" Node="ES_STREAK_6"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_7" Node="ES_STREAK_7"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_8" Node="ES_STREAK_8"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_9" Node="ES_STREAK_9"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_10" Node="ES_STREAK_10"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_11" Node="ES_STREAK_11"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_12" Node="ES_STREAK_12"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_13" Node="ES_STREAK_13"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_14" Node="ES_STREAK_14"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_15" Node="ES_STREAK_15"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_16" Node="ES_STREAK_16"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_17" Node="ES_STREAK_17"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_18" Node="ES_STREAK_18"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_19" Node="ES_STREAK_19"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_20" Node="ES_STREAK_20"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_21" Node="ES_STREAK_21"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_22" Node="ES_STREAK_22"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_23" Node="ES_STREAK_23"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_24" Node="ES_STREAK_24"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_STREAK_25" Node="ES_STREAK_25"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_0" Node="ES_STREAM_0"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_1" Node="ES_STREAM_1"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_2" Node="ES_STREAM_2"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_3" Node="ES_STREAM_3"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_4" Node="ES_STREAM_4"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_5" Node="ES_STREAM_5"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_6" Node="ES_STREAM_6"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_7" Node="ES_STREAM_7"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_8" Node="ES_STREAM_8"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_9" Node="ES_STREAM_9"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_10" Node="ES_STREAM_10"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_11" Node="ES_STREAM_11"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_12" Node="ES_STREAM_12"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_13" Node="ES_STREAM_13"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_14" Node="ES_STREAM_14"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_15" Node="ES_STREAM_15"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_STREAM_16" Node="ES_STREAM_16"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
 		<Component ID="ES_MIST_0" Node="ES_MIST_0"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
 		<Component ID="ES_MIST_1" Node="ES_MIST_1"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
 		<Component ID="ES_MIST_2" Node="ES_MIST_2"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
@@ -40,5 +31,17 @@
 		<Component ID="ES_MIST_4" Node="ES_MIST_4"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
 		<Component ID="ES_MIST_5" Node="ES_MIST_5"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
 		<Component ID="ES_MIST_6" Node="ES_MIST_6"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_MIST_7" Node="ES_MIST_7"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_MIST_8" Node="ES_MIST_8"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_SPLASH_0" Node="ES_SPLASH_0"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_SPLASH_1" Node="ES_SPLASH_1"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_SPLASH_2" Node="ES_SPLASH_2"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_SPLASH_3" Node="ES_SPLASH_3"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_SPLASH_4" Node="ES_SPLASH_4"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_SPLASH_5" Node="ES_SPLASH_5"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_SPLASH_6" Node="ES_SPLASH_6"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_SPLASH_7" Node="ES_SPLASH_7"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_SPLASH_8" Node="ES_SPLASH_8"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_SPLASH_9" Node="ES_SPLASH_9"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.01 *</EMISSIVE_CODE></UseTemplate></Component>
 	</Behaviors>
 </ModelInfo>

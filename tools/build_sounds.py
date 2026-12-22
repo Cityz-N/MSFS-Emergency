@@ -2,7 +2,7 @@
 
     python -I build/build_sounds.py [--download]
 
-Recordings: BigSoundBank.com, Joseph Sardin, CC0 (public domain). Generated here: chimes and the American siren.
+Recordings: BigSoundBank.com, Joseph Sardin, CC0 (public domain). Generated here: chimes, the American siren and the sound of a fire.
 """
 import math
 import site
@@ -152,6 +152,29 @@ def tones(a, b, each, n):
     return np.convolve(g, np.ones(w) / w, "same")[w:-w]
 
 
+def burning(sec=7.0, seed=11):
+    """A fire: a low roar that comes and goes, and crackling. Everything wraps around, so it loops without a seam."""
+    rng = np.random.default_rng(seed)
+    n = int(sec * SR)
+
+    def band(lo, hi, slope):
+        f = np.fft.rfftfreq(n, 1 / SR)
+        a = np.where(f > 0, np.maximum(f, 1) ** slope, 0) / (1 + (lo / np.maximum(f, 1)) ** 4) / (1 + (f / hi) ** 4)
+        x = np.fft.irfft(a * np.exp(2j * np.pi * rng.random(len(f))), n)
+        return x / np.abs(x).max()
+
+    def slow(k):
+        t = np.arange(n) / n * 2 * np.pi
+        x = sum(np.cos(i * t + rng.uniform(0, 6.28)) / i ** 0.4 for i in range(1, k))
+        return (x - x.min()) / (x.max() - x.min())
+    x = band(45, 420, -0.6) * (0.55 + 0.45 * slow(22)) + band(700, 5200, -0.5) * 0.22 * (0.3 + 0.7 * slow(40))
+    for _ in range(int(sec * 17)):
+        k = int(rng.uniform(0.0015, 0.011) * SR)
+        pop = rng.normal(size=k) * np.exp(-np.arange(k) / (k * 0.22)) * rng.uniform(0.05, 0.55) ** 1.6
+        x[(int(rng.integers(n)) + np.arange(k)) % n] += pop
+    return x
+
+
 def main():
     RAW.mkdir(exist_ok=True)
     for name, (num, span) in SOURCES.items():
@@ -180,6 +203,7 @@ def main():
     save("chime", mix((0, tone(587.3, 1.6, 0.5)), (0.55, tone(466.2, 2.0, 0.6))), 0.6)                           # cabin call
     save("urgent", mix(*[(i * 0.5, tone(f, 1.2, 0.35)) for i, f in enumerate((587.3, 466.2, 587.3, 466.2))]), 0.7)     # cabin emergency call
     save("message", mix((0, tone(1046.5, 0.5, 0.12)), (0.14, tone(1318.5, 0.7, 0.16))), 0.5)                     # company message
+    save("flames", burning(), 0.7)
 
 
 if __name__ == "__main__":

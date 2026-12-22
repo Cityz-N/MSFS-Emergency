@@ -44,6 +44,7 @@ CARGO_TREES = {"engine", "apufire", "gear", "flaps", "radio", "systems", "fo_min
                "cg_live", "cg_cool", "cg_door", "cg_paper"}
 PAX_ONLY = re.compile(r"(?i)\{(who|seat|row)\}|passenger|cabin|purser|boarding|galley|aisle|meal|toilet|lavator|overhead|\bbins?\b|trolley|jetway|baby|child|infant|business class|economy")
 PAX_TALK = {"x_windows", "x_connect", "x_family", "x_details", "f_call", "f_patient", "f_police", "f_hours", "f_crewtalk", "f_bill", "f_thanks"}
+ROUGH = re.compile(r"(?i)aggressive|attack|punch|fight|hitting|spitting|threaten|headbutt|chok|restrain|\bbit\b|broken bottle|kicked|hit a ground|pepper spray|slipped past|wanted person|stolen jewels|smuggler")
 FLIGHTS = ("auto", "pax", "cargo")
 PATIENCE = {1: 600.0, 2: 420.0, 3: 210.0}       # seconds until the crew decides without you
 NEWS = {1: (720, 1500), 2: (360, 840), 3: (180, 420)}        # seconds between news while a story waits
@@ -488,6 +489,7 @@ class Director:
         if self.cargo and sender == "Cabin crew":
             sender = "First officer"
         w = {**self.words(), **(words or {}), "what": (words or {}).get("what") or x["title"]}
+        p_eng = int((self.plan or {}).get("engines") or 2)
         count = 0
         if who and who != "fire" and ("{who}" in x["text"] or x["cat"] in ("med", "inj", "unr")):
             count = min(4, w["n"]) if "{n} passengers" in x["text"] else 2 if "Two " in x["text"] else 1
@@ -497,11 +499,13 @@ class Director:
             units = {}
         if x["cat"] in ("tec", "avi") and x["sev"] < 3 and self.last in "gp":           # at the stand somebody has to look at it, nobody has to put it out
             units = {"engineer": 1} if x["cat"] == "tec" else {"engineer": 1, "command": 1}
+        raw = x["title"] + " " + x["text"]              # on which side of the aircraft it is, if the story says so
+        sided = w["side"] if "{side}" in raw else ("left" if w["eng"] <= max(2, p_eng) / 2 else "right") if "{eng}" in raw else ""
         lying = x["cat"] == "inj" and set(x["ph"]) <= set("gp") and not INDOORS.search(x["title"] + " " + x["text"])
         tree = self.tree_of(x)
         p = self.plan or {}
         e = {"n": s["count"] + 1, "id": x["id"], "cat": x["cat"], "kind": name, "from": sender, "sev": x["sev"], "title": self.fill(x["title"], w), "text": self.fill(x["text"], w),
-             "ph": x["ph"], "units": units, "spot": x.get("spot", ""), "burns": x["cat"] == "fir" or bool(BURNING.search(x["title"])), "at": None, "time": time.time(), "words": w, "age": 0.0, "asked": False, "alternates": [],
+             "ph": x["ph"], "units": units, "spot": x.get("spot", ""), "burns": x["cat"] == "fir" or bool(BURNING.search(x["title"])), "at": None, "time": time.time(), "words": w, "sided": sided, "age": 0.0, "asked": False, "alternates": [],
              "off": {"who": who if count else "", "count": count, "how": "ground" if lying and count else "stretcher" if x["sev"] == 3 and who == "medic" else "walk"},
              "tree": tree, "node": "start", "talk": [], "left": PATIENCE[x["sev"]], "wait": None, "end": "", "hurt": 0, "note": "",
              "stack": [], "course": "", "mood": max(-1.0, min(1.0, self.rng.gauss(0, 0.45))), "trend": "", "worst": x["sev"], "turns": [0, 0], "used": [], "asides": 0, "still": 0.0,
@@ -540,6 +544,10 @@ class Director:
         return out
 
     # ------------------------------------------------ the conversation
+    def cuffs(self, a):
+        """Do the police put handcuffs on? Only on those who hurt or threaten somebody, or when it got out of hand."""
+        return a["off"]["who"] == "police" and (a["cat"] == "unr" and max(a["sev"], a["worst"]) == 3 or bool(a.get("tied")) or bool(ROUGH.search(a["title"] + " " + a["text"])))
+
     def answers(self):
         """What can be answered now: [(number, label)]."""
         a = self.s["active"]
@@ -592,10 +600,15 @@ class Director:
             elif act.startswith("+call") or act == "+evac":
                 if act == "+evac":
                     a["units"] = {"crash": 2, "engine": 1, "ambulance": 2, "bus": 2}
+                    if "rope" not in q["label"].lower():        # from the cockpit window: no slides
+                        side = a.get("sided") or ("other side" in q["label"].lower() and (a.get("words") or {}).get("side"))
+                        a["evac"] = {"left": "right", "right": "left"}.get(side, "auto") if "all doors" not in q["label"].lower() else "both"       # away from the trouble
                 elif ":" in act:
                     a["units"] = {k: int(v) for k, v in (p.split("=") for p in act.split(":")[1].split(","))}
                 if a["units"]:
                     self.wish.append(dict(a["units"]))
+        if re.search(r"(?i)restrain|handcuff|tie (them|him|her)|cuffs", q["label"]):
+            a["tied"] = True
         if a["off"]["who"] == "medic" and q["label"].lower().startswith(("walking", "they can walk", "yes, with")):
             a["off"]["how"] = "walk"
         elif a["off"]["who"] == "medic" and "stretcher" in q["label"].lower():
@@ -944,6 +957,7 @@ class Director:
         act = None
         if a:
             act = {k: a[k] for k in ("n", "cat", "kind", "from", "sev", "title", "text", "units", "time", "asked", "alternates", "talk", "off", "end", "note", "trend")}
+            act["off"] = {**a["off"], "cuffs": self.cuffs(a)}
             act["spot"] = a.get("spot", "")
             ask, patient = self.answers(), not a["end"] and "patient" in self.node()["flags"]
             ask = [(i, t, self.opener(self.node()["ask"][i]) or "") for i, t in ask]

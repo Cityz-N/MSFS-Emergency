@@ -44,7 +44,7 @@ QUICK START
    - There is no window: look for the red icon with a white star next to the clock.
      Double-click it for the settings, right-click it to quit.
    - Windows SmartScreen may warn because the app isn't signed: "More info" > "Run anyway".
-   - Tip: make a desktop shortcut, or let it start with MSFS (Settings > Program).
+   - Tip: make a desktop shortcut, or let it start with MSFS (Settings > Setup).
 
 3. In MSFS, click the MSFS Emergency icon in the toolbar. A small round icon appears:
    click it to open the card, drag it anywhere, right-click it for a quick look.
@@ -54,9 +54,9 @@ QUICK START
    (passengers or cargo, alternate airport).
 
 REAL VEHICLES AND PEOPLE (optional)
-Fire trucks, ambulances, police, engineers and stairs that drive on the airport's taxiways, spray
-water and take passengers off by the rear stairs. They are made on your PC from two add-ons that
-you need to have yourself, both of them:
+Fire trucks, ambulances, police, engineers and stairs that drive on the airport's taxiways, put out
+fires and take passengers off by stairs or evacuation slides. They are made on your PC from two
+add-ons that you need to have yourself, both of them:
   - GSX by FSDreamTeam
   - the H145 Action Pack (Build 500) by Hype Performance Group
 The set of vehicles can differ with the build of the Action Pack and with the simulator (2020 or 2024).
@@ -67,7 +67,7 @@ Installing the H145 Action Pack and making the vehicles:
      {H145}
   2. Extract it. Put the folder "hpg-airbus-h145-ap" into your Community folder, or keep it anywhere else.
   3. Close the simulator and start the companion.
-  4. Open Settings > Vehicles and sound. "H145 Action Pack" and "GSX" should both say "found".
+  4. Open Settings > Setup. "H145 Action Pack" and "GSX" should both say "found".
      If the Action Pack is somewhere else, type its folder and press "Look there".
   5. Press "Make the vehicles" and wait until it is done. About 500 MB goes into the Community folder
      of each simulator, as "msfs-emergency-vehicles".
@@ -83,7 +83,7 @@ On VATSIM or IVAO, a controller may ask you to drop an emergency, and you must t
 UPDATING: quit the companion, delete the old "msfs-emergency" folder, extract the new one.
 Your history and settings are kept in %APPDATA%\\MSFSEmergency. The vehicles stay; the settings
 page tells you if they have to be made again.
-REMOVING: first turn off "Start with MSFS" in Settings > Program if you turned it on, and press
+REMOVING: first turn off "Start with MSFS" in Settings > Setup if you turned it on, and press
 "Remove them" for the vehicles, then quit the companion and delete the folder.
 
 Not affiliated with Microsoft, Asobo, FSDreamTeam, Hype Performance Group, SimBrief, VATSIM or IVAO.

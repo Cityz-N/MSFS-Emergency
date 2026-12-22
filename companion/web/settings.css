@@ -7,7 +7,17 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14.5px/1.45 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
-header, nav, main { max-width: 680px; margin: 0 auto; padding: 0 16px; }
+header, #page { max-width: 1360px; margin: 0 auto; padding: 0 24px; }
+#page { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 20px; }
+section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; padding-bottom: 24px; }
+#view-history { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+.col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.col:not(:has(> :not([hidden]))) { display: none; }
+/* after an update: on top of every page, and it stays there while scrolling */
+#remake { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 18px; margin-top: 16px; padding: 14px max(24px, calc((100vw - 1312px) / 2)); background: var(--amber); color: #221603; }
+#remake b { display: block; font-size: 16px; }
+#remake button { padding: 10px 18px; border-radius: 10px; background: #221603; color: #fff; font-weight: 600; white-space: nowrap; }
+#remake.busy { background: var(--accent); color: var(--on-accent); }
 header { display: flex; align-items: center; gap: 12px; padding-top: 20px; }
 header b { font-size: 17px; }
 .grow { flex: 1; min-width: 0; }
@@ -17,13 +27,15 @@ small { display: block; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--rose); }
 .dot.wait { background: var(--amber); }
 .dot.on { background: var(--mint); }
-nav { display: flex; gap: 4px; margin-top: 16px; margin-bottom: 14px; overflow-x: auto; }
+nav { display: grid; gap: 4px; position: sticky; top: 20px; }
+#remake:not([hidden]) ~ #page nav { top: 96px; }
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
 button:focus-visible, input:focus-visible, .switch input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
-nav button { padding: 8px 13px; border-radius: 10px; color: var(--muted); white-space: nowrap; }
+nav button { padding: 9px 14px; border-radius: 12px; color: var(--text); text-align: left; }
 nav button:hover { background: var(--surface); }
-nav button.on { background: var(--surface-2); color: var(--text); }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; margin-bottom: 12px; }
+nav button.on { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
+nav small { pointer-events: none; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; }
 h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
 p { margin: 10px 0; }
 .seg { display: flex; background: var(--surface-2); border-radius: 11px; padding: 3px; }
@@ -42,6 +54,8 @@ label.row { cursor: pointer; }
 .switch input:checked + i::after { transform: translateX(18px); }
 .ghost { padding: 8px 13px; border-radius: 10px; background: var(--surface-2); }
 .ghost:hover { background: var(--line); }
+.main { background: var(--accent); color: var(--on-accent); }
+.main:hover { background: var(--accent); filter: brightness(1.08); }
 .ghost:disabled { opacity: .4; cursor: default; }
 .danger { color: var(--rose); }
 .warn { color: var(--amber); }
@@ -76,6 +90,12 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margi
 dt { color: var(--muted); }
 dd { margin: 0; }
 #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; max-width: 90vw; }
+@media (max-width: 1080px) { section, #view-history { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  header, #page { padding: 0 14px; } #page { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  nav, #remake:not([hidden]) ~ #page nav { position: static; display: flex; overflow-x: auto; } nav button { white-space: nowrap; } nav small { display: none; } nav button.on { box-shadow: none; }
+  #remake { flex-wrap: wrap; padding: 12px 14px; }
+}
 @media (max-width: 480px) { .row > span:first-child:not(.grow) { flex-basis: 8em; } .seg button { padding: 7px 4px; font-size: 13px; } .seg.slim { flex: 1; } }
 input[type=text] { min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--soft, transparent); color: inherit; font: inherit; }
 button:disabled { opacity: .45; cursor: default; }

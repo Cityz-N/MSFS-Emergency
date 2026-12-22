@@ -22,8 +22,10 @@ import sys
 import uuid
 from pathlib import Path
 
-CONTENT = 6     # raise it when what is made changes (models, water): vehicles made with a lower number have to be made again. 2: 1.3.0, new water
-WATER = Path(__file__).resolve().parent / "data" / "water"        # our own water, ready made: only in the version to share
+import passengers as dressed
+
+CONTENT = 10    # raise it when what is made changes (models, water): vehicles made with a lower number have to be made again. 9: 2.0.0, lighter water and fire, rafts, passengers in handcuffs and with life vests. 10: 2.0.1, fire and smoke with a third of the surface
+WATER = Path(__file__).resolve().parent / "data" / "water"        # our own water, fire and slides, ready made: only in the version to share
 log = logging.getLogger("vehicles")
 OWN = "msfs-emergency"                                        # the folder of this package itself
 MARK = "msfs-emergency.json"                                  # in the finished package: what was made, from which build
@@ -571,9 +573,11 @@ def passengers(root):
             t = re.search(r"(?im)^\s*title\s*=\s*(.+?)\s*$", block)
             w = re.search(r"(?im)^\s*couatl\.anim_jetwaypassenger_walk\.0\s*=\s*(\d+)\s+(\d+)", block)
             i = re.search(r"(?im)^\s*couatl\.anim_\w*(?:idle|stand)\w*(?:\.\d+)?\s*=\s*(\d+)\s+(\d+)", block)
+            b = re.search(r"(?im)^\s*couatl\.anim_\w+\.\d+\s*=\s*(\d+)\s+(\d+)[^\n]*stoop_inside", block)        # bent at the hips: how they sit on a slide
             if t and w:
                 out.append({"title": t.group(1).strip('"'), "walk": (int(w.group(1)), int(w.group(2))),
-                            "idle": (int(i.group(1)), int(i.group(2))) if i else None})
+                            "idle": (int(i.group(1)), int(i.group(2))) if i else None,
+                            "stoop": (int(b.group(1)) + int(b.group(2))) // 2 if b else None})
     return out
 
 
@@ -625,6 +629,11 @@ class Garage:
         """What was made for this simulator (or for any of them, while none is connected)."""
         return next((s["made"] for s in self.sims if s["made"] and year in (None, s["year"])), None)
 
+    def dressed(self, year=None):
+        """{"cuffed": [...], "vest": [...]}: the passengers made for this simulator."""
+        s = next((s for s in self.sims if s["made"] and year in (None, s["year"])), None)
+        return dressed.known(community(s["root"]) / self.NAME / "SimObjects" / "GroundVehicles") if s else {"cuffed": [], "vest": []}
+
     def ready(self):
         return [s for s in self.sims if s["pack"] and s["gsx"]]
 
@@ -654,6 +663,7 @@ class Garage:
                     shutil.copytree(first, new)
                 else:
                     self.fill(new, s)
+                self.dress(new, s)                      # GSX's passengers are different files in each simulator
                 if to.exists():
                     shutil.rmtree(to)
                 shutil.move(new, to)
@@ -679,8 +689,23 @@ class Garage:
         if WATER.is_dir():
             for d in WATER.iterdir():
                 shutil.copytree(d, out / d.name)
-        layout(new, "MSFS Emergency vehicles", self.version)
         (new / MARK).write_text(json.dumps({**r, "version": self.version, "content": CONTENT, "build": s["pack"][1]}, indent=1), encoding="utf-8")
+
+    def dress(self, new, s):
+        """Passengers in handcuffs and with life vests, from the ones of GSX. Without them the mod uses GSX's as they are. Finishes the package."""
+        out = new / "SimObjects" / "GroundVehicles"
+        shutil.rmtree(out / dressed.FOLDER, ignore_errors=True)
+        src, lost = dressed.source(s["root"], community(s["root"])), []
+        try:
+            lost = dressed.make(src, out, strip, write, SIM_CFG, guid) if src else ["GSX's walking passengers were not found"]
+        except OSError as ex:
+            lost = [f"passengers: {ex}"]
+        if lost:
+            log.warning("passengers: %s", "; ".join(lost))
+        note = json.loads((new / MARK).read_text(encoding="utf-8"))
+        note["passengers"] = {"known": {k: len(v) for k, v in dressed.known(out).items()}, "failed": lost}
+        (new / MARK).write_text(json.dumps(note, indent=1), encoding="utf-8")
+        layout(new, "MSFS Emergency vehicles", self.version)
 
     def remove(self):
         if sim_running():

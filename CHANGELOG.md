@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.0.1
+
+- **After installing: make the vehicles again** with MSFS closed: press Make them again in the bar at the top of the settings. Flames and smoke changed
+- Fire is much lighter on the graphics card: flames and smoke need about a third of the drawing work, steam half. With several fires at once, the three biggest ones smoke
+- Engines running: fire trucks stand behind the aircraft and spray from there, so no water flies through an engine. Only the nose gear is reached from the side
+- Engines started while a truck sprays from the side: it moves behind the aircraft and goes on
+- Evacuation: one steady stream of people until the cabin is empty, instead of waves. With 80 people outside, the one furthest from the aircraft makes room for each new one at a door
+- Evacuation: slides at all doors on more aircraft, also when GSX and the simulator only name some of them
+- Vehicles drive around the people who run from the slides, and people stop at a vehicle in their way
+- Your GSX profile now also tells the width, the wing span, the height of the engines and the type of aircraft. Without the aircraft's files, the wheels are where they are on the real type
+- Engine fires burn around the engine, not inside its intake
+- MSFS 2024: no more engine sounds and sirens in the main menu after a flight, no events there either, and the vehicles are really gone
+
+## 2.0.0
+
+- **After installing: make the vehicles again** with MSFS closed: press Make them again in the bar at the top of the settings. Water and fire changed, and rafts and new passengers were added
+- Landing on the water: Evacuate the aircraft then opens a raft at every door above the water. People sit in the rafts, stand on the wings and float in the water, with life vests. Works far from any airport too
+- Police can take violent passengers off in handcuffs. Stories decide it by themselves, or choose it in the Cabin tab
+- Evacuation: people keep well clear of the wings, engines, fire and vehicles on their way to the meeting point
+- Slides, stairs and fires use the real height, engines and wings of your aircraft, so they are where they belong on more aircraft
+- Up to 32 vehicles at once, in any mix, instead of 4 of each kind
+- Lighter on the graphics card: water, mist and smoke need less than half the drawing work, flames about a third less
+- The program plans its routes faster, with shorter pauses while many people and vehicles move
+- MSFS 2024: going back to the main menu, or starting another flight, removes the vehicles, people and effects
+- Large teams waiting for you beside a runway keep their distance from each other
+
 ## 1.3.0
 
 - Optional voices: your crew and the services speak their messages. One button in Settings > Vehicles and sound downloads them, another removes them
@@ -8,7 +34,13 @@
 - The captain says the answers that you choose: male, female or off
 - Dispatch and the other company desks stay text, like ACARS, and call only when it is urgent or on the ground. Can be changed
 - Air traffic control stays text unless you switch it on
-- **After installing: make the vehicles again** (Settings > Vehicles and sound > Make them again, with MSFS closed). The water changed; the panel and the settings remind you
+- **After installing: make the vehicles again** with MSFS closed: press Make them again in the bar at the top of the settings. The water changed, and flames, smoke and slides are new; the panel reminds you too
+- Fire: flames and smoke on an engine, a wing, the brakes or the APU, or on the ground, as big as the part that burns. Events with a fire show it, or start one yourself in the panel's new Fire tab
+- Fire trucks that are at the aircraft attack a fire by themselves. It shrinks under the water, steams and goes out
+- Evacuation, in the Cabin tab or as an answer to an event: slides unroll at the safe doors, passengers slide down, run to a meeting point away from the fire and leave by bus if you called one
+- Vehicles are only in front of the aircraft while its parking brake is set and its engines are off. Otherwise they stay beside or behind it, clear of the jet blast
+- Vehicles spread evenly over both sides of the aircraft, each on the side it arrives from where possible
+- Settings use the width of the window, in new groups: Setup, Vehicles and sound, Events, History and Appearance
 - Water salute asked for while taxiing: placed further ahead so the trucks are in place in time, or moved on; never under the aircraft
 - A salute brings only the two fire trucks, and they leave once you are through
 - The salute's arch is dimmer at night and more even, without bright patches
@@ -16,18 +48,16 @@
 - Fire trucks spray only from their place: one held up on the way tries again, or picks another safe place, instead of spraying from wherever it stopped
 - Dispatch again with more of a kind: only the extra vehicles come, the others stay where they are
 - Your own dispatch replaces services that an event which is over asked to meet you on arrival
-- Vehicles coming from behind or beside the aircraft, or still leaving the garage, take a place on their side, never round to the front
 - Two fire trucks take one side of the aircraft each
-- The hose streams are smoother
+- New water: the hoses throw a full stream that frays into strands, with mist along it and a cloud of spray where it lands; the salute arch falls as an even curtain of rain
 - Vehicles never cut across under the aircraft where the nearest taxiway is far away, as at the end of some runways
-- Fire trucks never spray from ahead of the nose, unless there is no other way: with the engines running they go straight to a place beside or behind
 - Vehicles queueing for the aircraft no longer drive into each other
 - An event still open when the program closes is ended and kept in the history; it no longer comes back at the next start
 - Check my setup also shows the voices
 
 ## 1.2.0
 
-- Settings > Vehicles and sound: "Check my setup" shows what is in place and what to do about the rest
+- Settings > Setup: "Check my setup" shows what is in place and what to do about the rest
 - Starting and closing together with the simulator can be switched on right there too
 - "Copy report" for asking for help, without your Windows, computer and SimBrief names
 - The switch for vehicles and people is always there, with the reason if it cannot be used yet

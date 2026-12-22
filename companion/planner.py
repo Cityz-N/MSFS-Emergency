@@ -16,7 +16,8 @@ class Obstacles:
     def __init__(self):
         self.hulls = []         # (origin, heading, Aircraft, reach)
         self.discs = []         # (x, y, radius)
-        self.hot = None         # is this point in the blast or at an intake of a running engine?
+        self.hot = None         # is this point forbidden: in front of the aircraft, in the blast or at an intake of a running engine?
+        self.softer = []        # what is still forbidden when there is no way round all of that
 
     def aircraft(self, origin, hdg, ac):
         self.hulls.append((origin, hdg, ac, math.hypot(max(ac.nose, -ac.tail), ac.span / 2) + 10))
@@ -34,19 +35,40 @@ class Obstacles:
 
     def hit_hull(self, p, margin=MARGIN):
         for o, h, ac, reach in self.hulls:
-            if (p[0] - o[0]) ** 2 + (p[1] - o[1]) ** 2 < (reach + margin) ** 2 and ac.clearance(geo.to_local(o, h, p)) < margin:
+            if (p[0] - o[0]) ** 2 + (p[1] - o[1]) ** 2 < (reach + margin) ** 2 and ac.within(geo.to_local(o, h, p), margin):
                 return True
         return False
 
+    def cuts(self, a, b):
+        """Does a road between two of its points lead through the aircraft, or over forbidden ground?"""
+        for o, h, ac, reach in self.hulls:
+            if geo.seg_point(o, a, b)[0] < reach + (130 if self.hot else 0):
+                return any(self.hit_hull(p, 2.5) or bool(self.hot and self.hot(p)) for p in geo.resample([a, b], 4.0))
+        return False
+
     def clear(self, pts, margin=MARGIN):
-        return not any(self.hit(p, margin) for p in geo.resample(pts, 1.5))
+        return free(geo.resample(pts, 1.5), lambda p: self.hit(p, margin))
+
+
+def free(pts, hit):
+    """None of these points is hit. Every eighth first: what is blocked is mostly found at once."""
+    return not (any(hit(p) for p in pts[::8]) or any(hit(p) for i, p in enumerate(pts) if i % 8))
+
+
+ROOM = 6.5                  # the same on the way, away from both ends: a truck is ten metres long and swings out in a bend
 
 
 def detour(a, b, obs: Obstacles, cell=2.0):
-    """A* on a small grid between two nearby points, then pulled tight."""
-    if obs.clear([a, b]):
+    """A* on a small grid between two nearby points, then pulled tight. Well clear of the aircraft where there is room for that."""
+    return _detour(a, b, obs, cell, ROOM) or _detour(a, b, obs, cell, MARGIN)
+
+
+def _detour(a, b, obs, cell, room):
+    keep = lambda p: room if min(geo.dist(p, a), geo.dist(p, b)) > 12 else MARGIN
+    clear = lambda pts: free(geo.resample(pts, 1.5), lambda p: obs.hit(p, keep(p)))
+    if clear([a, b]):
         return [a, b]
-    pad, cell = (80, 3.0) if obs.hot else (45, cell)        # around the blast of a big aircraft is a long way
+    pad, cell = (80, 3.0 if geo.dist(a, b) < 170 else 5.0) if obs.hot else (45, cell)        # around the blast of a big aircraft is a long way
     x0, y0 = min(a[0], b[0]) - pad, min(a[1], b[1]) - pad
     nx, ny = int((abs(a[0] - b[0]) + 2 * pad) / cell) + 2, int((abs(a[1] - b[1]) + 2 * pad) / cell) + 2
     if nx * ny > 60000:
@@ -58,7 +80,8 @@ def detour(a, b, obs: Obstacles, cell=2.0):
 
     def bad(c):
         if c not in cache:
-            cache[c] = obs.hit(pos(c), MARGIN + 0.4)
+            p = pos(c)
+            cache[c] = obs.hit(p, keep(p) + 0.4)
         return cache[c]
 
     best, prev, heap = {s: 0.0}, {}, [(geo.dist(a, b), 0.0, s)]
@@ -86,7 +109,7 @@ def detour(a, b, obs: Obstacles, cell=2.0):
     out, i = [pts[0]], 0
     while i < len(pts) - 1:
         j = len(pts) - 1
-        while j > i + 1 and not obs.clear([pts[i], pts[j]]):
+        while j > i + 1 and not clear([pts[i], pts[j]]):
             j -= 1
         out.append(pts[j])
         i = j
@@ -112,13 +135,17 @@ def reach(a, b, obs: Obstacles, near_b=True):
     short = 160.0 if obs.hot else 140.0
     if geo.dist(a, b) <= short + 10:
         return None
-    if near_b:
-        p = geo.step(b, geo.heading(b, a), short)
-        tail = detour(p, b, obs)
-        return [a] + tail if tail else None
-    p = geo.step(a, geo.heading(a, b), short)
-    head = detour(a, p, obs)
-    return head + [b] if head else None
+    plane, other = (b, a) if near_b else (a, b)
+    for turn in (0, 30, -30, 60, -60, 90, -90, 125, -125):          # in a bow around whatever is forbidden, if need be
+        p = geo.step(plane, geo.heading(plane, other) + turn, short)
+        if obs.hot and not obs.clear([other, p]):
+            continue
+        way = detour(p, b, obs) if near_b else detour(a, p, obs)
+        if way:
+            return [a] + way if near_b else way + [b]
+        if not obs.hot:
+            break
+    return None
 
 
 def plan(airport, start, start_hdg, goal, goal_hdg, obs: Obstacles, lead=10.0, radius=8.0, avoid=None, strict=True, runway=None):
@@ -141,27 +168,37 @@ def plan(airport, start, start_hdg, goal, goal_hdg, obs: Obstacles, lead=10.0, r
             pts = c
     if pts is None:
         blocked = lambda q: obs.hit(q, MARGIN)
-        on, off = airport.access(start, 28, blocked), airport.access(gate, 28, blocked)
-        on = [(x * OFF_ROAD, i) for x, i in on]
-        off = [(x * OFF_ROAD, i) for x, i in off]
-        nodes = airport.route(on, off, blocked, avoid, runway) if on and off else None
+        shy = lambda q: obs.hit(q, 12.0)                # not into a pocket between the fuselage and an engine
+        on, off = (airport.access(q, 28, shy) or airport.access(q, 28, blocked) for q in (start, gate))
+        on, off = ([(x * OFF_ROAD, i) for x, i in z] for z in (on, off))
+        close = (*obs.hulls[0][0], 400.0) if obs.hulls else None
         direct = detour(start, gate, obs) if d < 160 else None
-        if obs.hot and not direct and (not nodes or reach(airport.nodes[nodes[-1]], gate, obs) is None):
-            obs.hot = None              # no way around the blast: then as short as possible through it
-            return plan(airport, start, start_hdg, goal, goal_hdg, obs, lead, radius, avoid, strict, runway)
-        if nodes:
+        for _ in range(3):
+            nodes = airport.route(on, off, blocked, avoid, runway, obs.cuts, close) if on and off else None
+            if not nodes:
+                break
             road = [airport.nodes[i] for i in nodes]
-            first = reach(start, road[0], obs, False) or [start, road[0]]
-            last = reach(road[-1], gate, obs)
-            if last is None:
-                last = [road[-1], gate]
-            pts = first + road[1:] + last[1:]
-            ln = lambda z: sum(geo.dist(a, b) for a, b in zip(z, z[1:]))
-            # a road can cross the blast between two of its points
-            if direct and (ln(direct) * OFF_ROAD * 0.7 < ln(first) * OFF_ROAD + ln(road) + ln(last) * OFF_ROAD or obs.hot and sum(map(obs.hot, geo.resample(pts, 3.0))) > 2):
-                pts = direct
-        else:
-            pts = direct or reach(start, gate, obs) or [start, gate]
+            first, last = reach(start, road[0], obs, False), reach(road[-1], gate, obs)
+            if first and last:
+                pts = first + road[1:] + last[1:]
+                ln = lambda z: sum(geo.dist(a, b) for a, b in zip(z, z[1:]))
+                if not direct and d < 340 and ln(pts) > 3 * d + 300:          # past the aircraft over the open ground instead of a trip round the airport
+                    direct = detour(start, gate, obs)
+                # a road can cross the blast between two of its points
+                if direct and (ln(direct) * OFF_ROAD * 0.7 < ln(first) * OFF_ROAD + ln(road) + ln(last) * OFF_ROAD or obs.hot and sum(map(obs.hot, geo.resample(pts, 3.0))) > 2):
+                    pts = direct
+                break
+            if direct:
+                break
+            on, off = [x for x in on if first or x[1] != nodes[0]], [x for x in off if last or x[1] != nodes[-1]]         # no way to or from that point of the road: another one
+        if pts is None:
+            here = not obs.hulls or geo.dist(obs.hulls[0][0], gate) <= geo.dist(obs.hulls[0][0], start)          # which end the aircraft is at
+            pts = direct or reach(start, gate, obs, here)
+        if pts is None and obs.hot:     # no way around: then as short as possible through the blast; in front of the aircraft only if nothing else is left
+            obs.hot = obs.softer.pop(0) if obs.softer else None
+            return plan(airport, start, start_hdg, goal, goal_hdg, obs, lead, radius, avoid, strict, runway)
+        if pts is None:
+            pts = [start, gate]
         pts = [p for i, p in enumerate(pts) if i == 0 or geo.dist(p, pts[i - 1]) > 0.5]
         pts = shape_ends(pts, start_hdg, gate, goal_hdg, obs, radius)
     out = pts + [goal]
@@ -170,9 +207,9 @@ def plan(airport, start, start_hdg, goal, goal_hdg, obs: Obstacles, lead=10.0, r
 
 def shape_ends(pts, h0, gate, h1, obs, radius):
     """Swap the sharp first and last corners for turning curves, and round the rest."""
-    for r in (11.0, 7.0, 4.0, 2.0):         # rounding cuts corners: tighten it where that would brush the aircraft
+    for r, room in ((11.0, ROOM), (7.0, ROOM), (11.0, MARGIN), (7.0, MARGIN), (4.0, MARGIN), (2.0, MARGIN)):         # rounding cuts corners: tighten it where that would brush the aircraft
         body = geo.resample(geo.fillet(pts, r), 1.0)
-        if not any(obs.hit_hull(p, MARGIN - 0.3) for p in body):
+        if not any(obs.hit_hull(p, (room if 12 < i < len(body) - 12 else MARGIN) - 0.3) for i, p in enumerate(body)):
             break
     n = len(body)
     for k in range(min(14, n - 1), min(n - 1, 60), 6):  # leave: meet the route a little further on

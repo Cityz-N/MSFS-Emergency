@@ -3,6 +3,7 @@ reference point, as (forward, right). Best source wins: the aircraft's GSX profi
 shipped with the aircraft), its cfg files, the simulator's door variables, then typical figures for its type."""
 from __future__ import annotations
 
+import math
 import os
 import re
 from pathlib import Path
@@ -16,7 +17,7 @@ TYPES = {
     "A318": (31.4, 34.1, 3.4, 1.9, [(0.10, 5.75)]), "A319": (33.8, 35.8, 3.4, 1.9, [(0.10, 5.75)]),
     "A320": (37.6, 35.8, 3.4, 1.9, [(0.09, 5.75)]), "A20N": (37.6, 35.8, 3.4, 1.9, [(0.09, 5.75)]),
     "A321": (44.5, 35.8, 3.4, 1.9, [(0.08, 5.75)]), "A310": (46.7, 43.9, 4.5, 2.3, [(0.08, 7.9)]),
-    "A300": (54.1, 44.8, 4.5, 2.3, [(0.08, 7.9)]), "A330": (63.7, 60.3, 4.7, 2.6, [(0.08, 9.4)]),
+    "A300": (54.1, 44.8, 4.5, 2.3, [(0.08, 7.9)]), "A330": (63.7, 60.3, 4.8, 2.6, [(0.08, 9.4)]),
     "A340": (63.7, 60.3, 4.7, 2.6, [(0.08, 9.4), (0.0, 19.2)]), "A350": (66.8, 64.8, 4.9, 2.7, [(0.08, 10.5)]),
     "A380": (72.7, 79.8, 5.1, 3.2, [(0.09, 14.9), (0.0, 25.7)]), "A220": (38.7, 35.1, 2.9, 1.8, [(0.08, 5.5)]),
     "B737": (39.5, 35.8, 2.85, 1.5, [(0.10, 4.83)]), "B736": (31.2, 34.3, 2.85, 1.5, [(0.10, 4.83)]),
@@ -53,6 +54,60 @@ PATTERNS = [
 WINGS_AND_BODY = {"B747": (1.5, 5.5, -1.55, 1.92), "B748": (1.5, 5.6, -1.55, 1.92), "A380": (1.7, 6.2, -1.7, 2.65)}
 CENTRE = {"A340": -0.9, "MD11": -0.8}
 NO_CENTRE = re.compile(r"(?i)DC-?10-?1\d|A342|A340-?2")          # DC-10-10; the others of its family have one
+
+
+# Where the doors and the main wheels are, in metres behind the nose wheel, for every length a type comes in: (main wheels, doors from front to
+# back). With it the doors alone tell where the nose is, when MSFS 2024 streams an aircraft and shows nothing of it but its doors
+LAYOUTS = {
+    "A318": [(10.2, (0.0, 17.7))], "A319": [(11.0, (0.0, 20.1))], "A320": [(12.6, (-0.2, 24.4))], "A321": [(16.9, (-0.1, 31.1))],
+    "A330": [(22.2, (-0.9, 7.7, 26.0, 39.1)), (25.4, (-1.1, 10.8, 29.1, 44.1))], "A340": [(25.6, (-0.9, 11.3, 29.0, 43.8)), (32.9, (-0.7, 17.6, 41.2, 55.3))],
+    "A350": [(28.7, (2.0, 14.0, 33.8, 47.7)), (32.5, (2.0, 18.5, 37.7, 55.2))], "A380": [(29.9, (0.8, 11.0, 27.2, 40.0, 48.5))],
+    "A300": [(18.6, (-0.9, 6.5, 23.7, 34.9))], "A310": [(15.2, (-0.7, 11.0, 27.5))], "A220": [(12.9, (1.9, 23.0)), (15.1, (1.9, 26.1))],
+    "B736": [(11.2, (0.7, 19.7))], "B738": [(15.6, (0.7, 27.8)), (12.6, (0.7, 22.2))], "B739": [(17.2, (0.7, 30.4))],
+    "B747": [(24.1, (1.7, 10.9, 23.1, 33.2, 47.1))], "B748": [(29.7, (1.8, 14.5, 25.9, 37.3, 51.3))], "B757": [(18.3, (-0.9, 8.3, 32.3)), (22.4, (-0.9, 8.2, 39.4))],
+    "B767": [(22.8, (1.1, 38.0)), (19.7, (1.1, 31.5)), (26.2, (1.2, 44.3))], "B777": [(31.2, (0.8, 10.8, 26.5, 40.5, 53.7)), (25.9, (0.8, 11.3, 30.8, 43.8))],
+    "B787": [(25.8, (0.9, 12.9, 29.8, 44.3)), (22.8, (0.8, 9.8, 26.7, 38.1)), (28.9, (0.9, 16.0, 32.9, 49.7))],
+}
+
+
+# Metres from the end of the tail cone, where the APU blows out, to the very end of the aircraft: on many types the tips of the tailplane reach further back
+CONE = {"A330": 1.1, "A340": 1.4, "A350": 1.3, "A380": 1.8, "A300": 0.8, "A310": 1.3, "B736": 1.4, "B738": 1.4, "B739": 1.4, "B747": 2.0, "B748": 2.0, "B757": 0.4,
+        "B767": 1.3, "B777": 0.8, "B787": 0.9}
+
+
+# From the centre line to a main leg, in metres, and (length, nose wheel to main wheels) of the types that are not in LAYOUTS
+TRACK = {"A318": 3.8, "A319": 3.8, "A320": 3.8, "A20N": 3.8, "A321": 3.8, "A220": 3.37, "A300": 4.8, "A310": 4.8, "A330": 5.34, "A340": 5.34, "A350": 5.3, "B736": 2.86, "B737": 2.86,
+         "B738": 2.86, "B739": 2.86, "B747": 5.5, "B748": 5.6, "B757": 3.66, "B767": 4.65, "B777": 5.49, "B787": 4.9, "MD11": 5.28, "MD80": 2.54, "CRJ": 2.05, "E190": 2.97, "E170": 2.6,
+         "AT7": 2.05, "DH8": 4.4, "BAE146": 2.36}
+BASES = {"MD11": (61.2, 24.6), "MD80": (45.1, 22.1), "CRJ": (36.4, 17.3), "E190": (36.2, 13.8), "E170": (29.9, 10.6), "AT7": (27.2, 10.8), "DH8": (32.8, 13.9), "BAE146": (28.6, 11.2)}
+FREIGHTER = re.compile(r"(?i)freight|cargo|\d{3}-?\d*(?:ER)?S?F\b|MD-?11F|BCF|BDSF|P2F|-F\b|B77F|B74F")
+
+
+def layout_of(key, length):
+    """The row of LAYOUTS for an aircraft of this length, or None. The last door is about four fifths of the way back on all of them."""
+    over = BODY.get(key, (0, 5.1))[1]
+    return min(LAYOUTS.get(key, ()), key=lambda q: abs((q[1][-1] + over) / 0.79 - length), default=None)
+
+
+def wheelbase(key, length):
+    """Metres from the nose wheel to the middle of the main wheels."""
+    row, base = layout_of(key, length), BASES.get(key)
+    return row[0] if row else base[1] * length / base[0] if base else length * 0.40
+
+
+def by_doors(key, doors):
+    """(forward position of the nose wheel, of the main wheels) from the doors that are known, or None."""
+    best = None
+    for wheels, layout in LAYOUTS.get(key, ()):
+        for d in doors:
+            for q in layout:
+                off = [min(abs(x + y - d - q) for y in layout) for x in doors]
+                hits = [o for o in off if o < 0.9]
+                if best is None or (len(hits), -sum(hits) / len(hits)) > best[0]:
+                    pairs = [min((abs(x + y - d - q), x + y) for y in layout)[1] for x, o in zip(doors, off) if o < 0.9]
+                    nose = sum(pairs) / len(pairs)
+                    best = ((len(hits), -sum(hits) / len(hits)), nose, nose - wheels)
+    return best[1:] if best and best[0][0] >= min(2, len(doors)) and best[0][0] > 0 else None
 
 
 def type_key(*names):
@@ -173,7 +228,9 @@ def read_gsx(path):
             if q and q[2] > (0.5 if absolute else -2.0):               # lower ones are built-in stairs, not door sills
                 doors.append(q)
     out = {"doors": doors, "engines": [q for q in (pos("aircraft", f"engine{i}pos") for i in range(1, 7)) if q],
-           "root": pos("aircraft", "wingrootpos"), "tip": pos("aircraft", "wingtippos"), "nose": None, "absolute": absolute}
+           "root": pos("aircraft", "wingrootpos"), "tip": pos("aircraft", "wingtippos"), "nose": None, "absolute": absolute,
+           "wide": 2 * max((abs(q[1]) for q in doors), default=0.0), "icao": cfg.get("aircraft", {}).get("icaotype", "").strip().strip('"'),
+           "cargo": cfg.get("aircraft", {}).get("iscargo", "0").strip() == "1"}
     n = _numbers(cfg.get("aircraft", {}).get("nosegear", ""))
     if n and n[0] > 1:
         out["nose"] = n[0]
@@ -182,6 +239,7 @@ def read_gsx(path):
 
 class Aircraft:
     def __init__(self):
+        self.known_for, self.known = None, {}        # see within()
         self.key, self.title, self.source, self.profile = None, "", "typical figures", None
         self.set_type("A320")
 
@@ -192,14 +250,18 @@ class Aircraft:
         if key is None and span:                # unknown type: scale an airliner to the wingspan the simulator reports
             k = max(0.2, span / sp)
         self.length, self.span, self.sill = length * k, (span or sp), max(1.0, sill * min(k, 1.5))
+        self.typical, self.line, self.raw, self.streamed = self.sill, (self.sill, 0.0), [], False        # line: height of the cabin floor and its slope; raw: doors as the simulator gives them
         self.nose, self.tail = self.length / 2, -self.length / 2
         self.width = max(1.4, min(7.2, BODY.get(key, (3.95, 5.1))[0] * k))
         self.engines = [(s * self.length, x * side * k, eh * k) for s, x in eng for side in (-1, 1)]
         self.engines.sort(key=lambda e: e[1])
-        lat = max(0.9, self.span * 0.095)
+        lat = TRACK.get(key) or max(0.9, self.span * 0.095)
         self.gear = {"L": (-1.2 * k, -lat), "R": (-1.2 * k, lat)}
         self.nose_gear = self.nose - BODY.get(key, (0, self.length * 0.1 if self.length < 22 else 5.1))[1]
         self.right_doors, self.firsts = [], {}        # firsts: side -> the first door there, if known
+        self.fan_first = False          # GSX names the front of an engine, everybody else about its middle
+        self.sure_doors, self.engine_up, self.freighter = [], {}, False        # doors that somebody measured; engine -> (metres above the floor at a door, where that door is), while the ground is not known
+        self.spots = {}                         # where a pool of fuel burns now, if not at its usual place: id -> (forward, right)
         self._legs()
         self.doors = [(self.nose - 5.5 * k, -self.width / 2, self.sill, -90.0), (self.tail + 7.5 * k, -self.width / 2, self.sill, -90.0)]
         self._shape()
@@ -237,9 +299,10 @@ class Aircraft:
         self.wing_le = root
         self.wing_shape = (root, sweep, chord, tip)
         tail_half, tw = half * 0.38, self.length * 0.09
+        self.cone = self.tail + CONE.get(self.key, 0.0)
         self.hull = [
-            [(self.nose, -w * 0.5), (self.nose, w * 0.5), (self.nose - w * 2, w), (self.tail + self.length * 0.12, w), (self.tail, 0.5),
-             (self.tail, -0.5), (self.tail + self.length * 0.12, -w), (self.nose - w * 2, -w)],
+            [(self.nose, -w * 0.5), (self.nose, w * 0.5), (self.nose - w * 2, w), (self.tail + self.length * 0.12, w), (self.cone, 0.5),
+             (self.cone, -0.5), (self.tail + self.length * 0.12, -w), (self.nose - w * 2, -w)],
             [(root, w), (root - sweep, half), (root - sweep - tip, half), (root - chord, w),
              (root - chord, -w), (root - sweep - tip, -half), (root - sweep, -half), (root, -w)],
             [(self.tail + tw * 1.6, 0.6), (self.tail + tw * 0.6, tail_half), (self.tail, tail_half), (self.tail, -tail_half),
@@ -254,19 +317,40 @@ class Aircraft:
         """Metres from a point (forward, right) to the aircraft."""
         return min(geo.poly_dist(p, h) for h in self.hull)
 
+    def within(self, p, margin):
+        """clearance(p) < margin, much faster: one metre further is at most one metre more or less, so what is known close by nearly always settles it."""
+        of = self.known_for
+        if of is None or of[0] is not self.hull or of[1] is not self.hull[1] or of[2] != len(self.hull):
+            self.known_for, self.known = (self.hull, self.hull[1], len(self.hull)), {}
+        c = (round(p[0] / 1.5), round(p[1] / 1.5))
+        d = self.known.get(c)
+        if d is None:
+            if len(self.known) > 40000:
+                self.known.clear()
+            d = self.known[c] = self.clearance((c[0] * 1.5, c[1] * 1.5))
+        off = math.hypot(p[0] - c[0] * 1.5, p[1] - c[1] * 1.5) + 1e-6
+        return True if d + off < margin else False if d - off > margin else self.clearance(p) < margin
+
     # ------------------------------------------------ loading
-    def load(self, title, model, wingspan_m, folders, points):
+    def load(self, title, model, wingspan_m, folders, points, pods=()):
         """folders: the aircraft's own folder, then the one it builds on. points: the simulator's INTERACTIVE POINT rows
-        [(fwd, right, up, type)] in metres from the aircraft's reference point."""
+        [(fwd, right, up, type)] in metres from the aircraft's reference point; pods: its engines, the same way."""
         self.title, self.source = title, "typical figures"
-        key = type_key(title, model)
-        self.set_type(key, wingspan_m if wingspan_m and wingspan_m > 4 else None)
-        text = f"{title} {model}".upper()
-        long = next((v for p, v in LENGTHS if re.search(r"(?<![\dA-Z])(?:" + p + ")", text)), None) if key else None
-        if long:
-            self.length = long
         names = [d.name for d in folders or [] if d]             # MSFS 2024 streams its own aircraft: a name, but no folder
         folders = [d for d in folders or [] if d and d.is_dir()]
+        gsx, file = gsx_profile(names, folders)
+        icao = gsx["icao"] if gsx else ""
+        key = type_key(title, model) or type_key(icao)
+        span = wingspan_m if wingspan_m and wingspan_m > 4 else None
+        if not span and gsx and gsx["tip"] and gsx["tip"][1] > 2 and (not key or 0.88 < 2 * gsx["tip"][1] / TYPES[key][1] < 1.15):       # the simulator has not told it yet
+            span = 2 * gsx["tip"][1]
+        self.set_type(key, span)
+        long = next((v for text in (f"{title} {model}".upper(), icao.upper()) for p, v in LENGTHS if re.search(r"(?<![\dA-Z])(?:" + p + ")", text)), None) if key else None
+        if long:
+            self.length = long
+        if gsx and 1.0 < gsx["wide"] < 8:       # its doors are in the skin: as wide as that at least; an unknown type is about that wide
+            self.width = max(self.width, min(gsx["wide"], self.width + 0.5)) if key else min(7.2, max(1.4, gsx["wide"] * 1.12))
+        self.freighter = bool(gsx and gsx["cargo"] or FREIGHTER.search(f"{title} {' '.join(names[:1])}"))
         cfg = {}
         for n in ("flight_model.cfg", "engines.cfg", "systems.cfg", "aircraft.cfg"):
             cfg[n] = next((c for c in (read_cfg(part(d, n)) for d in folders) if c and (n != "flight_model.cfg" or all_keys(c, "point"))), {})
@@ -277,7 +361,6 @@ class Aircraft:
 
         def at(v):
             return (v[0] + dz) * FT, (v[1] + dx) * FT, (v[2] + dy) * FT
-        gsx, file = gsx_profile(names, folders)
         self.profile = None if not file else "shipped" if any(file.parent == d for d in folders) else "own"
         wheels = [(*at(v[1:4]), v[8] * FT if len(v) > 8 else 0.0) for v in all_keys(fm, "point") if len(v) >= 5 and int(v[0]) == 1]
         engines = [at(v) for v in all_keys(eng, "engine") if len(v) >= 3] if fm else []
@@ -310,6 +393,11 @@ class Aircraft:
         mid_gear = (self.gear["L"][0] + self.gear["R"][0]) / 2
         # nose and tail: from the nose wheel; failing that the front door; failing that the main wheels
         over = BODY.get(key, (0, self.length * 0.1 if self.length < 22 else 5.1))[1]
+        fit = None if wheels else by_doors(key, sorted({round(d[0], 2) for d in (gsx["doors"] if gsx else []) + [p[:3] for p in points if p[3] in (0, 2)]
+                                                        if self.width * 0.22 < abs(d[1]) < self.width * 0.5 + 0.9}))
+        self.streamed = not wheels
+        if nose_wheel is None and fit:
+            nose_wheel = fit[0]
         if nose_wheel is not None and abs(nose_wheel - mid_gear) < self.length:
             self.nose, sure_nose = nose_wheel + over, True
         else:
@@ -317,7 +405,7 @@ class Aircraft:
             self.nose = max(known) + (2.0 if self.length < 22 else 5.2 if self.width < 4.6 else 6.6) if known else mid_gear + self.length * 0.46
             sure_nose = bool(known)
         if not wheels and sure_nose and key:    # encrypted or streamed files: the main wheels are about in the middle on every airliner
-            mid_gear = self.nose - self.length * 0.48
+            mid_gear = fit[1] if fit else self.nose - over - wheelbase(key, self.length)
             self.gear = {s: (mid_gear, r) for s, (_, r) in self.gear.items()}
         self.nose_gear = self.nose - over if nose_wheel is not None or not wheels else None         # none: a tailwheel aircraft
         front = max((w[0] for w in wheels), default=0)
@@ -364,7 +452,13 @@ class Aircraft:
             if c:
                 d = max(c)
                 self.firsts[s] = (d[0], d[1], round(d[2] - ground, 2) if ground is not None and abs(d[2] - ground - self.sill) < 0.8 else self.sill, 90.0 * s)
+        self.raw = [d for d in found + own + [x for x in spare if real(x)] if not (gsx and gsx["absolute"] and d in found)]
+        self.sure_doors = sorted({round(d[0], 1) for d in found + own + [x for x in spare if real(x)]}, reverse=True)
+        self._floor([d[:3] for d in self.doors + self.right_doors + list(self.firsts.values())] if ground is not None else [])
+        if not engines and len(pods) == len(self.engines) and all(self.tail < e[0] < self.nose and self.width * 0.4 < abs(e[1]) < self.span / 2 for e in pods) and abs(sum(e[1] for e in pods)) < 1:
+            engines = [(e[0], e[1], self.engines[0][2]) for e in pods]
         sure = bool(gsx and gsx["engines"] and abs(sum(e[1] for e in gsx["engines"])) < 1.5)      # some profiles are half filled in
+        self.fan_first = sure
         if sure:
             engines = gsx["engines"]
         if engines and max(abs(e[1]) for e in engines) < self.span / 2 and all(self.tail < e[0] < self.nose + 3 for e in engines):
@@ -373,6 +467,11 @@ class Aircraft:
                                   key=lambda e: e[1])
         elif not engines:
             self.engines = [(e[0] + (self.nose + self.tail) / 2, e[1], e[2]) for e in self.engines]
+        if ground is None:                      # their height above the ground follows from the simulator, see settle()
+            known, sills = (gsx["engines"], found) if sure else (pods, own + [x for x in spare if real(x)])         # both from the same source: heights above the same point, wherever that is
+            door = max(sills, default=None)
+            self.engine_up = {i: (q[2] - door[2], door[0]) for i, e in enumerate(self.engines) for q in known if door and abs(q[1] - e[1]) < 0.7}
+            self._engine_heights()
         self._shape()
         rear_engines = self.engines and all(abs(e[1]) < self.width / 2 + 2.5 and e[0] < mid_gear for e in self.engines)
         # the wing: where GSX says, or hung on the main wheels, which sit just ahead of its trailing edge
@@ -393,6 +492,50 @@ class Aircraft:
                         (le - chord, -w), (le - sweep - end, -half), (le - sweep, -half), (le, -w)]
         return self
 
+    # ------------------------------------------------ how high everything is
+    def _floor(self, rows, slope=0.0):
+        """The cabin floor as a line through the doors: (height at the reference point, metres it rises per metre forward)."""
+        if not rows:
+            self.line = (self.sill, 0.0)
+            return
+        n, mf, mh = len(rows), sum(r[0] for r in rows) / len(rows), sum(r[2] for r in rows) / len(rows)
+        if max(r[0] for r in rows) - min(r[0] for r in rows) > 8:
+            b = sum((r[0] - mf) * (r[2] - mh) for r in rows) / sum((r[0] - mf) ** 2 for r in rows)
+            slope = b if abs(b - slope) < 0.03 else slope
+        self.line = (mh - slope * mf, slope)
+
+    def _engine_heights(self):
+        for i, (up, door) in self.engine_up.items():
+            f, r, _ = self.engines[i]
+            h, usual = self.floor(door) + up, TYPES[self.key or "A320"][3]
+            if abs(h - usual) < 1.0 or abs(r) < 0.7 and 5 < h < 13:         # the third one of an MD-11 is in the fin
+                self.engines[i] = (f, r, round(h, 2))
+
+    def floor(self, f):
+        """Height of the cabin floor above the ground, f metres ahead of the reference point."""
+        return max(0.2, self.line[0] + self.line[1] * f)
+
+    def settle(self, height, nose_up=0.0, afloat=False):
+        """The simulator says how high the reference point is above the ground (or the water) and how the aircraft is tilted: every door as high as it
+        really is now. Figures that do not fit such an aircraft are ignored. True if anything changed."""
+        s, k = math.sin(math.radians(nose_up)), math.cos(math.radians(nose_up))
+        rows = [(f, r, height + up * k + f * s) for f, r, up in self.raw]
+        rows = [q for q in rows if afloat or abs(q[2] - self.typical) < 1.0]
+        if not rows or not afloat and len(rows) < len(self.raw) * 0.6:
+            return False
+        before = [round(self.line[0], 2), round(self.sill, 2)]
+        self._floor(rows, s)
+
+        def there(d):
+            h = next((q[2] for q in rows if abs(q[0] - d[0]) < 0.3 and q[1] * d[1] > 0), None)
+            return (d[0], d[1], round(max(0.2, self.floor(d[0]) if h is None else h), 2), d[3])
+        self.doors, self.right_doors = [there(d) for d in self.doors], [there(d) for d in self.right_doors]
+        self.firsts = {i: there(d) for i, d in self.firsts.items()}
+        self.sill = max(self.doors, key=lambda d: d[0])[2]
+        if not afloat:
+            self._engine_heights()
+        return before != [round(self.line[0], 2), round(self.sill, 2)]
+
     # ------------------------------------------------ things to aim at
     def rear_door(self):
         return min(self.doors, key=lambda d: d[0])
@@ -404,6 +547,16 @@ class Aircraft:
         f, r, up, _ = self.firsts.get(-side) or self.boarding_door()
         return f, side * abs(r), up, 90.0 * side
 
+    def every_door(self):
+        """Forward positions of all doors along the cabin, if those that are known fit the drawing of the type: GSX and the simulator often name
+        only the ones for stairs and jetways. Else [], and for a freighter too."""
+        row = layout_of(self.key, self.length)
+        if not row or self.nose_gear is None or self.freighter:
+            return []
+        doors = [self.nose_gear - q for q in row[1]]
+        hits = sum(min(abs(d - q) for q in doors) < 1.0 for d in self.sure_doors)
+        return doors if hits >= 2 and hits >= len(self.sure_doors) * 0.7 else []
+
     def boarding_door(self):
         """Where the jetway goes: the foremost door that the aircraft uses for passengers."""
         return max(self.doors, key=lambda d: d[0])
@@ -414,14 +567,48 @@ class Aircraft:
     def targets(self):
         """id -> (label, forward, right, height)"""
         out = {**{k: (*v, 0.5) for k, v in self.legs.items()},
-               "wing_l": ("Left wing", *self.wing_mid[-1], self.sill * 1.0), "wing_r": ("Right wing", *self.wing_mid[1], self.sill * 1.0)}
+               "wing_l": ("Left wing", *self.wing_mid[-1], self.floor(self.wing_mid[-1][0])), "wing_r": ("Right wing", *self.wing_mid[1], self.floor(self.wing_mid[1][0]))}
         if self.nose_gear is not None:
             out = {"gear_n": ("Nose gear", self.nose_gear, 0.0, 0.4), **out}
         for i, (f, r, h) in enumerate(self.engines):
-            out[f"eng_{i + 1}"] = (f"Engine {i + 1}", f, r, h)
+            out[f"eng_{i + 1}"] = (f"Engine {i + 1}", f - 0.5 * self.fire_size("eng") * self.fan_first, r, h)
         if self.has_apu():                      # the end of the tail cone, a little outside: the water has to reach it, not to pass through the tail
-            out["apu"] = ("APU", self.tail - 0.3, 0.0, self.sill + self.width * 0.45)
+            out["apu"] = ("APU", self.cone - 0.3, 0.0, self.floor(self.tail) + self.width * (0.5 if self.width > 5 else 0.45))
+        for k, word in (("gnd_l", "left"), ("gnd_r", "right")):
+            out[k] = ("Ground " + word, *(self.spots.get(k) or self.ground_spot(k)), 0.3)
         return out
+
+    def ground_spot(self, key):
+        """On the ground behind the outer part of a wing, where fuel from the tank vents ends up."""
+        w, half = self.width / 2, self.span / 2
+        le, sweep, chord, tip = self.wing_le, self.wing_shape[1], self.wing_shape[2], self.wing_shape[3]
+        r = half * 0.72
+        k = (r - w) / max(1.0, half - w)
+        return le - sweep * k - (chord + (tip - chord) * k) - 1.5 - self.fire_size(key) * 0.4, r if key == "gnd_r" else -r
+
+    def fire_size(self, key):
+        """Width in metres of a fire there, once it is at its worst: as big as the part that burns."""
+        k = self.length / 37.6
+        if key.startswith("eng"):
+            rear = self.engines and all(abs(e[1]) < self.width / 2 + 2.5 and e[0] < self.wing_te for e in self.engines)
+            return max(0.6, min(4.4, 2.3 * k ** 0.75 * (0.7 if rear else 1.0) * (0.75 if self.key in ("AT7", "DH8") else 1.0)))
+        if key.startswith("wing"):
+            return max(0.7, min(6.5, 0.85 * self.length * 0.11))
+        if key.startswith("gnd"):
+            return max(1.0, min(6.8, 4.2 * k ** 0.6))
+        if key == "apu":
+            return max(0.6, 1.0 * k ** 0.6)
+        return max(0.5, min(2.2, 1.35 * k ** 0.6)) * (0.65 if key == "gear_n" else 1.0)
+
+    def fire_base(self, key):
+        """(forward, right, height) of the foot of the flames."""
+        _, f, r, h = self.targets()[key]
+        size = self.fire_size(key)
+        if key.startswith("eng"):               # around the cowling, not in the intake, and in front of the wing, not through it
+            return self.engines[int(key[4:]) - 1][0] + size * (-0.68 if self.fan_first else 0.2), r, max(0.0, h - size * 0.11)
+        if key == "apu":
+            return f + 0.2, r, h - size * 0.15
+        return f, r, h if key.startswith("wing") else 0.0
 
     def has_apu(self):
         """In the tail, as on nearly every airliner. The ATR has none; small aircraft of unknown type: better not to claim one."""
@@ -429,7 +616,7 @@ class Aircraft:
 
     def summary(self):
         return {"title": self.title, "type": self.key, "source": self.source, "length": round(self.length, 1), "span": round(self.span, 1),
-                "nose": round(self.nose, 1), "tail": round(self.tail, 1), "width": round(self.width, 1), "sill": self.sill,
+                "nose": round(self.nose, 1), "tail": round(self.tail, 1), "width": round(self.width, 1), "sill": self.sill, "floor": [round(x, 3) for x in self.line],
                 "engines": [[round(e[0], 1), round(e[1], 1)] for e in self.engines], "doors": [[round(d[0], 1), round(d[1], 1)] for d in self.doors],
                 "hull": [[[round(a, 1), round(b, 1)] for a, b in h] for h in self.hull],
                 "targets": {k: {"name": v[0], "fwd": round(v[1], 1), "right": round(v[2], 1)} for k, v in self.targets().items()}}

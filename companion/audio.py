@@ -132,7 +132,7 @@ class Mixer:
                 v.set(v.vol, *v.last[1:])
 
 
-LEVEL = {"siren": (0.9, 45.0, 1500.0), "truck": (0.5, 14.0, 140.0), "car": (0.22, 8.0, 80.0), "water": (0.6, 20.0, 260.0)}      # loudness, full volume up to, silent beyond (m)
+LEVEL = {"siren": (0.9, 45.0, 1500.0), "truck": (0.5, 14.0, 140.0), "car": (0.22, 8.0, 80.0), "water": (0.6, 20.0, 260.0), "flames": (0.6, 14.0, 220.0)}      # loudness, full volume up to, silent beyond (m)
 
 
 def heard(kind, f, r, closing, inside):

@@ -33,7 +33,7 @@
             <span class="em-dot" id="em-dot"></span>
             <div class="em-tabs" id="em-tabs">
               <div class="em-tab on" data-tab="dispatch">Dispatch</div>
-              <div class="em-tab" data-tab="water">Water</div>
+              <div class="em-tab" data-tab="water">Fire</div>
               <div class="em-tab" data-tab="medical">Cabin</div>
               <div class="em-tab" data-tab="events">Events<i class="em-tabdot hidden" id="em-tabdot"></i></div>
               <div class="em-tab" data-tab="map">Map</div>
@@ -67,6 +67,7 @@
             <div class="em-sec" data-sec="units"><i></i><span>Vehicles</span><b class="grow" id="em-v-units"></b></div>
             <div data-body="units">
             <div class="em-units" id="em-units"></div>
+            <div class="em-hint" id="em-total"></div>
             </div>
             <div class="em-row">
               <div class="em-btn primary grow" id="em-go">Dispatch</div>
@@ -82,6 +83,12 @@
 
           <!-- water -->
           <div class="em-pane hidden" data-pane="water">
+            <div class="em-sec" data-sec="fire"><i></i><span>Start a fire</span><b class="grow" id="em-v-fire"></b></div>
+            <div data-body="fire">
+            <div class="em-hint" id="em-fire-hint"></div>
+            <div class="em-chips" id="em-fires"></div>
+            <div class="em-row hidden" id="em-fire-row"><div class="em-btn grow" id="em-fire-off">Put everything out now</div></div>
+            </div>
             <div class="em-sec" data-sec="hoses"><i></i><span>Hoses</span><b class="grow" id="em-v-hoses"></b></div>
             <div data-body="hoses">
             <div class="em-hint" id="em-water-hint"></div>
@@ -122,6 +129,10 @@
               <div class="em-seg-btn" data-how="stretcher">Stretcher</div>
               <div class="em-seg-btn" data-how="ground">Hurt outside</div>
             </div>
+            <div class="em-seg hidden" id="em-med-cuffs">
+              <div class="em-seg-btn" data-cuffs="0">Calm</div>
+              <div class="em-seg-btn" data-cuffs="1">In handcuffs</div>
+            </div>
             <div class="em-sub" id="em-exit-title">Which way</div>
             <div class="em-chips" id="em-exit"></div>
             </div>
@@ -130,6 +141,27 @@
             <div class="em-row hidden" id="em-door-row">
               <div class="em-btn grow primary" id="em-door">Open rear door</div>
               <div class="em-btn grow" id="em-door-go">It is open</div>
+            </div>
+            <div class="em-sec" data-sec="evac"><i></i><span>Evacuation</span><b class="grow" id="em-v-evac"></b></div>
+            <div data-body="evac">
+            <div id="em-evac-opts">
+            <div class="em-hint" id="em-evac-hint"></div>
+            <div class="em-sub">Which side</div>
+            <div class="em-seg" id="em-evac-side">
+              <div class="em-seg-btn" data-eside="auto">Safest</div>
+              <div class="em-seg-btn" data-eside="both">Both</div>
+              <div class="em-seg-btn" data-eside="left">Left</div>
+              <div class="em-seg-btn" data-eside="right">Right</div>
+            </div>
+            <div class="em-sub" id="em-evac-who">How many people</div>
+            <div class="em-seg" id="em-evac-count">
+              <div class="em-seg-btn" data-ecount="20">20</div>
+              <div class="em-seg-btn" data-ecount="50">50</div>
+              <div class="em-seg-btn" data-ecount="0" id="em-evac-all">Everybody</div>
+            </div>
+            </div>
+            <div class="em-steps hidden" id="em-evac-steps"></div>
+            <div class="em-row"><div class="em-btn primary grow" id="em-evac-go">Evacuate the aircraft</div></div>
             </div>
             <div class="em-sec" data-sec="stairs"><i></i><span>Stairs position</span><b class="grow" id="em-v-stairs"></b></div>
             <div data-body="stairs">

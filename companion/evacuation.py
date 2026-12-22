@@ -1,0 +1,687 @@
+"""Everybody off the aircraft, now: slides at the doors, passengers who slide down, run to a safe place and are taken away by bus.
+
+The slides are our own models (build/slides.py); the passengers are GSX's, as everywhere in this mod. Without GSX only the slides come out."""
+from __future__ import annotations
+
+import json
+import math
+
+import geo
+from people import Person
+from walkways import Field, Ground
+
+MOST = 80                   # people outside at once; when more have to come, the one furthest away makes room for the next
+AHEAD, STAY = 2.0, 2.5      # seconds somebody is behind the door before stepping out, and at least at the meeting point before making room
+SEATS = 70                  # in one bus
+OUT, PACK = 4.6, 4.0        # seconds until a slide is ready, and until it is packed up again
+CLEAR = 0.17                # metres from the feet's axis to the back: how far a sitting person is above the slide
+
+
+class Exit:
+    def __init__(self, name, f, r, sill, side):
+        self.name, self.f, self.out, self.sill, self.side = name, f, abs(r), sill, side
+        self.model, self.tip, self.obj, self.state, self.hit = None, 0.0, None, 0.0, 0.0
+        self.lanes, self.line, self.long, self.start = [], [(0.0, 0.0), (0.9, -sill)], 0.0, 0.0
+        self.land = 0.0             # height of what they step onto: a raft, a wing
+        self.path = None            # (time, points) of the last way from here to the meeting point, in the aircraft's coordinates
+
+    def fit(self, models):
+        """The slide for this door height, tipped so that its foot touches the ground."""
+        self.model = min(models, key=lambda m: abs(math.log(m["sill"] / self.sill)))
+        end = self.model["line"][-1]
+        t = max(-6.0, min(6.0, math.degrees((self.sill - self.model["sill"]) / end[0])))
+        c, s = math.cos(math.radians(t)), math.sin(math.radians(t))
+        self.tip, self.line = t, [(z * c + y * s, y * c - z * s) for z, y in self.model["line"]]
+        self.long = sum(geo.dist(a, b) for a, b in zip(self.line, self.line[1:]))
+
+    @property
+    def reach(self):
+        """Metres from the middle of the aircraft to where people stand on the ground."""
+        return self.out + self.line[-1][0]
+
+    def at(self, s):
+        """(metres out, height, slope in degrees down) at s metres along the slide."""
+        for a, b in zip(self.line, self.line[1:]):
+            d = geo.dist(a, b)
+            if s <= d or b is self.line[-1]:
+                k = max(0.0, s / d)
+                return a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, math.degrees(math.atan2(a[1] - b[1], b[0] - a[0]))
+            s -= d
+
+
+class Evacuee(Person):
+    """in: still in the cabin, behind the door. jump, slide, up: on the slide. After that an ordinary walker, who runs."""
+
+    def __init__(self, ev, x, lane, kind, obj=None):
+        """obj: a figure that is in the simulator already and is needed no more where it is. Making a new one costs far more than moving one."""
+        self.ev, self.exit, self.kind, self.phase, self.t, self.s, self.v = ev, x, kind, "in", 0.0, 0.0, 0.0
+        e = ev.e
+        self.off = 0.0 if len(x.lanes) < 2 else (lane - 0.5) * 1.06
+        super().__init__(kind["title"], (*e.w(x.f + self.off, x.side * (x.out - 1.3)), x.sill), (e.hdg + 90 * x.side) % 360, speed=e.rng.uniform(2.4, 3.2),
+                         frames=kind["walk"], idle=kind.get("idle"))
+        if obj:
+            new, self.obj = self.obj, obj
+            obj.pos, obj.hdg, obj.h, obj.pitch, obj.bank, obj.speed = new.pos, new.hdg, new.h, 0.0, 0.0, 0.0
+        self.stoop = float(kind.get("stoop") or kind["walk"][0])
+        self.obj.frame, self.born, self.since, self.quick, self.bus = self.stoop, e.clock, 0.0, 2.0, None
+        self.held = 0.0
+        self.to, self.lane = None, e.rng.uniform(-1.1, 1.1)         # where to (see Evacuation.field), and how far to the side of the others
+
+    @property
+    def ready(self):
+        """The simulator has made it. If it never says so, do not wait for ever."""
+        e = self.ev.e
+        return self.obj.sim_id is not None or e.clock - self.born > (3.0 if e.live else 0.2)
+
+    def put(self, out, h, pitch):
+        e, x, o = self.ev.e, self.exit, self.obj
+        o.pos, o.h, o.pitch, o.hdg = e.w(x.f + self.off, x.side * (x.out + out)), max(0.0, h), pitch, (e.hdg + 90 * x.side) % 360
+
+    def seat(self, s):
+        """(metres out, height, pitch) with the feet s metres down the slide: leaning back, the legs along it."""
+        x = self.exit
+        z, y, _ = x.at(s)
+        a = math.radians(x.at(max(0.0, s - 0.45))[2])
+        return z + CLEAR * math.sin(a), x.sill + y + CLEAR * math.cos(a), math.degrees(a) - 90
+
+    def tick(self, dt):
+        x = self.exit
+        if self.phase == "in":
+            return
+        if self.phase == "door":                        # the last steps in the cabin
+            self.t += dt / 0.55
+            self.put(-1.3 * (1 - min(1.0, self.t)), x.sill, 0.0)
+            if self.t >= 1:
+                self.phase, self.t = "jump", 0.0
+        elif self.phase == "jump":
+            self.t += dt / 0.45
+            k = min(1.0, self.t)
+            if x.model:
+                z, h, p = self.seat(0.95)
+                self.put(z * k, x.sill + (h - x.sill) * k * k + 0.25 * k * (1 - k), p * k)
+            else:                                       # a low door: one step down
+                self.put(1.0 * k, x.sill + (x.land - x.sill) * k * k, 0.0)
+            if k >= 1:
+                self.phase, self.t, self.s, self.v = ("slide" if x.model else "up"), 0.0, 0.95, 1.9
+                x.hit = 1.0
+        elif self.phase == "slide":
+            a = math.radians(x.at(self.s)[2])
+            self.v = max(1.2, min(4.6, self.v + 9.8 * (math.sin(a) - 0.33 * math.cos(a)) * dt))
+            self.s = min(x.long, self.s + self.v * dt)
+            self.put(*self.seat(self.s))
+            if self.s >= x.long - 0.01:
+                self.phase, self.t = "up", 0.0
+        elif self.phase == "up":                        # on the feet again
+            self.t += dt / 0.6
+            k = min(1.0, self.t)
+            if x.model:
+                z, h, p = self.seat(x.long)
+                self.put(z + 0.75 * k, max(h * (1 - k) ** 2, x.land * k), p * (1 - k))
+            if k >= 1:
+                self.phase, self.t = "walk", 0.0
+                self.put((x.line[-1][0] + 0.75 + CLEAR * 0.3) if x.model else 1.0, x.land, 0.0)
+                self.ev.landed(self)
+        else:
+            on = bool(self.way)
+            if on and self.look(dt):
+                return
+            super().tick(dt)
+            o = self.obj
+            if on and self.way:                         # quick steps
+                a, b = self.frames
+                f = o.frame + 30 * dt * (self.quick - 1)
+                o.frame = a + (f - a) % max(1, b - a)
+            elif not self.way:
+                self.since += dt
+
+
+    def look(self, dt):
+        """Vehicles: wait for one that drives past, walk around one that stands in the way. True: stay where you are for now."""
+        o, e = self.obj, self.ev.e
+        a, near = o.pos, [u for u in e.units if not u.hidden and u is not self.bus and geo.dist(u.pos, o.pos) < u.spec["len"] / 2 + 8]
+        self.t -= dt
+        if not near:
+            self.held = 0.0
+            return False
+        h, far = geo.heading(a, self.way[0]), geo.dist(a, self.way[0])
+        b = geo.step(a, h, min(5.0, far))
+        for u in near:
+            ends = [geo.step(u.pos, u.hdg, d * (u.spec["len"] / 2 - 0.6)) for d in (-1, 1)]
+            now = geo.seg_point(a, *ends)[0]
+            if u.v >= 0.6 and now > 1.3 and any(geo.seg_point(geo.step(a, h, min(d, far)), *ends)[0] < min(2.3, now) for d in (0.8, 1.6, 2.6)):
+                return True
+            if self.phase == "away" and u.v < 0.6 and geo.dist(self.way[-1][:2], u.pos) < u.spec["len"] / 2 + 2:       # somebody stands where this one was going: far enough
+                o.dead = True
+                return True
+            if u.v < 0.6 and self.t <= 0 and any(geo.seg_point(geo.lerp(a, b, k / 5), *ends)[0] < min(1.7, now - 0.05) for k in range(1, 6)):
+                self.way = [(*p, 0.0) for p in self.ev.way(a, self.to, self.way[-1][:2], self.lane)]
+                self.t = 1.5
+                h, far = geo.heading(a, self.way[0]), geo.dist(a, self.way[0])
+            if u.v < 0.6 and now > 1.2 and self.held < 6 and any(geo.seg_point(geo.step(a, h, min(d, far)), *ends)[0] < min(1.25, now) for d in (0.5, 1.0)):
+                self.held += dt                        # it has only just stopped, and the way round it is not known yet
+                self.t = min(self.t, 0.4)
+                return True
+        self.held = max(0.0, self.held - dt * 0.2)
+        return False
+
+
+class Evacuation:
+    def __init__(self, engine, data):
+        self.e = engine
+        self.models = json.loads((data / "slides.json").read_text(encoding="utf-8"))["models"]
+        self.sea = None             # the same on the water, see ditching.py
+        self.reset()
+
+    def reset(self):
+        if self.sea:
+            self.sea.reset()
+        self.wait = None            # asked for, but the aircraft still moves or its engines run
+        self.on = False
+        self.exits, self.folk, self.spots, self.loads, self.closed = [], [], {}, {}, []
+        self.left = self.count = self.out = 0
+        self.packing, self.event, self.warned, self.next_bus, self.done, self.crew, self.bused = False, None, False, 0.0, False, False, False
+        self.beat = 1.5
+        self.ground, self.fields, self.lines, self.look_bus = None, {}, [], 0.0         # the map for people on foot, its goals, and the ways they take now
+
+    # ------------------------------------------------ orders
+    def possible(self):
+        e = self.e
+        if e.afloat:
+            return self.sea.possible()
+        return bool(e.airport and e.stopped and e.still > 1.5 and not e.ac["engines"])
+
+    def order(self, side="auto", count=None, crew=False, event=None):
+        """side: auto (away from the fire), both, left, right. count: how many people; None: as many as fit in. crew: a freighter."""
+        e = self.e
+        if self.on or not e.ac:
+            return False
+        if not e.ac["ground"] and not e.afloat and event is None:
+            e.note("Only on the ground", "warn")
+            return False
+        self.wait = {"side": side if side in ("auto", "both", "left", "right") else "auto", "count": count, "crew": crew, "event": event}
+        if self.possible():
+            return self.begin()
+        e.note("Evacuation: the slides come out as soon as the aircraft stands still and the engines are off", "warn")
+        return True
+
+    def pack(self):
+        """Slides in again; who is still waiting outside walks away."""
+        self.wait = None
+        if self.on and not self.packing:
+            self.packing, self.left = True, 0
+            if self.sea.on:
+                self.sea.pack()
+
+    def clear(self):
+        for o in self.objects():
+            o.dead = True
+        for p in self.folk:
+            p.obj.dead = True
+        self.reset()
+
+    def over(self, n):
+        if self.wait and self.wait["event"] == n:
+            self.wait = None
+
+    # ------------------------------------------------ the doors
+    def doors(self):
+        """Every passenger door on both sides, front to back. A side that the aircraft's files do not describe mirrors the other one."""
+        c, sides = self.e.craft, {}
+        for s, known in ((-1, list(c.doors)), (1, list(c.right_doors))):
+            if s in c.firsts:
+                known.append(c.firsts[s])
+            rows = []
+            for f, r, sill, _ in sorted(known, key=lambda d: -d[0]):
+                if all(abs(f - q[0]) > 2.0 for q in rows):
+                    rows.append((f, abs(r), sill))
+            sides[s] = rows
+        for s in (-1, 1):
+            sides[s] = sorted(sides[s] + [q for q in sides[-s] if all(abs(q[0] - p[0]) > 3.5 for p in sides[s])], key=lambda d: -d[0]) if c.length >= 15 or not sides[s] and s < 0 else sides[s]
+            for f in c.every_door():            # those that neither GSX nor the simulator names
+                if sides[s] and all(abs(f - p[0]) > 3.0 for p in sides[s]):
+                    near = min(sides[s], key=lambda p: abs(p[0] - f))
+                    sides[s] = sorted(sides[s] + [(f, near[1] if abs(near[0] - f) < 7 else c.width * 0.49, c.floor(f))], key=lambda d: -d[0])
+        out = []
+        for s, word in ((-1, "left"), (1, "right")):
+            n = len(sides[s])
+            for i, (f, r, sill) in enumerate(sides[s]):
+                name = "front" if i == 0 else "rear" if i == n - 1 else f"number {i + 1}"
+                out.append(Exit(f"{name} {word}", f, max(r, c.width * 0.42), max(0.3, sill), s))
+        return out
+
+    def blocked(self, x, side):
+        """Why this door cannot be used, or None."""
+        e, c = self.e, self.e.craft
+        if side != "both" and x.side != (-1 if side == "left" else 1):
+            return "side"
+        a, b = (x.f, x.side * (x.out + 0.8)), (x.f, x.side * (x.reach + 2.5))
+        for f in e.fires.all.values():
+            if f.out is None and f.kind == "flames":
+                p = e.l(e.fires.place(f)[0])
+                if geo.seg_point(p, a, b)[0] < f.size / 2 + 6:
+                    return "fire"
+        n = max(2, int(geo.dist(a, b)))
+        for i in range(n + 1):
+            q = geo.lerp(a, b, i / n)
+            if any(geo.poly_dist((q[0] + d, q[1]), h) < 0.4 for h in [c.hull[1], *c.hull[3:]] for d in (-0.9, 0.9)):
+                return "wing"
+        st = e.at_stand()
+        if st and getattr(st, "jetway", False) and x.side < 0 and x.f > c.boarding_door()[0] - 1.5:
+            return "jetway"
+        for u in e.units:
+            if self.fixed(u) and geo.seg_point(e.l(e.place_of(u)), a, b)[0] < 4.5:
+                return "vehicle"
+        return None
+
+    def fixed(self, u):
+        """Vehicles that are needed where they stand."""
+        e = self.e
+        return not u.hidden and (u.kind == "stairs" and not u.moving or e.busy(u) or u in e.hoses.values())
+
+    def side_of_fire(self):
+        """The side to leave by, when it burns on one side only."""
+        e = self.e
+        sides = {math.copysign(1, r) for f in e.fires.all.values() if f.out is None for r in [e.l(e.fires.place(f)[0])[1]] if abs(r) > 1.2}
+        return "both" if len(sides) != 1 else "right" if sides == {-1.0} else "left"
+
+    def seats(self):
+        """About how many people such an aircraft carries."""
+        c = self.e.craft
+        row = next(n for w, n in ((2.0, 2), (3.2, 4), (4.3, 6), (5.3, 7), (5.9, 8), (6.9, 10), (99, 14)) if c.width < w)
+        return max(3, round((c.length - 10) * row * (0.92 if row < 7 else 0.55)))
+
+    # ------------------------------------------------ out
+    def begin(self):
+        e, c, w = self.e, self.e.craft, self.wait
+        self.wait = None
+        if e.afloat:
+            self.on = self.sea.begin(w)
+            self.event = w["event"] if self.on else None
+            return self.on
+        if e.ac.get("height") is not None:              # every slide at the sill as high as it is right now
+            e.settle(e.ac)
+        side = self.side_of_fire() if w["side"] == "auto" else w["side"]
+        every = self.doors()
+        slides = c.sill >= 1.6 and c.key not in ("AT7", "DH8", "CRJ")
+        for x in every:
+            if slides:
+                x.fit(self.models)
+        why = {x.name: self.blocked(x, side) for x in every}
+        if w["side"] == "auto" and side != "both" and all(why.values()):        # better past the fire than not at all
+            why = {x.name: self.blocked(x, "both") for x in every}
+        can = [x for x in every if not why[x.name]]
+        if w["crew"]:                               # a freighter has a slide at its front doors only
+            front = max(x.f for x in every)
+            can = [x for x in can if x.f > front - 3][:1]
+        self.closed = [f"{n}: {r}" for n, r in why.items() if r and r != "side"]
+        if not can:
+            e.note("No door can be used for an evacuation: " + ", ".join(self.closed or ["none on that side"]), "warn")
+            return False
+        folk = [g for g in e.gsx if not any(t in g["title"].upper() for t in ("PILOT", "LOADMASTER"))] or e.gsx
+        crew = [g for g in e.gsx if "PILOT" in g["title"].upper()] or folk
+        self.kinds = (folk, crew)
+        self.crew = w["crew"]
+        n = e.rng.randint(2, 4) if w["crew"] else max(1, min(900, int(w["count"] or self.seats())))
+        self.on, self.packing, self.done, self.exits = True, False, False, can
+        self.count = self.left = n if e.gsx else 0
+        self.out, self.event = 0, w["event"]
+        if not e.gsx:
+            e.note("Passengers need GSX, which was not found: only the slides come out", "warn")
+        for x in can:
+            x.start = e.clock + e.rng.uniform(0.0, 1.6)
+            x.lanes = [{"t": 0.0, "who": None} for _ in range(x.model["lanes"] if x.model else 1)]
+            if x.model:
+                x.obj = e.effect(x.model["title"], e.w(x.f, x.side * x.out), e.hdg + 90 * x.side, x.sill)
+                x.obj.pitch = x.tip
+        self.ground = Ground(c)
+        self.spots = {s: {"at": self.meeting(s), "n": 0} for s in {x.side for x in can}}
+        for x in can:
+            self.path_of(x)
+        self.set_pace()
+        self.make_room()
+        e.note("Evacuation" + ("" if slides else ": the doors are low, no slides needed") + (". Not used: " + ", ".join(self.closed) if self.closed else ""))
+        return True
+
+    def set_pace(self):
+        """One steady stream from the first to the last. All lanes of all slides take turns, no faster than those who are in safety can make room."""
+        lanes = sorted(((i, n, lane) for n, x in enumerate(self.exits) for i, lane in enumerate(x.lanes)), key=lambda q: q[:2])
+        self.beat = 1.5                                     # seconds from one to the next on each lane
+        if self.count > MOST:
+            run = [sum(geo.dist(a, b) for a, b in zip(w, w[1:])) / 2.7 for w in map(self.path_of, self.exits)]
+            self.beat = max(self.beat, len(lanes) * (AHEAD + 4.5 + sum(run) / len(run) + STAY) / (MOST - 3))
+        first = max(x.start for x in self.exits) + (OUT if self.exits[0].model else 0.0) + 0.3
+        for k, (_, _, lane) in enumerate(lanes):
+            lane["t"] = first + k * self.beat / len(lanes)
+
+    def furthest(self):
+        """Who makes room for the next one: of those in safety the one furthest from the aircraft. Nobody there yet: whoever has run far enough."""
+        e = self.e
+        safe = [p for p in self.folk if p.phase in ("wait", "away")] or [p for p in self.folk if p.phase == "run" and e.craft.clearance(e.l(p.obj.pos)) > 22]
+        return max(safe, key=lambda p: geo.dist(p.obj.pos, e.pos), default=None)
+
+    def next_one(self, x, lane):
+        """Somebody new behind this door. None: too many outside, and nobody of them far enough away."""
+        e, old = self.e, None
+        if len(self.folk) >= MOST:
+            old = self.furthest()
+            if old is None:
+                return None
+        pilot = self.crew or self.left < 3 and self.count > 8           # the pilots leave last
+        if old and not pilot and not old.obj.failed and old.obj.title in {k["title"] for k in self.kinds[0]}:
+            self.folk.remove(old)
+            e.people.remove(old)
+            return Evacuee(self, x, lane, old.kind, old.obj)
+        if old:
+            self.folk.remove(old)
+            old.obj.dead = True
+        kinds = self.kinds[1 if pilot else 0]
+        return Evacuee(self, x, lane, kinds[e.rng.randrange(len(kinds))])
+
+    def meeting(self, s):
+        """Where they gather on side s: past the wing tip or well behind, away from the runway, the fire and its smoke, other stands and vehicles."""
+        e, c, ap, g = self.e, self.e.craft, self.e.airport, self.ground
+        mine = [x for x in self.exits if x.side == s]
+        mid, half = sum(x.f for x in mine) / len(mine), c.span / 2
+        burning = [(e.fires.place(f)[0], f.size) for f in e.fires.all.values() if f.out is None]
+        here, best = e.at_stand(), None
+        others = [t for t in ap.stands if t is not here and geo.dist(t.pos, e.pos) < 190]
+        parked = [e.place_of(u) for u in e.units if not u.leaving]
+        for f in range(int(c.nose) - 2, int(c.tail) - 60, -4):
+            for out in range(8, int(half) + 62, 4):
+                q = (f, s * out)
+                gap = g.gap[g.cell(*q)]
+                if gap < 18 or any(geo.dist(q, (x.f, x.side * x.reach)) < 16 for x in self.exits):
+                    continue
+                p = e.w(*q)
+                cost = abs(f - mid) * 0.5 + abs(gap - 28) + (15 if f > c.wing_le and here else 0)
+                if out < half + 6 and f > c.tail - 14:          # between the wing and the tailplane: too close to be a safe place
+                    cost += 45
+                cost += 400 * bool(ap.on_runway(p, 10.0)) + 150 * any(geo.dist(p, t.pos) < t.radius + 3 for t in others)
+                cost += sum(60 for u in parked if geo.dist(u, p) < 13)
+                for b, size in burning:
+                    d = geo.dist(b, p)
+                    cost += max(0.0, 34 + size * 3 - d) * 8
+                    if abs(geo.turn(geo.heading(b, p), e.wind_to)) < 35 and d < 90:        # in the smoke
+                        cost += 40
+                if best is None or cost < best[0]:
+                    best = (cost, p)
+        return best[1] if best else e.w(mid, s * (half + 25))
+
+    def make_room(self):
+        """Vehicles leave the ground that the slides and the passengers need, and those on their way choose another one."""
+        e = self.e
+        for u in list(e.units):
+            if u.leaving or self.fixed(u) or u.scene:
+                continue
+            place = e.place_of(u)
+            if any(geo.dist(place, p) < r + 4.5 for p, r in self.discs() + self.paths()):
+                e.move_aside(u, "Making room for the passengers")
+            elif u.moving and u.goal and not u.follow:
+                e.send(u, u.goal, u.goal_hdg, u.label, u.done, u.lead, u.vmax)
+
+    # ------------------------------------------------ people
+    def field(self, to):
+        """The map to one goal: ("meet", side), ("far", side) or ("bus", unit). Drawn again when vehicles, hoses or fires have changed."""
+        e = self.e
+        still = [u for u in e.units if not u.hidden and u.v < 0.6 and u is not to[1]]
+        fires = [(e.fires.place(f)[0], f.size) for f in e.fires.all.values() if f.out is None]
+        jets = [(u.pos, e.w(*e.craft.targets()[t][1:3])) for t, u in e.hoses.items() if u.jet and t in e.craft.targets()]
+        goal = self.spots[to[1]]["at"] if to[0] == "meet" else self.far(to[1]) if to[0] == "far" else self.beside(to[1])
+        sign = (tuple(sorted((round(u.pos[0]), round(u.pos[1])) for u in still)), tuple(sorted((round(p[0]), round(p[1]), round(s)) for p, s in fires)), len(jets), round(goal[0]), round(goal[1]))
+        old = self.fields.get(to)
+        if old and (old[0] == sign or e.clock - old[1] < 2.5):
+            return old[2]
+        discs = []
+        for u in still:
+            k = u.spec["len"] / 2 - 1.2
+            discs += [(e.l(geo.step(u.pos, u.hdg, d)), 2.4, 4.5) for d in (-k, 0, k)]
+        discs += [(e.l(p), s / 2 + 6, s / 2 + 15) for p, s in fires]
+        discs += [((x.f, x.side * (x.out + x.line[-1][0] * k)), 1.6, 3.5) for x in self.exits if x.model for k in (0.3, 0.65, 0.95)]
+        a = math.radians(geo.turn(e.hdg, e.wind_to))
+        new = Field(self.ground, e.l(goal), discs, [(e.l(p), e.l(q)) for p, q in jets], [(e.l(p), (math.cos(a), math.sin(a)), 40.0) for p, _ in fires])
+        self.fields[to] = (sign, e.clock, new)
+        return new
+
+    def far(self, s):
+        """Out of sight: further away from the aircraft than the meeting point, not on the runway."""
+        e, g = self.e, self.spots[s]
+        if "far" not in g:
+            out = geo.heading(e.pos, g["at"])
+            g["far"] = next((q for d in (0, 30, -30, 60, -60, 90, -90) for q in [geo.step(g["at"], out + d, 65)] if not e.airport.on_runway(q, 5.0)), geo.step(g["at"], out, 65))
+        return g["far"]
+
+    def beside(self, u):
+        """In front of a bus's door."""
+        return geo.to_world(u.pos, u.hdg, u.spec["len"] * 0.28, 2.9)
+
+    def way(self, a, to, end, lane=0.0):
+        """On foot from a to `end`, which is at the goal `to`: world points. lane: metres to the side, so that they do not walk in single file."""
+        e = self.e
+        pts = [e.l(a), *self.field(to).way(e.l(a))]
+        return [*self.beside_line(pts, lane), end]
+
+    def beside_line(self, pts, lane):
+        """The corners between the first and the last point, moved to the side."""
+        out = []
+        for p, q, n in zip(pts, pts[1:], pts[2:]):
+            a, b = geo.heading(p, q), geo.heading(q, n)
+            out.append(self.e.w(*geo.step(q, a + geo.turn(a, b) / 2 + 90, lane)))
+        return out
+
+    def path_of(self, x):
+        """From the foot of a slide straight away from the aircraft, then the safest way to the meeting point."""
+        e = self.e
+        if x.path is None or e.clock - x.path[0] > 3.0:
+            to = self.field(("meet", x.side))
+            foot, room = (x.f, x.side * (x.reach + 1.0)), next((d for d in (9.0, 6.0, 3.5) if to.toll((x.f, x.side * (x.reach + 2.5)), (x.f, x.side * (x.reach + d))) < d * 8), 0.0)
+            first = [(x.f, x.side * (x.reach + room))] if room else []
+            x.path = (e.clock, [foot, *first, *to.way((first or [foot])[0])])
+        return x.path[1]
+
+    def paths(self):
+        """The ways people take now, as discs: vehicles that look for a place leave them free."""
+        out = []
+        if self.on and (self.left or self.folk):
+            for x in self.exits:
+                pts = x.path[1] if x.path else []
+                for p, q in zip(pts, pts[1:]):
+                    n = max(1, int(geo.dist(p, q) / 6))
+                    out += [(self.e.w(*geo.lerp(p, q, k / n)), 1.8) for k in range(n)]
+        return out
+
+    def landed(self, p):
+        """On the ground: run to the others."""
+        e, x = self.e, p.exit
+        if self.sea.on:
+            return self.sea.landed(p)
+        self.out += 1
+        g = self.spots[x.side]
+        n = g["n"] = g["n"] + 1
+        r, a = 0.95 * math.sqrt(n % MOST + 0.3), n * 2.39996
+        spot = (g["at"][0] + r * math.cos(a), g["at"][1] + r * math.sin(a))
+        p.phase, p.to = "run", ("meet", x.side)
+
+        def there():
+            p.phase, p.speed, p.quick = "wait", 1.3, 1.0
+            p.obj.hdg = (geo.heading(p.obj.pos, e.pos) + e.rng.uniform(-50, 50)) % 360
+        p.go([*self.beside_line(self.path_of(x), p.lane), spot], there)
+
+    def walk_off(self, p):
+        """To the terminal on foot: out of sight."""
+        p.phase, p.speed, p.quick, p.to = "away", 1.6, 1.2, ("far", p.exit.side)
+        end = geo.step(self.far(p.exit.side), self.e.rng.uniform(0, 360), self.e.rng.uniform(0, 6))
+        p.go(self.way(p.obj.pos, p.to, end, p.lane), lambda: setattr(p.obj, "dead", True))
+
+    def coming(self, s):
+        """How many people on side s still need a bus."""
+        return sum(p.phase in ("wait", "run") and p.exit.side == s for p in self.folk) + self.left / max(1, len(self.spots))
+
+    def call_buses(self):
+        """Every bus stops beside a meeting point, on the far side of it: nobody has to walk around the aircraft."""
+        e = self.e
+        for u, g in list(self.loads.items()):
+            if u.obj.dead or u.leaving:
+                del self.loads[u]
+        for u in e.around:
+            if u.kind == "bus" and not u.hidden and u not in self.loads:
+                self.loads[u] = {"n": 0, "side": None, "walk": False}
+        for u, g in self.loads.items():
+            if any(p.phase == "bus" and p.bus is u for p in self.folk) or g["n"] >= SEATS or g["side"] in self.spots and self.coming(g["side"]):
+                continue
+            want = [s for s in self.spots if self.coming(s)]
+            if not want:
+                continue
+            g["side"] = min(want, key=lambda s: (sum(o["side"] == s and o["n"] < SEATS for k, o in self.loads.items() if k is not u), -self.coming(s)))
+            spot, g["walk"] = self.bus_stop(u, g["side"]), False
+            if spot:
+                e.send(u, *spot, "To the passengers", lambda u=u: e.on_scene(u))
+            else:
+                g["walk"] = True                    # they come to it, wherever it stands
+
+    def bus_stop(self, u, s):
+        e, at = self.e, self.spots[s]["at"]
+        used, out = [e.place_of(x) for x in e.units if x is not u], geo.heading(e.pos, at)
+        for d in (15, 19, 24, 30):
+            for a in (0, 30, -30, 60, -60, 90, -90):
+                p = geo.step(at, out + a, d)
+                if not e.airport.on_runway(p, 6.0) and e.free(p, used):
+                    return p, (geo.heading(p, at) - 90) % 360           # its door is on the right
+        return None
+
+    def board(self, dt):
+        """One after the other into the bus on their side."""
+        e = self.e
+        if e.clock > self.look_bus:
+            self.look_bus = e.clock + 1.0
+            self.call_buses()
+        waiting = [p for p in self.folk if p.phase == "wait"]
+        for u, g in list(self.loads.items()):
+            if u.obj.dead or u.leaving:
+                del self.loads[u]
+                continue
+            walking = sum(p.phase == "bus" and p.bus is u for p in self.folk)
+            if g["n"] and not walking and (g["n"] >= SEATS or not any(self.coming(s) for s in self.spots)):
+                del self.loads[u]
+                self.bused = True
+                e.note(f"{u.name}: leaving with {g['n']} passengers")
+                e.leave(u, "Taking the passengers to the terminal")
+        ready = [u for u, g in self.loads.items() if g["n"] < SEATS and (not u.moving or u.waits == "people" and u.blocked > 12)
+                 and (g["walk"] or g["side"] in self.spots and geo.dist(u.pos, self.spots[g["side"]]["at"]) < 55)]
+        if waiting and e.clock > self.next_bus and ready:
+            self.next_bus = e.clock + 0.9 / len(ready)
+            for bus in sorted(ready, key=lambda u: self.loads[u]["n"]):
+                door = geo.to_world(bus.pos, bus.hdg, bus.spec["len"] * 0.28, 1.7)
+                mine = [p for p in waiting if p.exit.side == self.loads[bus]["side"]]
+                if mine:
+                    p = min(mine, key=lambda p: geo.dist(p.obj.pos, door))
+                    p.phase, p.bus, p.speed, p.quick, p.to = "bus", bus, 1.6, 1.2, ("bus", bus)
+                    self.loads[bus]["n"] += 1
+                    p.go([*self.way(p.obj.pos, p.to, self.beside(bus)), door], lambda: setattr(p.obj, "dead", True))
+                    break
+        elif waiting and (self.packing or not self.loads):
+            p = max(waiting, key=lambda p: p.since)
+            if self.packing or self.bused and p.since > 45 and e.clock > self.next_bus:     # the buses are full and gone
+                self.next_bus = e.clock + 0.5 * (not self.packing)
+                self.walk_off(p)
+
+    # ------------------------------------------------ every frame
+    def tick(self, dt):
+        e = self.e
+        if self.wait and self.possible():
+            self.begin()
+        if not self.on:
+            return
+        if self.sea.on:
+            return self.sea.tick(dt)
+        if not e.ac["ground"] or e.gs > 1.0:
+            e.note("The aircraft moved: the slides are gone", "warn")
+            self.clear()
+            return
+        if e.ac["engines"] and not self.warned:
+            self.warned = True
+            e.note("People are around the aircraft: keep the engines off", "warn")
+        self.folk = [p for p in self.folk if not p.obj.dead]
+        for x in self.exits:
+            busy = any(p.exit is x and p.phase in ("door", "jump", "slide", "up") for p in self.folk)
+            if x.model and x.obj:
+                made = x.obj.sim_id is not None or e.clock - x.start > (4.0 if e.live else 0.0)
+                if self.packing:
+                    x.state = max(0.0, x.state - (0 if busy else dt * 100 / PACK))
+                    if x.state <= 0:
+                        x.obj.dead, x.obj = True, None
+                        continue
+                elif e.clock >= x.start and made:
+                    x.state = min(100.0, x.state + dt * 100 / OUT)
+                x.hit = max(0.0, x.hit - dt * 1.6)
+                x.obj.state = round(x.state - (3.0 * x.hit if x.state >= 100 else 0.0), 1)
+                x.obj.pos, x.obj.hdg = e.w(x.f, x.side * x.out), (e.hdg + 90 * x.side) % 360
+            for i, lane in enumerate(x.lanes):
+                p = lane["who"]
+                if p and self.packing:
+                    p.obj.dead, lane["who"] = True, None
+                elif p is None and self.left > 0 and e.clock > lane["t"] - AHEAD and (x.state > 40 or not x.model):
+                    p = lane["who"] = self.next_one(x, i)
+                    if p:
+                        self.left -= 1
+                        self.folk.append(p)
+                        e.people.append(p)
+                elif p and p.ready and e.clock > lane["t"] and (x.state >= 100 or not x.model):
+                    p.phase, lane["who"] = "door", None
+                    lane["t"] = max(lane["t"], e.clock - 0.3) + self.beat * e.rng.uniform(0.93, 1.07)
+        self.board(dt)
+        if self.packing and not self.folk and not any(x.obj for x in self.exits):
+            self.reset()
+        elif not self.done and not self.packing and not self.left and not any(p.phase in ("in", "door", "jump", "slide", "up") for p in self.folk) and all(x.state >= 100 or not x.model for x in self.exits):
+            self.done = True
+            if self.count:
+                e.note(f"Everybody is out of the aircraft: {self.count} people")
+
+    # ------------------------------------------------ for the others
+    def objects(self):
+        return [x.obj for x in self.exits if x.obj] + (self.sea.objects() if self.sea else [])
+
+    def discs(self):
+        """Ground that vehicles keep off: (point, radius)."""
+        if not self.on:
+            return []
+        out = [(self.e.w(x.f, x.side * (x.out + x.reach + 1.5) / 2), (x.reach - x.out) / 2 + 1.5) for x in self.exits if x.obj]
+        return out + [(g["at"], 6.0) for g in self.spots.values()] * bool(self.folk or self.left)
+
+    def zone(self, start, goal):
+        """The same ground, and the ways that people run on, as a test for world points, or None: where a vehicle comes from and goes to is left out."""
+        discs = [(p, min(r + 1.0, geo.dist(p, start) - 2, geo.dist(p, goal) - 2)) for p, r in self.discs() + [(p, 2.4) for p, _ in self.paths()] * bool(self.left)]
+        discs = [(p, r) for p, r in discs if r > 1.0]
+        discs = [(p[0], p[1], r * r) for p, r in discs]
+
+        def inside(q):
+            for x, y, r2 in discs:
+                if (q[0] - x) ** 2 + (q[1] - y) ** 2 < r2:
+                    return True
+            return False
+        return inside if discs else None
+
+    def runners(self, p, far):
+        """Everybody on foot within far metres of p: vehicles stop for them."""
+        return [q.obj.pos for q in self.folk if q.phase in ("run", "wait", "away", "bus") and geo.dist(q.obj.pos, p) < far] if self.on else []
+
+    def sounds(self):
+        """The air rushing into the slides."""
+        if self.sea.on:
+            return self.sea.sounds()
+        return [(f"v{x.obj.id}", "water", "water", x.obj.pos, (0.0, 0.0), 1.45) for x in self.exits if x.obj and 0 < x.state < 92 and not self.packing]
+
+    def snapshot(self):
+        if self.wait:
+            return {"stage": "waiting", "text": "Waiting: stop the aircraft and shut the engines down"}
+        if not self.on:
+            return None
+        if self.sea.on:
+            return self.sea.snapshot()
+        out = [p for p in self.folk if p.phase in ("run", "wait", "bus")]
+        n = sum(p.phase == "wait" for p in out)
+        text = "Packing the slides up" if self.packing else "The slides are coming out" if any(x.model and x.state < 100 for x in self.exits) else \
+            f"{self.out} of {self.count} people are out" if not self.done else "The slides are out" if not self.count else \
+            "Everybody is out. " + (f"{n} waiting" + ("" if self.loads else ": call a bus in Dispatch") if n else "On their way to the meeting point" if out else "They are all in safety")
+        return {"stage": "packing" if self.packing else "done" if self.done else "on", "text": text, "out": self.out, "count": self.count,
+                "exits": [x.name for x in self.exits], "closed": self.closed,
+                "at": [[round(g["at"][0]), round(g["at"][1])] for g in self.spots.values()]}

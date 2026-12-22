@@ -98,6 +98,10 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-aim.on { fill: var(--water); }
 .em-aim.go { fill: var(--amber); stroke: var(--amber); }
 .em-aims { display: flex; flex-wrap: wrap; justify-content: center; margin-top: 0.3em; }
+.em-chip.hot { background-color: #e2571e; color: #fff; }
+.em-chip.wet { background-color: var(--water); color: #04202e; }
+.em-chip.go { background-color: var(--surface-2); color: var(--muted); }
+.em-aim.hot { stroke: #e2571e; }
 .em-aims .em-chip.on { background-color: var(--water); color: #04202e; }
 .em-aims .em-chip.go { background-color: var(--amber); color: #2a1d07; }
 

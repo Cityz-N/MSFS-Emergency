@@ -122,8 +122,9 @@ class Airport:
                 return [(d, i) for d, i in c if d <= c[0][0] + spread][:40]
         return []
 
-    def route(self, starts, goals, blocked=None, avoid=None, runway=None):
-        """Cheapest way from [(cost, node)] to [(cost, node)]: A*. Returns node list or None."""
+    def route(self, starts, goals, blocked=None, avoid=None, runway=None, cuts=None, close=None):
+        """Cheapest way from [(cost, node)] to [(cost, node)]: A*. Returns node list or None.
+        cuts(a, b): may this piece of road not be driven? Asked only within close = (x, y, metres)."""
         goal = {}
         for c, i in goals:
             goal[i] = min(c, goal.get(i, 1e18))
@@ -142,6 +143,14 @@ class Airport:
                 x, y = nodes[i]
                 h = ahead[i] = least + low * max(0.0, hypot(x - gx, y - gy) - spread)
             return h
+
+        known = {}
+
+        def cut(u, v):
+            k = (u, v) if u < v else (v, u)
+            if k not in known:
+                known[k] = cuts(nodes[u], nodes[v])
+            return known[k]
 
         best, prev, heap = {}, {}, []
         for c, i in starts:
@@ -162,7 +171,7 @@ class Airport:
                     p = nodes[v]
                     extra[v] = None if blocked and blocked(p) else avoid(p) if avoid else 0.0
                 more = extra[v]
-                if more is None:
+                if more is None or cuts and d > 6 and abs(nodes[v][0] - close[0]) < close[2] and abs(nodes[v][1] - close[1]) < close[2] and cut(u, v):
                     continue
                 nc = c + d * ((runway if runway and kind == RUNWAY else COST.get(kind, 1.2)) + more)
                 if nc < best.get(v, 1e18):

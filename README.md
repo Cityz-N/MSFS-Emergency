@@ -14,6 +14,7 @@ A free mod for MSFS 2020 and 2024 that adds emergencies and unexpected events to
 - Diversion suggestions with bearing, distance and suitable runways
 - Optional voices for your crew, the services and you as the captain
 - Optional fire trucks, ambulances, police and crews on the airport
+- Flames and smoke on your aircraft, evacuation slides, and rafts if you land on the water
 - Optional SimBrief import
 - In-sim toolbar panel with themes and event history
 
@@ -36,7 +37,7 @@ Some pictures are illustrations of a scenario; the panels are the real ones.
 
 ## Optional: vehicles and crews
 
-Fire trucks, ambulances, police and airport vehicles drive on the airport's taxiways, meet you on arrival, spray water, give water salutes and take passengers off by stairs.
+Fire trucks, ambulances, police and airport vehicles drive on the airport's taxiways, meet you on arrival, put out fires, give water salutes and take passengers off by stairs or evacuation slides.
 
 They come from three places:
 - **MSFS itself:** airport fire truck, passenger stairs and airport operations vehicle
@@ -119,10 +120,14 @@ You can cancel an event at any time, or report it as unrealistic and say what is
 <details>
 <summary><b>Vehicles and crews</b></summary>
 
-- **Vehicles:** fire trucks, ambulances, police cars, a command car, airport operations, engineers' vans and passenger stairs
+- **Vehicles:** fire trucks, ambulances, police cars, a command car, airport operations, engineers' vans, buses and passenger stairs. Up to 32 at once, in any mix
 - **When:** send them now, or have them wait at your arrival runway or gate
+- **Fire:** flames and smoke on an engine, a wing, the brakes, the APU or the ground. Events start them, or you do; fire trucks put them out
+- **Evacuation:** slides at the safe doors, with passengers who slide down and take a safe way to a meeting point. A bus picks them up if you call one
+- **On the water:** rafts at the doors, and passengers with life vests in the rafts, on the wings and in the water
 - **Water:** cool the brakes or engines, or give a water salute
-- **Passengers:** taken off by the rear stairs, or by police at the front doors or through the jetway
+- **Your way stays free:** nothing stands in front of the aircraft unless the parking brake is set and the engines are off
+- **Passengers:** taken off by the rear stairs, or by police at the front doors or through the jetway, in handcuffs if they were violent
 - **Crews:** walk around, use the stairs and enter the cabin
 - **Leaving:** they leave after the event. You can also dismiss them one by one
 - **Instant mode:** vehicles appear and disappear at once instead of driving
@@ -134,7 +139,7 @@ You can cancel an event at any time, or report it as unrealistic and say what is
 
 1. Install GSX and the H145 Action Pack. The steps are in `README.txt`.
 2. Close MSFS and start `MSFS Emergency.exe`.
-3. Open **Settings > Vehicles and sound** and check that both add-ons are found.
+3. Open **Settings > Setup** and check that both add-ons are found.
 4. Press **Make the vehicles** and wait. This uses about 500 MB per simulator.
 5. Check that **Use the vehicles and people** is on.
 6. Start MSFS and press **Dispatch now** in the panel.
@@ -220,7 +225,7 @@ python tools/build_exe.py            dist/MSFS Emergency/MSFS Emergency.exe   (p
 python tools/make_release_zip.py     the three downloads, in dist/
 ```
 
-`SimConnect.dll` is not in this repository. It comes with the free MSFS SDK; `tools/build_exe.py` finds it there. `panel/compiled` has the compiled toolbar definitions, one per screen shape. `companion/data/water` is the water effect, made by the author's own generator.
+`SimConnect.dll` is not in this repository. It comes with the free MSFS SDK; `tools/build_exe.py` finds it there. `panel/compiled` has the compiled toolbar definitions, one per screen shape. `companion/data/water` holds the water, fire and slides, made by the author's own generator.
 
 Tests: `test_app.py`, `test_voices.py`, `test_events.py`, `test_simbrief.py`, `test_look.py` and `test_simstart.py` in `tests/`.
 
