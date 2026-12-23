@@ -28,7 +28,7 @@ class Person:
     def __init__(self, title, at, hdg, walk=1.0, stand=0.0, speed=1.35, frames=None, idle=None):
         self.obj = Obj(title, at[:2], hdg, at[2] if len(at) > 2 else 0.0, stand)
         self.walk, self.stand, self.speed, self.frames, self.idle = walk, stand, speed, frames, idle
-        self.way, self.done, self.load, self.tilt, self.climb = [], None, 0, False, 0.0
+        self.way, self.done, self.load, self.climb = [], None, 0, 0.0
         self.prop = False           # a thing that stands there, not somebody
         self.wait = 0.0             # seconds until anybody sees them: still inside, the door is just opening
         self.face = None            # where to look once they stand
@@ -57,7 +57,6 @@ class Person:
                 self.climb = 0.5                    # metres: slower on the steps, also on the flat part of each one
             go = move * (0.55 if self.climb > 0 else 1.0)
             self.climb -= min(d, go)
-            o.pitch = -math.degrees(math.atan(slope)) * 0.6 if self.tilt and abs(slope) > 0.2 else 0.0
             if d <= go:
                 o.pos, o.h, move = (x, y), h, max(0.0, move - d)
                 self.way.pop(0)
@@ -75,3 +74,52 @@ class Person:
         if not walking and self.done:
             d, self.done = self.done, None
             d()
+
+
+class Stretcher(Person):
+    """The paramedic with the stretcher. Going up or down, its wheels and the feet stay on the slope: the model bends by itself, as its state says."""
+    AHEAD, WHEEL = 0.74, 0.74                        # from its middle: the front wheels and the rear ones
+    FEET = ((-40, 0.58), (0, 1.38), (16, 1.70), (28, 1.86), (40, 1.86))         # degrees up, and how far behind it whoever pushes stands: as in the model, see slopes() in build/crew.py
+
+    def __init__(self, at, hdg, speed=1.2):
+        super().__init__("MX Medics", at, hdg, speed=speed)
+        self.low, self.up, self.trail = self.obj.h, 0.0, [(*self.obj.pos, self.obj.h)]
+
+    def behind(self, far):
+        """The height of the way that many metres back."""
+        a = (*self.obj.pos, self.low)
+        for q in reversed(self.trail):
+            d = math.hypot(q[0] - a[0], q[1] - a[1])
+            if d >= far:
+                return a[2] + (q[2] - a[2]) * far / d
+            a, far = q, far - d
+        return a[2]
+
+    def ahead(self, far):
+        a = (*self.obj.pos, self.low)
+        for q in self.way:
+            d = math.hypot(q[0] - a[0], q[1] - a[1])
+            if d >= far > 0:
+                return a[2] + (q[2] - a[2]) * far / d
+            a, far = q, far - d
+        return a[2]
+
+    def tick(self, dt):
+        o = self.obj
+        if math.hypot(o.pos[0] - self.trail[-1][0], o.pos[1] - self.trail[-1][1]) > 1.0:             # somewhere else now: through the door again
+            self.low, self.up, self.trail = o.h, 0.0, [(*o.pos, o.h)]
+        o.h = self.low
+        super().tick(dt)
+        if self.obj is not o or self.wait > 0:
+            return
+        self.low, o.pitch = o.h, 0.0
+        if math.hypot(o.pos[0] - self.trail[-1][0], o.pos[1] - self.trail[-1][1]) > 0.05:
+            self.trail = [*self.trail[-60:], (*o.pos, o.h)]
+        far = next(a + (b - a) * (self.up - x) / (y - x) for (x, a), (y, b) in zip(self.FEET, self.FEET[1:]) if self.up <= y)
+        front, feet = self.ahead(self.AHEAD), self.behind(far)
+        want = max(-38.0, min(38.0, math.degrees(math.atan2(front - feet, self.AHEAD + far))))
+        self.up += max(-70 * dt, min(70 * dt, want - self.up))
+        k = math.tan(math.radians(self.up))
+        o.h = feet + far * k
+        o.h += max(0.0, self.behind(self.WHEEL) - (o.h - self.WHEEL * k)) / 2          # over the edge of the platform
+        o.state += 100 * (round(self.up * 5) % 400)

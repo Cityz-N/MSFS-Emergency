@@ -138,6 +138,15 @@ try:
     do(cmd="dispatch", where="now", units={"crash": 1, "ambulance": 1})
     time.sleep(1.5)
     check([u["name"] for u in state()["units"]] == ["Airport fire truck", "Ambulance", "Airport ops"], f"with nothing else installed they come, with airport ops: {[u['name'] for u in state()['units']]}")
+    m = json.loads(get("/api/map"))
+    check(m["icao"] == "TEST" and m["runways"] and m["lines"] and m["stands"], "the map of the airport")
+    do(cmd="clear")
+    do(cmd="fake", do="wild", km=12)
+    end = time.time() + 12
+    while time.time() < end and not state()["wild"]:
+        time.sleep(0.3)
+    m = json.loads(get("/api/map"))
+    check(m["bare"] and not m["lines"] and m["craft"] and m["near"] and all(x["nm"] >= 1 for x in m["near"]), f"away from it: the aircraft, and where the nearest airports are {[(x['icao'], x['nm']) for x in m['near']]}")
 finally:
     p.terminate()
     p.wait(10)

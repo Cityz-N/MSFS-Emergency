@@ -20,6 +20,8 @@
                resize="none" auto-inside="" is-transparent>
       <div id="em-root">
         <div id="em-capture"></div>
+        <div id="em-wipe-icon" class="em-wipe"></div>
+        <div id="em-wipe-card" class="em-wipe"></div>
         <div id="em-bubble" class="idle" title="MSFS Emergency">
           <svg viewBox="0 0 24 24" class="em-glyph"><path d="M9.800 3h4.400v5.100l4.400-2.500 2.200 3.800L16.400 12l4.400 2.600-2.200 3.800-4.400-2.500V21H9.800v-5.100l-4.400 2.500-2.200-3.800L7.600 12 3.200 9.400l2.200-3.800 4.400 2.500z"/></svg>
           <span class="em-count hidden" id="em-count"></span>
@@ -99,6 +101,15 @@
             <div class="em-row hidden" id="em-board-row"><div class="em-btn grow" id="em-board">Send firefighters on board</div></div>
             <div class="em-row hidden" id="em-fire-row"><div class="em-btn grow" id="em-fire-off">Put everything out now</div></div>
             </div>
+            <div class="em-sec" data-sec="spots"><i></i><span>Move a fire</span><b class="grow" id="em-v-spots"></b></div>
+            <div data-body="spots">
+            <div class="em-hint">Is a fire not where it should be on your aircraft? Set it on fire, then move it. In metres, remembered for this aircraft. The other side moves along.</div>
+            <div class="em-chips" id="em-spots"></div>
+            <div class="em-line"><span class="grow">Forward</span><div class="em-step" data-spot="f:-0.25">-</div><span class="em-num" id="em-s-f"></span><div class="em-step" data-spot="f:0.25">+</div></div>
+            <div class="em-line"><span class="grow" id="em-s-out">Outwards</span><div class="em-step" data-spot="r:-0.25">-</div><span class="em-num" id="em-s-r"></span><div class="em-step" data-spot="r:0.25">+</div></div>
+            <div class="em-line"><span class="grow">Height</span><div class="em-step" data-spot="h:-0.25">-</div><span class="em-num" id="em-s-h"></span><div class="em-step" data-spot="h:0.25">+</div></div>
+            <div class="em-row hidden" id="em-s-row"><div class="em-btn grow" id="em-s-back">Back to where it was</div></div>
+            </div>
             <div class="em-sec" data-sec="hoses"><i></i><span>Hoses</span><b class="grow" id="em-v-hoses"></b></div>
             <div data-body="hoses">
             <div class="em-hint" id="em-water-hint"></div>
@@ -168,7 +179,17 @@
             </div>
             </div>
             <div class="em-steps hidden" id="em-evac-steps"></div>
+            <div class="em-row hidden" id="em-evac-rear"><div class="em-btn grow" id="em-evac-rear-go">The engines cannot be shut down</div></div>
             <div class="em-row"><div class="em-btn primary grow" id="em-evac-go">Evacuate the aircraft</div></div>
+            </div>
+            <div class="em-sec" data-sec="slides"><i></i><span>Slide position</span><b class="grow" id="em-v-slides"></b></div>
+            <div data-body="slides">
+            <div class="em-hint">In metres, remembered for this aircraft. Slides that are out move at once. Both sides move together.</div>
+            <div class="em-chips" id="em-doors"></div>
+            <div class="em-line"><span class="grow">Forward</span><div class="em-step" data-slide="f:-0.1">-</div><span class="em-num" id="em-d-f"></span><div class="em-step" data-slide="f:0.1">+</div></div>
+            <div class="em-line"><span class="grow">Away from the aircraft</span><div class="em-step" data-slide="r:-0.1">-</div><span class="em-num" id="em-d-r"></span><div class="em-step" data-slide="r:0.1">+</div></div>
+            <div class="em-line"><span class="grow">Height</span><div class="em-step" data-slide="h:-0.1">-</div><span class="em-num" id="em-d-h"></span><div class="em-step" data-slide="h:0.1">+</div></div>
+            <div class="em-row hidden" id="em-d-row"><div class="em-btn grow" id="em-d-back">Back to where they were</div></div>
             </div>
             <div class="em-sec" data-sec="stairs"><i></i><span>Stairs position</span><b class="grow" id="em-v-stairs"></b></div>
             <div data-body="stairs">
@@ -187,6 +208,7 @@
             <div id="em-event-off">
               <div class="em-hint" id="em-ev-state"></div>
               <div class="em-hint hidden" id="em-ev-later"></div>
+              <div class="em-line em-sevs"><span class="grow">How serious</span><div class="em-chips" id="em-ev-sev"></div></div>
               <div class="em-sec" data-sec="rate"><i></i><span>Random events</span><b class="grow" id="em-v-rate"></b></div>
             <div data-body="rate">
               <div class="em-seg" id="em-rate">
@@ -200,8 +222,12 @@
             <div data-body="plan">
               <div class="em-chips" id="em-ev-cats"></div>
               <div class="em-chips hidden" id="em-ev-list"></div>
+              <div class="em-sub">When</div>
               <div class="em-chips" id="em-ev-when"></div>
-              <div class="em-row"><div class="em-btn primary grow" id="em-ev-go"></div><div class="em-btn rose hidden" id="em-ev-cancel">Cancel plan</div></div>
+              <div class="em-sub">Or in these parts of the flight, one event in each</div>
+              <div class="em-chips" id="em-ev-parts"></div>
+              <div class="em-row"><div class="em-btn primary grow" id="em-ev-go"></div></div>
+              <div id="em-ev-plans"></div>
               </div>
               <div class="em-sec" data-sec="past"><i></i><span>Earlier</span><b class="grow" id="em-v-past"></b></div>
             <div data-body="past">

@@ -1,5 +1,30 @@
 # Changelog
 
+## 3.4.0
+
+- Nothing to make again if you come from 3.1.0 or later
+- **Livelier conversations.** What crews, dispatch, controllers, police, engineers and the people outside say has been written anew: more character, shorter, and closer to the moment
+- **More natural voices.** Sentences flow into each other, the melody moves more, and nothing is squeezed flat any more. No new voice download needed. The lines of the people outside are all spoken again
+- New stories: an engine that will not shut down. Let it run dry, let the fire crews drown it, or evacuate by the doors away from the engines. 1160 stories in total
+- Evacuating while an engine cannot be shut down: press **The engines cannot be shut down** in the Cabin tab, and everybody leaves by the doors furthest from the engines
+- **Move fires and slides.** Is a fire or a slide in the wrong place on your aircraft? Move it in the Fire tab or the Cabin tab. It is remembered for that aircraft
+- **Engine fires** burn backwards with a trail of black smoke, and the trucks stand a little further ahead, so that the engine swallows more water
+- Fuel leaks are covered with real foam, no longer with something that looks like water
+- **Firefighters on foot** take care of what the trucks do not reach, with hoses on the ground and fire extinguishers
+- **Passengers ride along.** Whoever is taken away is seen in the ambulance, the police car, the fire engine or the bus as it drives off
+- **Buses come by themselves** at an airport, about two minutes after everybody is out and every fire and leak is dealt with: one to four, depending on how many people wait. Can be switched off in the settings
+- The stretcher goes up and down the stairs smoothly
+- Crews stand and wait more naturally
+- Small aircraft: a door, the right number of people and no slides
+- On the water: the boat comes right up to the raft, and nobody floats or falls in between
+- The map also works away from an airport and on the water, with squares to judge distances, and the way to the nearest airports. It shows where the passengers wait
+- Medical helicopters only come by themselves away from an airport
+- Plan events for several parts of the flight at once: one comes in each part you choose. They are listed in the Events tab, and each one can be cancelled
+- Choose how serious events may be: minor, urgent, emergency, or any mix. It counts for random events and for those you plan as "Anything" or "Surprise me". A story you pick by its name always comes
+- One presenter and one camera operator in each television van. The second van brings the other presenter
+- Fixed: after changing to a flight at another airport, the panel could say "Away from any airport" there. Airport fire trucks, airport ops and engineers were then missing
+- Fixed: the icon could blink while the panel was open, and the pop-up message lagged behind when you dragged the icon
+
 ## 3.3.0
 
 - Nothing to make again if you come from 3.1.0 or later

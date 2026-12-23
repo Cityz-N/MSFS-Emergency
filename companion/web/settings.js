@@ -126,15 +126,18 @@ $("rateHint").textContent = (S.events.rate === "off" ? RATE.off : `A ${S.events.
 }
 
 const PH = [["g", "At the gate"], ["o", "Taxiing out"], ["h", "On the runway"], ["c", "Climb"], ["r", "Cruise"], ["d", "Descent"], ["i", "Taxiing in"], ["p", "Parked after the flight"]];
+const SV = [[1, "Minor"], [2, "Urgent"], [3, "Emergency"]];
 async function chosen(E) {
   if (!chosen.cats) {
     chosen.cats = {};
     try { const r = await (await fetch("/api/scenarios")).json(); for (const k in r) chosen.cats[k] = r[k]; } catch { chosen.cats = null; return; }
   }
-  const phases = E.off_phases || "", cats = E.off_cats || [], lists = Object.values(chosen.cats).flatMap((c) => c.list), n = E.possible;
+  const phases = E.off_phases || "", cats = E.off_cats || [], sev = E.off_sev || [], lists = Object.values(chosen.cats).flatMap((c) => c.list), n = E.possible;
   const btn = (attr, k, name, count, off) => `<button ${attr}="${k}" class="${off ? "" : "on"}" aria-pressed="${!off}">${esc(name)} <small>${count}</small></button>`;
   const h1 = PH.map(([k, name]) => btn("data-ph", k, name, n ? n.phases[k] : lists.filter((x) => x[2].includes(k)).length, phases.includes(k))).join("");
   const h2 = Object.entries(chosen.cats).map(([k, c]) => btn("data-ct", k, c.name, n ? n.cats[k] : c.list.length, cats.includes(k))).join("");
+  const h0 = SV.map(([k, name]) => btn("data-sv", k, name, n ? n.sev[k] : lists.filter((x) => x[3] === k).length, sev.includes(k))).join("");
+  if ($("offSev").dataset.h !== h0) { $("offSev").dataset.h = h0; $("offSev").innerHTML = h0; }
   if ($("offPh").dataset.h !== h1) { $("offPh").dataset.h = h1; $("offPh").innerHTML = h1; }
   if ($("offCat").dataset.h !== h2) { $("offCat").dataset.h = h2; $("offCat").innerHTML = h2; }
   $("offN").textContent = n ? `${n.left} of ${E.total} stories` : `all ${E.total} stories`;
@@ -279,7 +282,8 @@ click("sbLoad", sbSave);
 $("sbUser").addEventListener("keydown", (e) => { if (e.key === "Enter") sbSave(); });
 click("offPh", (e) => { const k = e.target.closest("[data-ph]")?.dataset.ph, o = S.events.off_phases || ""; if (k) act({ cmd: "event", do: "pick", phases: o.includes(k) ? o.replace(k, "") : o + k }); });
 click("offCat", (e) => { const k = e.target.closest("[data-ct]")?.dataset.ct, o = S.events.off_cats || []; if (k) act({ cmd: "event", do: "pick", cats: o.includes(k) ? o.filter((x) => x !== k) : [...o, k] }); });
-click("offNone", () => act({ cmd: "event", do: "pick", phases: "", cats: [] }));
+click("offSev", (e) => { const k = +e.target.closest("[data-sv]")?.dataset.sv, o = S.events.off_sev || []; if (!k) return; if (!o.includes(k) && o.length > 1) return toast("One of them stays on"); act({ cmd: "event", do: "pick", sev: o.includes(k) ? o.filter((x) => x !== k) : [...o, k] }); });
+click("offNone", () => act({ cmd: "event", do: "pick", phases: "", cats: [], sev: [] }));
 click("rate", (e) => { if (e.target.dataset.v && e.target.dataset.v !== "custom") act({ cmd: "event", do: "rate", rate: e.target.dataset.v }); });
 let pctHeld = false;
 $("pct").addEventListener("input", () => { pctHeld = true; $("pctV").textContent = LADDER[+$("pct").value] + "%"; });

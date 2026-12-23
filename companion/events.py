@@ -61,6 +61,7 @@ FIRS = {"E": "Maastricht,London,Karlsruhe,Copenhagen,Warsaw,Scottish,Sweden,Lang
 PATIENT = 2700.0        # while the pilot works on something outside the simulator, nobody presses; after this long they go on without it
 ADVICE = {"g": "You are at the stand: nobody needs to hurry.", "p": "You are at the stand: nobody needs to hurry.", "o": "Stop in a safe place and set the parking brake.",
           "h": "Tell tower at once. Vacate, or hold position with the brake set.", "i": "Stop in a safe place and set the parking brake."}
+SOON = {"g": (20, 240), "o": (15, 90), "h": (4, 16), "c": (20, 240), "r": (30, 600), "d": (20, 240), "i": (10, 60), "p": (15, 120)}        # seconds into that part of the flight until a planned event comes
 CALM = {1: 0.0, 2: 25 / 60, 3: 1.0}             # hours without a new event by chance after one of this severity
 WHY = {"moment": "Wrong moment", "flight": "Wrong aircraft or flight", "much": "Too much", "answer": "Bad answer", "never": "Could never happen"}      # what is unrealistic about a story
 PCT = {"rare": 5, "normal": 12, "often": 33, "busy": 100}                  # chance of an event per hour of running time, in %
@@ -75,8 +76,10 @@ BURNING = re.compile(r"(?i)\b(fire|burn\w*|smoke|flames?)\b")
 
 
 # Fainted or worse: they are carried, whatever anybody says
-CARRIED = re.compile(r"(?i)\b(fainted|faints|passed out|unconscious|collapsed?|unresponsive|seizure|will not wake|(do|does|did) not (wake|answer)|not waking|cannot (stand|walk)|no feeling in their legs"
-                     r"|(ankle|leg|hip|foot|knee) is (probably )?broken|broken (ankle|leg|hip)|stopped breathing|hardly breathing|no pulse)\b")
+CARRIED = re.compile(r"(?i)\b(fainted|faints|passed out|out cold|unconscious|collapsed?|unresponsive|seizure|(will not|won't|cannot|can't) wake|((do|does|did) not|don't|doesn't|didn't) (wake|answer me)"
+                     r"|(does|did) not answer|not waking|(cannot|can't) (stand|walk)|(no feeling in|cannot feel|can't feel) (their|the|my) legs"
+                     r"|(ankle|leg|hip|foot|knee)( is|'s) (probably )?broken|broken (ankle|leg|hip)|stopped breathing|hardly breathing|no pulse)\b")
+CREW_ILL = re.compile(r"(?i)\b(ill|unwell|sick|passed out|faint\w*|fell|fallen|panic|burned|chest pain|pain in your|stomach pain|allergic|can't wake|does not wake)\b")
 WALKS = re.compile(r"(?i)(walking|they can walk|yes, with help|she would rather walk)")
 INDOORS = re.compile(r"(?i)\b(jetway|galley|cabin|aisle|seat|trolley|toilet|locker|flight deck)\b")       # hurt, but not lying beside the aircraft
 
@@ -167,7 +170,7 @@ def targets(text):
     return out
 
 
-def alternates(db, lat, lon, span, exclude=(), here=None, limit=3):
+def alternates(db, lat, lon, span, exclude=(), here=None, limit=3, least=8):
     """Open airports with a long enough hard runway around a point, nearest first."""
     if not db:
         return []
@@ -183,7 +186,7 @@ def alternates(db, lat, lon, span, exclude=(), here=None, limit=3):
                 "and longest_runway_length>? and laty between ? and ? and lonx between ? and ?", (need / 0.3048, lat - dy, lat + dy, lon - dx, lon + dx)):
             code = icao or ident
             d = math.hypot(*f.xy(y, x)) / 1852
-            if code not in exclude and d > 8:
+            if code not in exclude and d > least:
                 fx, fy = g.xy(y, x)
                 out.append((d, {"icao": code, "name": name, "nm": round(math.hypot(fx, fy) / 1852), "brg": round(math.degrees(math.atan2(fx, fy)) % 360),
                                 "rwy": round(ln * 0.3048 / 50) * 50}))
@@ -237,7 +240,7 @@ class Director:
         self.phase = Phase()
         self.met = set()                        # who came by already during this evacuation
         self.aboard = None                      # firefighters in the aircraft: "busy", "done", or nobody is seen
-        self.s = {"hours": 0.0, "since": 0.0, "dice": None, "count": 0, "seen": {}, "rate": "normal", "pct": 12, "flight": "auto", "planned": None, "active": None, "calm": None, "max3": 1, "grave": {"n": 0, "flown": False, "at": 0.0}, "later": [], "off_phases": "", "off_cats": [], "born": time.time()}
+        self.s = {"hours": 0.0, "since": 0.0, "dice": None, "count": 0, "seen": {}, "rate": "normal", "pct": 12, "flight": "auto", "planned": [], "active": None, "calm": None, "max3": 1, "grave": {"n": 0, "flown": False, "at": 0.0}, "later": [], "off_phases": "", "off_cats": [], "off_sev": [], "born": time.time()}
         old = []
         if path and Path(path).exists():
             try:
@@ -245,6 +248,8 @@ class Director:
             except ValueError:
                 pass
             old = self.s.pop("log", [])
+            if not isinstance(self.s["planned"], list):         # until 3.3.0 only one could be planned
+                self.s["planned"] = [{"n": 1, **self.s["planned"]}] if self.s["planned"] else []
             a = self.s["active"]
             if a and ("path" not in a or a["tree"] not in self.trees or a["node"] not in self.trees[a["tree"]]):       # from another version
                 self.s["active"] = None
@@ -351,20 +356,23 @@ class Director:
         calm = self.calm()
         if calm:
             s["since"] = 0.0
-        p, a = s["planned"], s["active"]
-        if p and a and (not a["end"] or a["off"]["who"]):       # one thing at a time: what was planned waits for its turn
-            p["left"] = max(0.0, p.get("left", 0) - dt)
+        a = s["active"]
+        busy = bool(a and (not a["end"] or a["off"]["who"]))        # one thing at a time: what was planned waits for its turn
+        for p in list(s["planned"]):
             if p["when"] == ph:
-                p["when"], p["left"], p["label"] = "time", 0.0, "after this event"
-        elif p:
-            p["left"] = p.get("left", 0) - dt
-            if p["when"] == "time" and p["left"] <= 0 and ph or p["when"] == ph and self.phase.t > p.get("delay", 0):
-                x = self.choose(p.get("cat"), ph, p.get("id"))
-                if x:                           # otherwise it waits for a part of the flight where it makes sense
-                    s["planned"] = None
-                    self.fire(x)
-                    return
-                p["when"], p["left"], p["label"] = "time", 0.0, "as soon as it fits"
+                p["in"] = p.get("in", 0.0) + dt
+            elif p["when"] != "time" and p.get("in", 0) > p.get("delay", 0) and ph and busy:         # that part of the flight went by meanwhile
+                p.update(when="time", left=self.rng.uniform(40, 120), label="after this event", after=True)
+            if p["when"] == "time" and not (busy and p.get("after")):
+                p["left"] = max(0.0, p.get("left", 0) - dt)
+            if busy or not ph or (p["left"] > 0 if p["when"] == "time" else p["when"] != ph or p["in"] <= p.get("delay", 0)):
+                continue
+            x = self.choose(p.get("cat"), ph, p.get("id"))
+            if x:                               # otherwise it waits for a part of the flight where it makes sense
+                s["planned"].remove(p)
+                self.fire(x)
+                return
+            p.update(when="time", left=0.0, label="as soon as it fits")
         for x in list(s["later"]):              # what comes back later; a new flight forgets the last one
             x["left"] -= dt
             x["age"] = x.get("age", 0) + dt
@@ -404,12 +412,15 @@ class Director:
         now = self.weather["there" if x.get("there") else "here"]
         return not x.get("wx") or bool(now and x["wx"] & now) or "sea" in x["wx"] and bool((self.ac or {}).get("sea"))
 
-    def set_off(self, phases=None, cats=None):
-        """Parts of the flight, and kinds of events, that the pilot does not want by chance. What they start themself always works."""
+    def set_off(self, phases=None, cats=None, sev=None):
+        """Parts of the flight, and kinds of events, that the pilot does not want by chance. What they start themself always works.
+        sev: how serious events may not be (1 to 3, one stays on): for everything but a story that was picked by its name."""
         if isinstance(phases, str):
             self.s["off_phases"] = "".join(p for p in PHASES if p in phases)
         if isinstance(cats, list):
             self.s["off_cats"] = [c for c in CATS if c in cats and c != "fol"]
+        if isinstance(sev, list) and not {1, 2, 3} <= set(sev):
+            self.s["off_sev"] = [k for k in (1, 2, 3) if k in sev]
         self.save()
 
     def set_limit(self, n):
@@ -426,15 +437,17 @@ class Director:
 
     def possible(self):
         """How many stories the dice can choose from, by part of the flight and by kind."""
-        ok = [x for x in self.all if self.flies(x)]
-        return {"phases": {p: sum(p in x["ph"] and x["cat"] not in self.s["off_cats"] for x in ok) for p in PHASES},
+        every = [x for x in self.all if self.flies(x) and not (x["sev"] == 3 and self.s["max3"] == 0)]
+        ok = [x for x in every if x["sev"] not in self.s["off_sev"]]
+        return {"sev": {k: sum(x["sev"] == k and x["cat"] not in self.s["off_cats"] and bool(set(x["ph"]) - set(self.s["off_phases"])) for x in every) for k in (1, 2, 3)},
+                "phases": {p: sum(p in x["ph"] and x["cat"] not in self.s["off_cats"] for x in ok) for p in PHASES},
                 "cats": {c: sum(x["cat"] == c and bool(set(x["ph"]) - set(self.s["off_phases"])) for x in ok) for c in CATS if c != "fol"},
                 "left": sum(x["cat"] not in self.s["off_cats"] and bool(set(x["ph"]) - set(self.s["off_phases"])) for x in ok)}
 
     def choose(self, cat=None, ph=None, id_=None, dice=False):
         if id_:
             return next((x for x in self.all if x["id"] == id_ and ph and ph in x["ph"]), None)
-        pool = [x for x in self.all if (not cat or x["cat"] == cat) and self.flies(x)]
+        pool = [x for x in self.all if (not cat or x["cat"] == cat) and self.flies(x) and x["sev"] not in self.s["off_sev"]]
         pool = [x for x in pool if ph and ph in x["ph"] and self.sense(x) and self.suits(x)]
         if dice:
             full = self.s["max3"] is not None and self.s["grave"]["n"] >= self.s["max3"]        # enough emergencies for one flight
@@ -505,7 +518,7 @@ class Director:
         count = 0
         if who and who != "fire" and ("{who}" in x["text"] or x["cat"] in ("med", "inj", "unr")):
             count = min(4, w["n"]) if "{n} passengers" in x["text"] else 2 if "Two " in x["text"] else 1
-        if x["cat"] == "crw" and not re.search(r"\b(ill|unwell|sick|passed out|faint\w*|fell|panic|burned|chest pain)\b", x["title"] + " " + x["text"]):
+        if x["cat"] == "crw" and not CREW_ILL.search(x["title"] + " " + x["text"]):
             units, who, count = {}, "", 0
         if x.get("tree") in ("reroute", "newroute", "coffee"):
             units = {}
@@ -630,6 +643,8 @@ class Director:
                     if "rope" not in q["label"].lower():        # from the cockpit window: no slides
                         side = a.get("sided") or ("other side" in q["label"].lower() and (a.get("words") or {}).get("side"))
                         a["evac"] = {"left": "right", "right": "left"}.get(side, "auto") if "all doors" not in q["label"].lower() else "both"       # away from the trouble
+                        if "rear doors" in q["label"].lower():      # an engine cannot be shut down
+                            a["evac"] = "rear " + a["evac"]            # and on the side of the engines that did stop
                 elif ":" in act:
                     a["units"] = {k: int(v) for k, v in (p.split("=") for p in act.split(":")[1].split(","))}
                 if a["units"]:
@@ -989,20 +1004,36 @@ class Director:
 
     # ------------------------------------------------ the user's own plans
     def plan_event(self, when, cat=None, id_=None):
-        """when: now, minutes as a number, or a phase letter."""
+        """when: now, minutes as a number, or the letters of one or more parts of the flight: then one event comes in each of them.
+        Another plan for the same part takes the place of the first one."""
         cat = cat if cat in CATS else None
         if when == "now":
             return self.fire(self.choose(cat, self.last, id_))
-        p = {"cat": cat, "id": id_}
-        if when in PHASES:
-            p.update(when=when, delay=self.rng.uniform(20, 240), label=PHASES[when])
+        story = next((x for x in self.all if x["id"] == id_), None) if id_ else None
+        if id_ and not story:
+            return False
+        plans, new = self.s["planned"], []
+        what = {"cat": cat, "id": id_, "what": story["title"] if story else CATS[cat][0] if cat else "Anything"}
+        if isinstance(when, str) and when and set(when) <= set(PHASES):
+            for k in PHASES:
+                if k in when and (k in story["ph"] if story else any(k in x["ph"] and (not cat or x["cat"] == cat) and self.flies(x) and x["sev"] not in self.s["off_sev"] for x in self.all)):
+                    new.append({**what, "when": k, "in": 0.0, "delay": self.rng.uniform(*SOON[k]), "label": PHASES[k]})
+            plans = [p for p in plans if p["when"] not in [q["when"] for q in new]]
         else:
             m = max(1, min(600, float(when)))
-            p.update(when="time", left=m * 60 * self.rng.uniform(0.85, 1.15), label=f"in about {m:.0f} min")
-        p["what"] = CATS[cat][0] if cat else "Anything"
-        self.s["planned"] = p
+            new.append({**what, "when": "time", "left": m * 60 * self.rng.uniform(0.85, 1.15), "label": ""})
+        for p in new:
+            p["n"] = max([q["n"] for q in plans], default=0) + 1
+            plans = plans + [p]
+        if new:
+            self.s["planned"] = plans[-16:]
+            self.save()
+        return bool(new)
+
+    def unplan(self, n=None):
+        """One of the planned events, or all of them."""
+        self.s["planned"] = [p for p in self.s["planned"] if n is not None and p["n"] != n]
         self.save()
-        return True
 
     def snapshot(self):
         s, a = self.s, self.s["active"]
@@ -1016,6 +1047,7 @@ class Director:
             act.update(answers=ask, waiting=bool(a["wait"]), checking=a["ping"] is not None, can_ask=self.can_ask(), reported=bool(a.get("reported")),
                        soon=round(a["left"] / 60 + 0.4) if ask and a["sev"] > 1 and not patient else 0,
                        advice="" if a["end"] else "Change the route there, generate the plan again, and load it in the aircraft. Online, file it again too. Nobody presses you." if patient and any(x[2] for x in ask) else ADVICE[self.last] if self.ac_ground() and self.last in ADVICE and a["cat"] != "fol" else CATS[a["cat"]][4])
-        return {"quiet": self.quiet(), "max3": s["max3"], "grave": s["grave"]["n"], "off_phases": s["off_phases"], "off_cats": s["off_cats"], "possible": self.possible() if s["off_phases"] or s["off_cats"] else None, "log": [{k: e[k] for k in ("title", "time")} for e in self.history[-4:]][::-1], "active": act, "unseen": self.unseen, "rate": s["rate"], "pct": s.get("pct", 12), "hours": round(s["hours"], 1), "count": s["count"], "total": len(self.all),
+        return {"quiet": self.quiet(), "max3": s["max3"], "grave": s["grave"]["n"], "off_phases": s["off_phases"], "off_cats": s["off_cats"], "off_sev": s["off_sev"], "possible": self.possible() if s["off_phases"] or s["off_cats"] or s["off_sev"] else None, "log": [{k: e[k] for k in ("title", "time")} for e in self.history[-4:]][::-1], "active": act, "unseen": self.unseen, "rate": s["rate"], "pct": s.get("pct", 12), "hours": round(s["hours"], 1), "count": s["count"], "total": len(self.all),
                 "dest": (self.plan or {}).get("dest") or "", "later": len(s["later"]), "place": self.last, "flight": s.get("flight", "auto"), "cargo": self.cargo, "place_name": PHASES[self.last], "history": len(self.history),
-                "planned": None if not s["planned"] else {"what": s["planned"]["what"], "label": s["planned"]["label"]}}
+                "planned": [{"n": p["n"], "what": p["what"], "label": p["label"] or f"in about {max(1, math.ceil(p['left'] / 60))} min"}
+                            for p in sorted(s["planned"], key=lambda p: (p["when"] != "time", "gohcrdip".find(p["when"]), p.get("left", 0)))]}

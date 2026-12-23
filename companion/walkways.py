@@ -88,16 +88,16 @@ class Field:
     """The cheapest way from anywhere to one goal. It grows only as far as somebody asks."""
 
     def __init__(self, ground, goal, discs=(), lines=(), smoke=()):
-        """All in the aircraft's own coordinates. discs: (point, radius nobody enters, radius better avoided). lines: water jets (from, to).
+        """All in the aircraft's own coordinates. discs: (point, radius nobody enters, radius better avoided[, how dear that is]). lines: water jets (from, to).
         smoke: (point, direction it drifts to as (forward, right), length)."""
         g = self.g = ground
         self.goal, more = goal, {}
 
         def add(i, p):
             more[i] = max(more.get(i, 0.0), p)
-        for q, shut, near in discs:
+        for q, shut, near, *dear in discs:
             for i, m in g.around(q, near):
-                add(i, SHUT if m < shut else 3.0)
+                add(i, SHUT if m < shut else dear[0] if dear else 3.0)
         for a, b in lines:
             n = max(1, int(geo.dist(a, b) / 2))
             for k in range(n + 1):

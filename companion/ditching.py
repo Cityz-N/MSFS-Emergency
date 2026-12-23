@@ -22,6 +22,7 @@ ON_WING, DIVERS = 8, 3          # on each wing: how many stand there, and how ma
 SEEN, MOST, SPARE = 36, 90, 6   # people who are seen in the water beside all the rafts, people who move on their own, figures kept for the next ones
 OUT, PACK = 5.0, 4.0            # seconds until a slide is full of air, and until it is packed up again
 FALL, PUSH, AWAY = 3.0, 8.0, 1.6        # seconds until a slide lies flat, and until it has drifted away from the door; how many metres that is
+HAUL, TOUCH = 0.5, 0.08         # metres a second at which a boat's crew pull a raft to its side, and what is left between them then
 UNDER = 12                      # frames into the movement "plunge": the head is under water
 SLOW, FAST = 6.0, 12.0          # knots: slower than this it has come down and drifts, faster it does not lie on the water any more
 CRAWL, STROKE = 0.9, 1.0        # metres a second on hands and knees, and swimming with a goal
@@ -166,7 +167,7 @@ class Afloat(Evacuee):
         yield from self.sit_at(seat)
 
     def leave_raft(self):
-        """Up, to its outer end, and into the boat that lies there. If it is too far away: through the water."""
+        """Up, to its outer end, and into the boat at whose side it lies. If it cannot be pulled there: through the water."""
         x, b, seat = self.exit, self.boat, self.chair
         yield from self.play(f"sit{seat[3]}", 38, "seat", back=True)
         self.high = x.high(seat[0])
@@ -184,10 +185,11 @@ class Afloat(Evacuee):
             yield from self.play("board", 38, "climb")
             yield from self.on_deck(b)
             return
-        yield from self.play("kneel", phase="seat", back=True)          # on their feet
-        yield from self.leap(x.on(x.size + 1.3, s)[:2])
+        yield from self.move(x.on(x.size - 0.35, s))                    # round, and backwards into the water: the way they would come up
+        yield from self.turn_to(-90.0 * x.side)
+        self.loc, self.high = x.on(x.size - 0.35 + self.sea.mount, s)[:2], 0.0
+        yield from self.play("mount", 34, "plunge", back=True)
         self.spot = self.loc
-        yield from self.dive()
         yield from self.to_boat(self.ev.e.rescue.swim(b, self.loc))
 
     # in the water
@@ -311,6 +313,7 @@ class Raft(Exit):
         self.order, self.given = list(range(len(self.seats))), 0            # who sits down where, one after the other
         self.spots, self.cap, self.keep, self.climbs = [], 0, 0, 0.0        # places in the water beside it, how many are seen there, how many stay there
         self.load = None                        # (people who want to get onto it, seats for them)
+        self.boat, self.aim, self.asked = None, 0.0, 0.0        # the boat that pulls it to its side, where its inner end is then, since when
         self.opening = []                       # those who are about to be people of their own again
         self.n = self.dips = 0                  # how many have come to it, and how many of them went into the water
 
@@ -593,6 +596,46 @@ class Ditching:
         if k >= 1:
             x.free, x.now = True, x.rest
 
+    def still(self, x):
+        """Nobody on it is on the way anywhere."""
+        return not any(p.exit is x and (p.phase in ("crawl", "seat", "hold", "mount", "climb") or p.busy) and not p.obj.dead for p in self.ev.folk)
+
+    def snug(self, x, b):
+        """Boat b wants raft x at its side. True: it is there, or it never will be; False: not yet."""
+        c, aim = self.e.craft, abs(b.at[0]) - self.e.rescue.wide - TOUCH - x.size
+        if x.boat is b and abs(x.now - x.aim) < 0.02 or aim <= x.now + 0.02:
+            return True
+        if abs(b.at[1] - math.cos(math.radians(b.goal["dir"])) * self.e.rescue.reach - x.f) > 0.9 or abs(math.sin(math.radians(b.goal["dir"]))) > 0.05 or aim - x.rest > 9:
+            return True
+        way = [(x.f + d, x.side * (aim + z)) for d in (-x.half, 0, x.half) for z in (0, x.size / 2, x.size)]
+        if any(geo.poly_dist(q, h) < 0.3 for q in way for h in (c.hull[1:2] if self.low_wing() else []) + c.hull[3:]) or any(o is not x and abs(o.f - x.f) < o.half + x.half + 0.3 and o.side == x.side for o in self.rafts):
+            return True
+        if x.boat is not b:
+            x.boat, x.aim, x.asked = b, aim, self.e.clock
+            for p in self.ev.folk:              # whoever floats there makes room
+                if p.phase == "swim" and p.spot and not p.boat and abs(p.loc[0] - x.f) < x.half + 0.8 and x.now < p.loc[1] * x.side < abs(b.at[0]):
+                    p.spot = x.f + math.copysign(x.half + 1.2, p.loc[0] - x.f), p.loc[1]
+        return False
+
+    def haul(self, x, dt):
+        """Towards the boat that wants it, and back to where it floated once that has to go."""
+        b = x.boat
+        if not b:
+            return
+        wanted = b in self.e.rescue.boats and b.phase == "there" and not b.away and not b.later and not b.plan and b.goal["raft"] is x and self.e.rescue.there(x) > 0
+        to = x.aim if wanted else x.rest
+        if abs(x.now - to) < 0.005:
+            x.boat = b if wanted else None
+            return
+        between = lambda p: p.phase in WET and abs(p.loc[0] - x.f) < x.half + 0.4 and x.now + x.size - 0.5 < p.loc[1] * x.side < x.aim + x.size + 0.6
+        if not self.still(x) or wanted and (abs(geo.turn(b.dir, b.goal["dir"])) > 1.0 or self.e.clock < x.asked + 25 and any(between(p) for p in self.ev.folk)):
+            return
+        was = x.now
+        x.now += limit(to - x.now, (HAUL if wanted else 0.9) * dt * min(1.0, 0.15 + abs(to - x.now)))
+        for p in self.ev.folk:
+            if p.exit is x and p.phase == "sit":
+                p.loc = p.loc[0], p.loc[1] + x.side * (x.now - was)
+
     def lay(self, x):
         """Where the slide is, and how it looks."""
         e, o = self.e, x.obj
@@ -746,7 +789,10 @@ class Ditching:
                 if e.clock >= x.start and made:
                     x.air = min(100.0, x.air + dt * 100 / OUT)
                 self.sit_down(x)
-                self.float_off(x, dt)
+                if x.free:
+                    self.haul(x, dt)
+                else:
+                    self.float_off(x, dt)
                 self.climb_up(x)
                 if x.opening and all(p.ready for p in x.opening):           # they are there: the model lets go of them
                     x.first, x.sat = x.first + 1, x.sat - 3

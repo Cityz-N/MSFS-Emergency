@@ -369,6 +369,98 @@ check(d.calm() is not None, "cancelling the small one keeps the quiet after the 
 d.phase.flown = False
 check(d.calm() is None, "a new flight starts afresh")
 
+print("Planned for several parts of the flight")
+taxi, up, down = ac(gs=12, brake=False), {**cruise, "vs": 1800, "agl": 9000}, {**cruise, "vs": -1500, "agl": 9000}
+
+
+def flight(d, *legs):
+    """(minutes, aircraft, place) one after the other; every event ends a minute after it came. Returns (part of the flight, kind, severity) of each."""
+    got = []
+    for minutes, a, place in legs:
+        for _ in range(int(minutes * 60)):
+            n = d.s["count"]
+            d.tick(a, 1, {}, place)
+            if d.s["count"] > n:
+                got.append((d.last, d.s["active"]["cat"], d.s["active"]["sev"]))
+                since = 0
+            if d.s["active"]:
+                since += 1
+                if since > 60:
+                    d.close(cancel=True)
+    return got
+
+
+whole = ((8, ac(), "stand"), (6, taxi, ""), (0.6, ac(), "runway"), (0.5, ac(gs=90, brake=False), "runway"), (12, up, ""), (40, cruise, ""), (12, down, ""), (4, taxi, ""), (8, ac(), "stand"))
+for k in range(6):
+    d = events.Director(seed=k)
+    d.set_rate("off")
+    check(d.plan_event("ohcdi", "") and [p["label"] for p in d.snapshot()["planned"]] == ["Taxiing out", "On the runway", "Climb", "Descent", "Taxiing in"], "five parts of the flight, five events planned") if not k else d.plan_event("ohcdi", "")
+    got = flight(d, *whole)
+    check([g[0] for g in got] == list("ohcdi") and not d.s["planned"], f"one event in each: {got}")
+d = events.Director(seed=1)
+d.set_rate("off")
+d.plan_event("cr", "med")
+d.plan_event("r", "tec")
+check([(p["what"], p["label"]) for p in d.snapshot()["planned"]] == [(events.CATS["med"][0], "Climb"), (events.CATS["tec"][0], "Cruise")], "planned again for the same part: the new one counts")
+d.plan_event(30)
+n = [p["n"] for p in d.snapshot()["planned"]]
+check(len(set(n)) == 3 and d.snapshot()["planned"][0]["label"].startswith("in about "), f"and one after a time: {[p['label'] for p in d.snapshot()['planned']]}")
+d.unplan(n[1])
+check([p["n"] for p in d.snapshot()["planned"]] == [n[0], n[2]], "one of them cancelled")
+d.unplan()
+check(d.snapshot()["planned"] == [], "all of them cancelled")
+one = next(x for x in d.all if x["ph"] == "r")
+check(d.plan_event("oc", one["cat"], one["id"]) is False and d.plan_event("crp", one["cat"], one["id"]) and [p["label"] for p in d.snapshot()["planned"]] == ["Cruise"], f"a story that only fits the cruise ({one['title']}) is only planned there")
+check(d.snapshot()["planned"][0]["what"] == one["title"] and flight(d, (12, cruise, ""))[0][1] == one["cat"], "and comes")
+d.plan_event("cd", "med")
+d.phase.flown = True
+d.tick(up, 1)
+d.fire(next(x for x in d.all if x["cat"] == "fir" and x["sev"] == 3 and "c" in x["ph"]))
+n = d.s["count"]
+for a in [up] * 300 + [cruise] * 60:
+    d.tick(a, 1)
+check(d.s["count"] == n and d.snapshot()["planned"][0]["label"] == "after this event", f"the climb goes by during another event: {[p['label'] for p in d.snapshot()['planned']]}")
+d.close(cancel=True)
+d.tick(cruise, 1)
+check(d.s["count"] == n, "not in the same moment")
+check([g[0] for g in flight(d, (4, cruise, ""), (8, down, ""))] == ["r", "d"], "it comes soon after it, and the other one in the descent")
+with tempfile.TemporaryDirectory() as f:
+    p = Path(f) / "events.json"
+    p.write_text(json.dumps({"planned": {"cat": "med", "id": None, "when": "d", "delay": 50, "label": "Descent", "what": "Medical"}}), encoding="utf-8")
+    d = events.Director(p, seed=1)
+    check(d.snapshot()["planned"] == [{"n": 1, "what": "Medical", "label": "Descent"}], "what was planned with 3.3.0 is still planned")
+    d.plan_event("ip")
+    check(len(events.Director(p).s["planned"]) == 3, "kept when the program starts again")
+    p.write_text(json.dumps({"planned": None}), encoding="utf-8")
+    check(events.Director(p).snapshot()["planned"] == [], "nothing planned with 3.3.0")
+
+print("How serious")
+for off in ([1], [2], [3], [1, 2], [1, 3], [2, 3]):
+    d = events.Director(seed=4)
+    d.set_off(sev=off)
+    d.set_limit(None)
+    d.set_rate("busy")
+    d.phase.flown = True
+    hit = set()
+    for _ in range(150):
+        d.s.update(since=5.0, dice=0.0001, active=None, calm=None)
+        d.tick(cruise, 1)
+        hit.add(d.s["active"]["sev"])
+    for k in range(60):
+        d.plan_event("now", ("", "med", "tec")[k % 3])
+        hit.add(d.s["active"]["sev"])
+    check(hit == {1, 2, 3} - set(off), f"without {off}: only {sorted(hit)}, by chance and started without a choice")
+big = next(x for x in d.all if x["sev"] == 3 and "r" in x["ph"])
+check(d.plan_event("now", big["cat"], big["id"]) and d.s["active"]["sev"] == 3, "a story picked by its name comes anyway")
+d.set_off(sev=[1, 2, 3])
+check(d.s["off_sev"] == [2, 3], "one of the three stays on")
+p = d.possible()
+check(p["left"] == p["sev"][1] and p["sev"][3] and p["left"] < len(d.all), f"counted: {p['sev']}, {p['left']} left")
+d.set_limit(0)
+check(d.possible()["sev"][3] == 0, "no emergencies by chance: none counted")
+d.set_off(sev=[])
+check(d.snapshot()["possible"] is None, "everything on")
+
 print("Emergencies per flight, and what the panel says")
 def grave(limit, hours=60):
     d = events.Director(seed=5)

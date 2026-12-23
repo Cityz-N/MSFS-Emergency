@@ -6,69 +6,71 @@
 # ---------------------------------------------------------------- cabin crew
 [cabin door]
 Come this way! Jump!
-Leave everything behind!
+Leave it! Leave everything!
 Keep moving! Keep moving!
 Jump and sit! Arms out!
-One after the other, don't stop!
-Down the slide! Go, go, go!
-No bags! Leave your bags!
-Good! Next one! Jump!
-Down, and away from the aircraft!
+Don't stop! Go, go, go!
+No bags! I said no bags!
+Good! Next! Jump!
+Don't look down, just jump!
+You can do it! Now!
+Get away from the aircraft! Run!
 [cabin low]
 This way out! Quickly, please!
 Mind the step, and keep walking!
 Leave your bags and come this way!
-Keep moving, make room for the others!
+Keep going, there are people behind you!
 [cabin raft]
 Into the raft, one by one!
 Life vests on! This way!
 Pull the red handle, then step in!
-Careful, stay low!
-Leave everything, come with me!
+Stay low! Lower!
+Forget your bag, take my hand!
 [cabin guide]
 Over here! Come to me!
-This way, everybody! Follow my voice!
-Well away from the aircraft, please!
+Follow my voice! That's it!
+Further away! Come on, further!
 Stay together, over here!
-Don't go back, leave your things!
-Make room for the others behind you!
-Raise your hand if you need help!
+No, no, don't go back! Leave it!
+Make room for the others!
+Put your hand up if you need help!
 [cabin wait]
 Is anyone hurt? > folk: No, I'm fine, thank you.
-Is everyone all right here? > folk: We're okay, just a bit shaken.
-Please stay together, we're counting everybody.
-Are you travelling with anyone? > folk: Yes, my sister. She's right over there.
-You all did really well.
-Does anybody feel dizzy or unwell? Please tell me.
-Help is on the way. You're safe here.
-Nobody goes back for their bags, please.
-Take a deep breath. It's over.
-If you have a jacket, share it with somebody who's cold.
-Is this little one with you? > folk: Yes, he's with me. Thank you.
+Are you all right? You look a bit pale. > folk: I'm okay. My knees aren't.
+Stay together, please. I've got to count you all again.
+Are you travelling with anyone? > folk: My sister. She's right over there.
+You were brilliant, all of you. I mean it.
+Anybody feeling dizzy? Come and sit down here.
+Help's on its way. You're safe now.
+No, sir, nobody goes back for a laptop.
+Deep breath. It's over. We did it.
+Has anybody got a spare jacket? This lady's freezing.
+Is this little one with you? > folk: Yes! Oh, thank you. Thank you so much.
+Ten years of training, and today I finally got to shout.
 [cabin sea]
 Sit down, and hold on to each other!
-Keep your life vests on, please!
-Stay low, and keep the raft steady!
-Move to the middle, make some room!
-Is everyone in this raft all right? > folk: Yes, we're all right!
-The boats are coming, stay where you are!
-Keep the children in the middle, where it's warm.
+Keep those life vests on, please!
+Stay low, and don't rock the raft!
+Move up, move up, make some room!
+Is everyone okay in there? > folk: Wet, but okay!
+The boats are coming! Stay where you are!
+Children in the middle, that's where it's warm!
 Look after the person next to you.
 
 # ---------------------------------------------------------------- pilots
 [pilot wait]
-Is everybody off? > cabin: Yes, captain. The cabin is empty.
-How many are we here? > cabin: We're still counting, captain.
-I checked the cabin. There's nobody left on board.
-Good work, everybody. That was quick.
-Please stay together. We'll get you out of here soon.
-I'm sorry about all this. What counts is that you're all out.
-Who needs a doctor? Please raise your hand.
-Ladies and gentlemen, please keep away from the aircraft.
+Is everybody off? > cabin: Everybody, captain. I checked every row.
+How many are we? > cabin: Nearly there, captain. They keep moving about.
+I walked right to the back. There's nobody left on board.
+That was quick, everybody. Really well done.
+Stay together, please. We'll get you out of here soon.
+I'm so sorry about this, everybody. But you're all out, and that's what counts.
+Who needs a doctor? Anybody? Put your hand up.
+Please stay away from the aircraft, ladies and gentlemen. She's had a bad day, too.
 [pilot sea]
 Is everybody with us?
-Rescue knows where we are. Stay calm!
-Count the people in your raft, and call out the number!
+They know where we are! Stay calm!
+Count the people in your raft, and shout out the number!
 Keep the rafts together!
 
 # ---------------------------------------------------------------- passengers
@@ -76,197 +78,206 @@ Keep the rafts together!
 Whoa, that's steep!
 Here I go!
 Whoa!
+Oh no, oh no, oh no!
+Woohoo!
 [folk run]
 Come on, keep going!
 This way, this way!
-Hold my hand!
+Hold my hand, and don't let go!
 Don't stop, we're nearly there!
 Wait for me!
-Are you okay? Come on!
+Are you okay? Come on, up you get!
 Go, go, I'm right behind you!
-Watch your step!
+Never mind the shoe!
+Mum! Over here!
 [folk wait]
-Is everyone all right? > folk: Yes, I think so.
-Have you seen my husband? > folk: The tall man? He's right behind you.
-I lost a shoe on the slide.
-My phone is still on my seat.
-I have to call home and tell them I'm fine.
+Is everyone all right? > folk: I think so. Are you?
+Have you seen my husband? > folk: Tall man, red face? He's looking for you, too.
+I lost a shoe on that slide. They were new.
+My phone's still on my seat. It's probably ringing.
+I've got to call home, before they see this on the news.
 That slide was a lot faster than I thought.
-My hands are still shaking.
-The crew were amazing.
-I've never been so happy to stand on the ground.
-What happened? Does anybody know? > folk: No idea. They just told us to get out.
-At least we're all out.
-Do you think they'll bring us our bags? > folk: Not today, I'm afraid.
-It's all right, we're safe now.
-Do you want my jacket? > folk: That's very kind, thank you.
-I was right in the middle of my movie.
-I'm taking the train next time.
-Are you travelling alone? Stay with us.
-I need to sit down for a minute.
+Look at my hands. They won't stop shaking.
+That crew was amazing. Did you hear them?
+I've never been so happy to stand on concrete.
+What happened? Does anybody know? > folk: No idea. They said get out, so I got out.
+We're all out. That's what matters.
+Do you think we'll get our bags? > folk: Today? I wouldn't bet on it.
+It's all right. We're safe. We're safe now.
+Do you want my jacket? > folk: That's so kind. Thank you.
+And I was right at the end of my movie.
+Next time, I'm taking the train.
+Are you on your own? Come and stand with us.
+I just need to sit down for a minute.
+I've been so rude about safety cards. Never again.
+Was that your elbow on the slide? > folk: Yes. Sorry about that.
 [folk fire]
 Look at that smoke!
 Stay back, it's still burning!
-They're spraying it, look!
+Look, they're spraying it!
 I can feel the heat from here.
-Do you think they can put that out? > folk: They know what they're doing.
+Can they put that out? > folk: They will. Look at them go.
+I was sitting right there, by that window.
 [folk after]
-They put it out. Thank goodness.
-Is it over? > folk: Looks like it.
+They did it! It's out!
+Is it over? > folk: I think it's over.
 [folk night]
 I can't see a thing out here.
 Has anybody got a light?
 [folk cold]
-It's freezing out here.
+It's freezing out here, and my coat's in the bin.
 Come closer, it's warmer together.
 [folk rain]
-Of course it has to rain.
+And now it rains. Of course it does.
 [folk wild]
-Where are we? > folk: In the middle of nowhere, I think.
-There isn't a single house in sight.
+Where are we? > folk: Honestly? I haven't got a clue.
+There isn't a house for miles.
 They'll find us. The crew called for help.
+Is that a cow? > folk: I think it's more surprised than we are.
 [folk bus]
-Finally, there's the bus.
-After you.
-Is there room for two more? > driver: Plenty of room. Come on in.
-Where does this bus go? > driver: Straight to the terminal.
+There's the bus! Finally!
+After you, please.
+Any room for two more? > driver: Always. In you come.
+Where are we going? > driver: Terminal. It's warm, and there's coffee.
 [folk patient]
 Thank you, I can walk.
-I feel a little better already.
-Sorry for all the trouble.
+I feel better already. Really.
+I'm so sorry for all the trouble.
 [folk cuffs]
 This is all a big misunderstanding.
 I'd like to call my lawyer.
+Okay, okay. I'm walking.
 [folk sea]
 Hold on to me!
 My feet are soaked.
 I can see a light! Over there!
 We're over here! Over here!
 Come closer, it's warmer together.
-Is that a boat? > folk: Yes! They're coming for us!
-It rocks quite a lot, doesn't it?
-I'm all wet, but I'm fine.
-Give me your hand, there's room for you.
+Is that a boat? > folk: It is! It's a boat! They're coming!
+Does it have to rock like that?
+I'm soaked, but I'm fine.
+Give me your hand, there's room for you!
 Sit down, or we'll all go for a swim!
 [folk wing]
 Careful, it's slippery!
 Let's wait here for the boat.
-Don't go near the edge.
+Not so close to the edge!
 Hold on to each other!
 [folk swim]
 Over here!
 I'm here! I'm here!
 Take my hand!
 Can somebody pull me up?
-The water is so cold!
+It's so cold!
 [folk board]
 Thank you. Thank you so much.
-Is there room for my friend too? > sailor: There's room for everybody.
+My friend's still over there! > sailor: We'll get your friend. Sit down, we've got room.
 
 # ---------------------------------------------------------------- paramedics, doctors and who they look after
 [medic treat]
-Hello, can you hear me? > injured: Yes. I can hear you.
-Can you tell me your name? > injured: It's Sam.
-Where does it hurt? > injured: My ankle. I slipped on the way out.
-Does it hurt when you breathe? > injured: Only a little.
-Squeeze my hand. Very good.
-Slow, deep breaths. You're doing great.
+Hello, can you hear me? > injured: Yes. Loud and clear.
+What's your name? > injured: Sam. Just Sam.
+Where does it hurt? > injured: My ankle. I landed on it like an idiot.
+Does it hurt when you breathe? > injured: Only when I laugh.
+Squeeze my hand. Ow! Okay, that's strong enough.
+Nice and slow. In, and out. You're doing great.
 I'm just going to check your pulse.
-Please don't move your head.
-Do you know what day it is? > injured: Flying day, I guess.
-We'll take good care of you.
-Are you warm enough? > injured: A blanket would be nice.
+Keep your head still for me, please.
+Do you know what day it is? > injured: Not my lucky one.
+I'm not going anywhere. I'm staying right here with you.
+Are you warm enough? > injured: I wouldn't say no to a blanket.
 [medic carry]
-On three. One, two, three.
-Nearly there.
+Ready? On three. One, two, three.
+Nearly there. Hang on.
 Careful, keep it level.
-You're doing great, we're almost at the ambulance.
-Mind the step.
-The hospital knows we're coming.
+You're doing great. The ambulance is right there.
+Watch that step.
+They're ready for you at the hospital.
 [medic go]
-Have you got the bag? > doctor: Got everything. Let's go.
+Have you got the bag? > doctor: I've got everything. Go, go.
 After you, doctor.
-Is somebody with them now? > doctor: The cabin crew. They called us.
+Is somebody with them now? > doctor: The crew. They sounded worried.
 [medic walk]
-Take your time. Lean on me.
-One step at a time.
-How are you feeling? > folk: Better, thank you.
-Just a quick check-up, that's all.
+No rush. Lean on me.
+One step at a time. That's it.
+How are you feeling? > folk: A bit silly, to be honest.
+We'll just have a quick look at you, that's all.
 [medic idle]
-The bag is ready.
+Bag's ready.
 Any news from on board?
-Keep the rear doors open, please.
+Leave the back doors open, will you?
 [medic evac]
-If you feel dizzy, come and see us.
-A scratch or a bruise? Over here, please.
-We have water and blankets here.
-No serious injuries so far.
-Can somebody look after the lady over there?
+Feeling dizzy? Come and see me.
+Scratches, bruises, anything. Over here, please.
+I've got water, and I've got blankets.
+Mostly scratches so far. I'll take that.
+Can somebody sit with the lady over there?
 [doctor treat]
-Blood pressure is fine.
+Blood pressure's fine. That's good news.
 Let's keep them warm.
-Any allergies? > injured: No, none.
-Follow my finger with your eyes.
-Good. Nothing broken, I think.
+Any allergies? > injured: Only to flying, apparently.
+Follow my finger. Good. And back.
+Nothing broken, I think. You've been lucky.
 [doctor go]
 I'll go in first.
-Which row are they in? > medic: Row fourteen, on the left.
+Which row? > medic: Fourteen, on the left. Mind your head.
 [doctor walk]
 You did the right thing to call us.
-Drink some water, and rest for a while.
+Drink some water, and no running today.
 
 # ---------------------------------------------------------------- firefighters
 [fire water]
 Water on!
-Low, at the base of the flames!
-More pressure!
-It's going down, keep at it!
-Watch your footing, it's slippery here!
-A little more to the left!
+Low! Aim low, at the base!
+More pressure! Come on!
+It's going down! Keep at it!
+Watch your feet, it's slippery here!
+Left a bit! More! That's it!
 Stay upwind!
 Don't let it spread!
-Nobody goes closer than this!
+That's close enough, everybody!
 How's your air? > fire: Plenty left!
+It's coming back! Hit it again!
 [fire foam]
 Foam on! Cover the whole puddle!
-No sparks and no engines near that fuel!
-Keep everybody away from the leak!
+No sparks, no engines, nothing! That's fuel!
+Everybody away from that leak!
 [fire after]
-That's out. Keep cooling it.
-Check for hot spots.
-Good job, everyone.
+That's it, it's out! Keep it cool.
+Check for hot spots. Then check again.
+Good job, everyone. Really good job.
 [fire idle]
-The hose is ready.
-All quiet on this side.
+Hose is ready.
+Nothing on this side.
 Keep that lane clear, please.
-Stand by, just in case.
-Watch the wheels, the brakes may still be hot.
+We'll stay a bit. Just in case.
+Careful with those wheels, they could still be hot.
 [fire go]
 Masks on. We're going in.
-Stay close behind me.
-Check your air before we go in.
+Stay right behind me.
+Check your air. Now check mine.
 [fire back]
 All clear inside.
-It's out. Let's get some fresh air in there.
+It's out. Let's get some air in there.
 [fire help]
 This way, folks, follow me.
-Hold on to the handrail, please.
-We've got you. Nice and easy.
+Hold on to the rail. That's it.
+I've got you. Nice and easy.
 
 # ---------------------------------------------------------------- police
 [police idle]
-Please keep back, everybody.
-Let the ambulance through, please.
-Everything is under control.
-All calm here.
+Keep back, please, everybody.
+Let the ambulance through! Move over, please!
+All quiet here.
+Nothing to see, folks. Well, not from here.
 [police evac]
-Nobody goes back to the aircraft.
-Stay behind the vehicles, please.
-Did you see what happened? > folk: Not really. It all went so fast.
-Is anybody missing? Please come and tell me.
+Nobody goes back to that aircraft. Nobody.
+Behind the vehicles, please. A bit more. Thank you.
+Did you see what happened? > folk: Not really. It was all so fast.
+Is anybody missing? Come and tell me.
 [police cuffs]
-This way, please. Watch your step.
-You can explain it all at the station.
+This way. Watch your step.
+You can tell us all about it at the station.
 Mind your head.
 Just keep walking. Nice and easy.
 [police go]
@@ -274,99 +285,99 @@ Which seat is it?
 Stay behind me.
 [police walk]
 This way, please.
-Thank you for your patience.
+Thanks for coming along so quietly.
 
 # ---------------------------------------------------------------- engineers and hazmat
 [engineer idle]
-Let's have a look at this.
-Can you hold the light for me? > engineer: Like this?
-The tyres look good.
-I don't see any leak on this side.
+Right, let's have a look at you.
+Hold the light for me, will you? > engineer: Like this?
+The tyres look good. Better than mine.
+No leaks on this side.
 Careful, that's still warm.
-Take a photo of this one.
-That panel has to come off.
-Nothing bent here, that's good.
+Take a photo of this one. They'll never believe us.
+That panel's got to come off.
+Nothing bent. I like that.
 [hazmat idle]
 Readings are normal here.
-Nobody without a suit past this line, please.
+Nobody past this line without a suit, please.
 Take a sample over there.
-Check the cargo door again.
-Keep everybody on this side, the wind blows that way.
+Check that cargo door again.
+Everybody on this side! The wind's going that way.
 
 # ---------------------------------------------------------------- by radio and loudspeaker from their cars, and the bus
 [command idle]
 Command to all units, hold your positions.
-Command to base, the situation is under control.
+Command to base, we've got it under control.
 All crews, keep the exits clear.
 [command evac]
-Command to all units, people on foot around the aircraft. Drive slowly.
-Command to all crews, look after the passengers first.
+All units, there are people on foot everywhere. Drive slowly.
+All crews, passengers first. The aircraft can wait.
 [command fire]
-Command to all units, water from the upwind side.
-Command to all units, how is your water supply?
+Command to all units, attack from the upwind side.
+Command to all units, how much water have you got left?
 [command after]
-Command to all units, the fire is out. Good work.
+Command to all units, it's out. Good work, everybody.
 [ops idle]
-Operations to tower, we are with the aircraft.
-The taxiway stays closed until we have checked it.
+Operations to tower, we're with the aircraft.
+Tower, keep that taxiway closed until we've checked it, please.
 [ops evac]
-Operations to terminal, get a warm room ready for the passengers.
-Operations, please send another bus.
+Operations to terminal, we need a warm room, and a lot of tea.
+Operations, can you send me another bus?
 [driver bus]
-Come on in, there's plenty of room.
-Move right down to the back, please.
+Come on in, plenty of room!
+Right down to the back, please.
 Mind the step.
-Next stop, the terminal.
+Next stop, the terminal. No tickets today.
 
 # ---------------------------------------------------------------- the TV team
 [reporter airport]
 We're live at the airport, where an aircraft has just been evacuated.
 [reporter wild]
-We're live from the countryside, where an aircraft has just been evacuated.
+We're live from the middle of nowhere, where an aircraft has just been evacuated.
 [reporter air]
-Behind me you can see the aircraft that everybody left a few minutes ago.
-Passengers are being looked after by the crew, and by paramedics.
-We don't know yet what caused this. We'll keep you posted.
-People here are calm, and many of them are thanking the crew.
+Behind me, you can see the aircraft that everybody got out of, just minutes ago.
+The crew and the paramedics are looking after the passengers right now.
+We don't know what caused this yet. As soon as we do, you'll hear it from us.
+What I'm hearing here, again and again, is thank you to the crew.
 And with that, back to you in the studio.
 [reporter fire]
-Firefighters are still working on the aircraft as we speak.
+As you can see behind me, the firefighters are still hard at work.
 [reporter ask]
-How are you feeling right now? > folk: Relieved. Very relieved.
-What went through your mind? > folk: I just thought, get out, quickly.
-Can you tell us what happened? > folk: They told us to leave everything and jump. So I did.
-How was the crew? > folk: They were fantastic. So calm.
-What will you do now? > folk: Call my mum. And then have a big cup of tea.
+How are you feeling right now? > folk: Relieved. So, so relieved.
+What went through your mind? > folk: Honestly? Shoes. Then I jumped.
+Can you tell us what happened? > folk: They shouted, jump. So I jumped.
+How was the crew? > folk: Fantastic. I'd fly with them again. Not today.
+What will you do now? > folk: Call my mum. Then a very big cup of tea.
 [reporter idle]
-How's my hair? > camera: Perfect, as always.
-Can we get the aircraft in the picture? > camera: A little to the left. That's it.
+How's my hair? > camera: Perfect. Same as five minutes ago.
+Can you get the aircraft in? > camera: Left a bit. There. Lovely.
 [camera air]
 And we're live in three, two, one.
 Rolling.
-The sound is good.
-Hold it there, the light is perfect.
+Sound's good.
+Stay right there, the light's perfect.
 
 # ---------------------------------------------------------------- boats and helicopters
 [sailor climb]
 Give me your hand! I've got you!
 Up you come!
-That's it, one more step!
-Got you! Sit down on the deck, please.
+One more step! That's it!
+Got you! Sit down, over there!
 Easy now. You're safe.
-There are blankets right behind you.
-Are you hurt? > folk: No, just cold.
+Blankets are right behind you. Take two.
+Are you hurt? > folk: No. Just very, very cold.
 [sailor wait]
 Coast guard! Stay where you are, we're coming to you!
-One at a time, please!
-How many are still in the water?
+One at a time! There's room for all of you!
+How many in the water?
 Is anybody hurt over there?
-Hold on, we can see you!
-Stay in the raft until we're alongside!
+Hold on! We can see you!
+Stay in the raft until we're right next to you!
 Come towards the light!
-Kick your legs, you're nearly here!
+Kick! Kick! You're nearly here!
 [heli fetch]
-The hook is free!
-We'll have you up there in no time!
-Keep your arms inside, please!
+Hook's free!
+You'll be up there in no time!
+Keep your arms in!
 Ready to go up!
 Clear below!

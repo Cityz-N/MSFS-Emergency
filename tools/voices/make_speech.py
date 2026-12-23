@@ -1,7 +1,6 @@
 """Works out how every sentence is pronounced: companion/data/speech.json.gz. Run it again after changing stories or conversations.
 
-    pip install kokoro-onnx
-    python -X utf8 make_speech.py
+    python -X utf8 make_speech.py          needs one of the programs named in pronounce.py
 
 Only needed by who changes the stories: the companion and the voice program use the finished list."""
 import ast
@@ -15,8 +14,8 @@ from pathlib import Path
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "companion" / "events.py").is_file())
 sys.path.insert(0, str(ROOT / "companion"))
 import events  # noqa: E402
+import pronounce  # noqa: E402
 import voices  # noqa: E402
-from kokoro_onnx.tokenizer import Tokenizer  # noqa: E402
 
 PLAN = {"origin": "LFPG", "dest": "EGLL", "alt": "EDDF", "callsign": "AFR1234", "pax": 180, "engines": 4}
 
@@ -43,7 +42,7 @@ def texts():
 
 
 def main():
-    t, say, words = Tokenizer(), {}, {}
+    say, words = {}, {}
     fixed, changing = [], []
     ds = [events.Director(seed=s) for s in range(4)]
     for d in ds:
@@ -60,7 +59,7 @@ def main():
     for lang in (voices.US, voices.GB):
         say[lang], votes = {}, collections.defaultdict(collections.Counter)
         for i, s in enumerate(fixed + more + extra):
-            p = t.phonemize(s, lang).strip()
+            p = pronounce.phonemize(s, lang)
             if i < len(fixed):
                 say[lang][s] = p
             a, b = s.split(), p.split()
@@ -72,7 +71,7 @@ def main():
         for w in {w for s in fixed + more for w in re.findall(r"[^\s]+", s)}:
             w = re.sub(r"^\W+|\W+$", "", w)
             if w and w not in votes:
-                votes[w][t.phonemize(w, lang).strip()] += 1
+                votes[w][pronounce.phonemize(w, lang)] += 1
         words[lang] = {w: c.most_common(1)[0][0] for w, c in sorted(votes.items())}
     data = gzip.compress(json.dumps({"say": say, "words": words}, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 9, mtime=0)
     (ROOT / "companion" / "data" / "speech.json.gz").write_bytes(data)

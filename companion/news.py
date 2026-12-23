@@ -1,5 +1,6 @@
-"""The TV team: comes by itself a minute or two after an evacuation has begun (not on the water), reports with the aircraft behind it, asks somebody who
-is out already how it was, and leaves when there is nothing more to see. It also comes when the pilot asks for it in Dispatch."""
+"""The TV teams: one or two vans come by themselves a minute or two after an evacuation has begun (not on the water), each with a presenter and somebody
+with a camera. They report with the aircraft behind them, ask somebody who is out already how it was, and leave when there is nothing more to see. They also
+come when the pilot asks for them in Dispatch."""
 from __future__ import annotations
 
 import random
@@ -9,6 +10,7 @@ import geo
 from people import Person
 
 SOON, LATE = 60.0, 120.0        # seconds after the order
+FACES = ("MX Reporter", "MX Reporter 2")
 
 
 class News:
@@ -32,13 +34,15 @@ class News:
             return
         e.mission = e.mission or {"where": "now", "want": {}, "label": "", "phase": "onscene"}
         e.parked_at = e.parked_at or e.pos
-        for u in e.ensure_units({"tv": 1}, False, e.evac.event or 0, False):
+        new = e.ensure_units({"tv": self.rng.randint(1, 2)}, False, e.evac.event or 0, False)
+        for u in new:
             self.sent[u], spot = None, self.spot(u)
             if spot:
                 e.send(u, *spot, "To a place with a good view", lambda u=u: e.on_scene(u), give=180.0)
             else:
                 e.station([u])
-            e.note("A TV team is on its way")
+        if new:
+            e.note("Two TV teams are on their way" if len(new) > 1 else "A TV team is on its way")
 
     def subject(self, p):
         """What they show: the part of the fuselage that is nearest to p."""
@@ -65,7 +69,7 @@ class News:
 
     # ------------------------------------------------ the team
     def deploy(self, u):
-        """Out of the van: whoever has the camera, and one or two reporters, between it and the aircraft."""
+        """Out of the van: whoever has the camera, and the presenter, between it and the aircraft. The next van brings the other presenter."""
         e = self.e
         if u.crew or not e.config["crew"]:
             return
@@ -74,11 +78,10 @@ class News:
         side = 1 if geo.turn(u.hdg, to) > 0 else -1
         door, room = geo.to_world(u.pos, u.hdg, half * 0.45, side * 1.9), e.craft.clearance(e.l(u.pos)) - 7
         far = 5.6 if room > 9.5 else max(2.6, room - 3.6)
-        cam, n, titles = geo.step(u.pos, to, far), self.rng.randint(1, 2), ["MX Reporter", "MX Reporter 2"]
-        self.rng.shuffle(titles)
-        places = [(cam, to)] + [(q, geo.heading(q, cam)) for k in range(n) for q in [geo.step(geo.step(cam, to, 3.3), to + 90, 0.0 if n == 1 else (k - 0.5) * 1.3)]]
+        cam, there = geo.step(u.pos, to, far), [t.first.obj.title for t in self.teams.values()]
+        who = min(self.rng.sample(FACES, 2), key=there.count)
         men = []
-        for i, (title, (p, face)) in enumerate(zip(["MX Camera Operator", *titles], places)):
+        for i, (title, p, face) in enumerate([("MX Camera Operator", cam, to), (who, geo.step(cam, to, 3.3), (to + 180) % 360)]):
             if e.engine_zone(e.l(p)) or e.craft.clearance(e.l(p)) < 4:
                 p = geo.to_world(u.pos, u.hdg, half * 0.45 - 1.4 * i, side * 2.4)
             m = Person(title, door, u.hdg, speed=1.5)
@@ -91,9 +94,9 @@ class News:
 
     def guest(self, u, t):
         """Somebody who waits at the edge of the crowd, and can be reached straight across the apron."""
-        e, best = self.e, None
+        e, best, asked = self.e, None, [x.guest for x in self.teams.values()]          # not whoever the other team is talking to
         for p in e.evac.folk:
-            if p.phase != "wait" or p.since < 4:
+            if p.phase != "wait" or p.since < 4 or any(p is x for x in asked):
                 continue
             a, b = t.first.obj.pos, p.obj.pos
             d = geo.dist(a, b)

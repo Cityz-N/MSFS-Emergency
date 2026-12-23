@@ -125,7 +125,8 @@ class Chatter:
                 elif p.phase == "run":
                     add(p, ["run"] * (not role), 0.035)
                 elif p.phase == "wait":
-                    add(p, (["guide"] if role == "cabin" and ev.coming(p.exit.side, True) else ["wait"]) + around * (not role), {"cabin": 0.13, "pilot": 0.08}.get(role, 0.02))
+                    guide = role == "cabin" and ev.coming(p.exit.side, True)
+                    add(p, (["guide"] if guide else ["wait"]) + around * (not role), 0.4 if guide else {"cabin": 0.13, "pilot": 0.08}.get(role, 0.02))
                 elif p.phase == "bus":
                     add(p, ["bus"] * (not role), 0.06)
             for u, g in ev.loads.items():
@@ -286,8 +287,11 @@ class Chatter:
         rows = self.places()
         hurt = [(p.obj.id, "injured", [], 0.0, p.obj, None, 0.0, p) for m in e.jobs if (p := m.get("patient")) and not p.obj.dead]
         for due in [d for d in self.due if e.clock >= d[0]]:
+            if len(self.now) >= MOST and e.clock < due[0] + 2.5:      # too many voices already: the answer waits a moment
+                continue
             self.due.remove(due)
-            self.answer(rows + hurt, due)
+            if len(self.now) < MOST:
+                self.answer(rows + hurt, due)
         inside = e.ac.get("cam") == 2
         self.rng.shuffle(rows)
         for row in rows:
@@ -296,7 +300,7 @@ class Chatter:
                 break
             if whens[:1] == ["idle"]:                               # the longer nothing happens, the quieter
                 often /= 1 + self.often.get(who, 0) / 5
-            if self.rng.random() > often * STEP or e.clock < self.quiet.get(key, 0.0) or sum(t.who == who for t in self.now) >= 2 or any(t.key == key for t in self.now):
+            if self.rng.random() > often * STEP or e.clock < self.quiet.get(key, 0.0) or sum(t.who == who for t in self.now) >= (3 if whens[:1] == ["guide"] else 2) or any(t.key == key for t in self.now):
                 continue
             place, height = (o.pos, self.high(o)) if o else (at, h)
             d = self.far(place, height)

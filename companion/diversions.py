@@ -24,14 +24,14 @@ def longest_hard(runways):
     return max((r["LENGTH"] for r in runways if r["SURFACE"] not in SOFT), default=0.0)
 
 
-def suitable(known, at, span, exclude=(), here=None, limit=3, reach=300):
+def suitable(known, at, span, exclude=(), here=None, limit=3, reach=300, least=8):
     """Airports with a long enough hard runway around a point, nearest first. known: {code: {lat, lon, name, rwy}}"""
     f, g, out = geo.Frame(*at), geo.Frame(*(here or at)), []
     for code, a in known.items():
         if a["rwy"] < runway_needed(span) or code in exclude:
             continue
         d = math.hypot(*f.xy(a["lat"], a["lon"])) / 1852
-        if 8 < d < reach:
+        if least < d < reach:
             x, y = g.xy(a["lat"], a["lon"])
             out.append((d, {"icao": code, "name": a["name"], "nm": round(math.hypot(x, y) / 1852), "brg": round(math.degrees(math.atan2(x, y))) % 360,
                             "rwy": round(a["rwy"] / 50) * 50}))

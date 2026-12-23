@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import json
 import logging
+import random
 import re
 import shutil
 import subprocess
@@ -27,17 +28,18 @@ TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
 
 US, GB = "en-us", "en-gb"
 # who: (voices, language, sound in the air, on the ground, evened out, kind)       kind: crew, services, company (text by ACARS unless urgent), atc (off unless wanted)
-OFFICE = ({"am_eric": 0.5, "am_liam": 0.5}, US, "sat", "phone", 3.0, "company")
+# evened out: only a little. Three and more took the breath out of them, and they sounded like machines
+OFFICE = ({"am_eric": 0.5, "am_liam": 0.5}, US, "sat", "phone", 1.5, "company")
 ROLES = {
-    "First officer": ({"am_michael": 0.55, "bm_fable": 0.45}, US, "plain", "plain", 3.0, "crew"),
-    "Purser": ({"af_heart": 0.6, "bf_emma": 0.4}, GB, "intercom", "intercom", 3.0, "crew"),
+    "First officer": ({"am_michael": 0.55, "bm_fable": 0.45}, US, "plain", "plain", 1.5, "crew"),
+    "Purser": ({"af_heart": 0.6, "bf_emma": 0.4}, GB, "intercom", "intercom", 1.5, "crew"),
     "Cabin crew": ({"af_heart": 1.0}, US, "intercom", "intercom", 0, "crew"),
     "Doctor": ({"bm_george": 1.0}, GB, "intercom", "intercom", 0, "crew"),
     "Midwife": ({"bf_isabella": 1.0}, GB, "intercom", "intercom", 0, "crew"),
     "Groom": ({"am_puck": 0.5, "bm_george": 0.5}, GB, "intercom", "outside", 0, "crew"),
-    "Fire chief": ({"bm_george": 0.5, "bm_fable": 0.5}, GB, "radio", "headset", 4.5, "services"),
+    "Fire chief": ({"bm_george": 0.5, "bm_fable": 0.5}, GB, "radio", "headset", 2.0, "services"),
     "Hazmat crew": ({"am_michael": 0.5, "bm_george": 0.5}, GB, "radio", "headset", 0, "services"),
-    "Police": ({"bm_george": 0.5, "am_fenrir": 0.5}, GB, "phone", "outside", 3.0, "services"),
+    "Police": ({"bm_george": 0.5, "am_fenrir": 0.5}, GB, "phone", "outside", 1.5, "services"),
     "Paramedic": ({"am_puck": 1.0}, US, "phone", "outside", 0, "services"),
     "Ambulance crew": ({"am_puck": 1.0}, US, "phone", "outside", 0, "services"),
     "Engineer": ({"am_fenrir": 0.6, "am_michael": 0.4}, US, "phone", "headset", 0, "services"),
@@ -52,8 +54,8 @@ ROLES = {
     "Coast guard": ({"am_onyx": 0.6, "bm_fable": 0.4}, GB, "radio", "radio", 0, "services"),
     "Helicopter crew": ({"am_liam": 0.5, "am_fenrir": 0.5}, US, "radio", "radio", 0, "services"),
     "Dispatch": OFFICE,
-    "Maintenance": ({"am_michael": 0.5, "am_eric": 0.5}, US, "sat", "phone", 3.0, "company"),
-    "Operations": ({"bf_emma": 0.6, "af_bella": 0.4}, GB, "sat", "phone", 3.0, "company"),
+    "Maintenance": ({"am_michael": 0.5, "am_eric": 0.5}, US, "sat", "phone", 1.5, "company"),
+    "Operations": ({"bf_emma": 0.6, "af_bella": 0.4}, GB, "sat", "phone", 1.5, "company"),
     "Medical advice": ({"af_bella": 1.0}, US, "sat", "phone", 0, "crew"),           # a call that the crew asked for
     "ATC": ({"bm_daniel": 1.0}, GB, "radio", "radio", 0, "atc"),
     "Tower": ({"bm_daniel": 0.4, "bm_fable": 0.6}, GB, "radio", "radio", 0, "atc"),
@@ -62,19 +64,33 @@ ROLES = {
 }
 CAPTAIN = {"male": ({"am_onyx": 0.5, "am_fenrir": 0.5}, US, "plain", "plain", 0, "crew"), "female": ({"af_sarah": 0.6, "bf_isabella": 0.4}, US, "plain", "plain", 0, "crew")}        # the pilot
 TONE = {"m": ("am_liam", 1.0), "f": ("af_bella", 2.0)}        # emergencies: the intonation of a livelier voice, chosen by ear: men am_liam as it is, women af_bella twice as strong
-PACE = {1: (1.06, 1.0, 0.2), 2: (1.15, 1.01, 0.16), 3: (1.27, 1.035, 0.11)}        # how pressing: speed, pitch, pause between sentences
+TUNE = {"m": ("am_puck", 1.0), "f": ("af_sarah", 1.0)}        # everything else: the melody of the voices whose pitch moves most (measured), so that nobody reads from a list
+TUNES = {"Fire chief": ("am_fenrir", 1.0), "Engineer": ("am_fenrir", 1.0), "Ground crew": ("am_fenrir", 1.0), "Police": ("bm_fable", 1.0), "Doctor": ("bm_fable", 1.0), "Purser": ("af_heart", 1.5),
+         "Operations": ("af_heart", 1.5), "Maintenance": ("am_fenrir", 1.0), "Medical advice": None, "Coast guard": None}         # not all with the same one. None, and everybody at air traffic control: calm, as they are
+PACE = {1: (1.04, 0.24), 2: (1.11, 0.18), 3: (1.19, 0.11)}        # how pressing: speed, pause. The pitch is left alone: moving it afterwards sounds like a machine
+LONG = 230              # signs spoken in one breath. Sentences spoken together flow into each other; one by one each has the same melody
 
 
 def manner(who, level):
-    """Speed, pitch and pauses of somebody at this level of urgency, as chosen from the samples."""
-    v, p, pause = PACE[level]
+    """Speed and pauses of somebody at this level of urgency."""
+    v, pause = PACE[level]
     if who == "Fire chief":
-        return (v + 0.12, p + 0.035, pause / 2) if level > 1 else (1.15, 1.0, pause)
+        return (v + 0.05, pause * 0.7) if level > 1 else (1.09, pause)
     if ROLES.get(who, OFFICE)[5] == "company":
-        return min(v, 1.21), 0.98, 0.2
-    if ROLES.get(who, OFFICE)[4] == 0:          # these sound natural only without changing them much
-        return min(v, 1.18), 1.0, pause
-    return v, p, pause
+        return min(v, 1.13), 0.2
+    return (v if ROLES.get(who, OFFICE)[4] else min(v, 1.15)), pause          # some sound natural only without changing them much
+
+
+def breath(parts, speed, pause, seed):
+    """[[pronunciation, speed, pitch, pause], ...] from [(pronunciation, called out)]: a cry at the beginning stands alone and is faster, what follows is said in one go. Nobody says two
+    messages at quite the same speed."""
+    rng, out = random.Random(seed), []
+    for p, cry in parts:
+        if out and not out[-1][1] and len(out[-1][0]) + len(p) < LONG:
+            out[-1][0] += " " + p
+        else:
+            out.append([p, cry and not out])
+    return [[p, round((speed + (0.06 if cry else 0)) * rng.uniform(0.97, 1.03), 3), 1.0, round(pause * (0.5 if cry else 1.0) * rng.uniform(0.8, 1.25), 3)] for p, cry in out]
 
 
 # ---------------------------------------------------------------- text to pronunciation, from a prepared list
@@ -282,12 +298,11 @@ class Voices(threading.Thread):
         level = 2 if key[0] == "test" or not a else max(1, min(3, a["sev"]) - (1 if a["end"] or a["trend"] == "better" else 0))
         if mine and text[-1:] not in ".!?":
             text += "."
-        speed, pitch, pause = (min(PACE[level][0], 1.18), 1.0, PACE[level][2]) if mine else manner(who, level)
+        speed, pause = (min(PACE[level][0], 1.15), PACE[level][1]) if mine else manner(who, level)
         self.book = self.book or Book()
-        # a cry ("Engine fire!"): faster, higher where the voice allows it, and straight on into the next sentence
-        say = [[p, round(speed + (0.09 if s.endswith("!") else 0), 3), round(pitch + (0.03 if s.endswith("!") and even else 0), 3), pause / 2 if s.endswith("!") else pause]
-               for s in sentences(text) if (p := self.book.one(s, lang))]
-        tone = TONE[max(mix, key=mix.get)[1]] if level == 3 and (mine or ROLES.get(who, OFFICE)[5] != "company") else None
+        say = breath([(p, s.endswith("!") and level > 1) for s in sentences(text) if (p := self.book.one(s, lang))], speed, pause, text)
+        sex, kind = max(mix, key=mix.get)[1], "crew" if mine else ROLES.get(who, OFFICE)[5]
+        tone = None if kind == "atc" else TONE[sex] if level == 3 and kind != "company" else TUNES.get(who, TUNE[sex])
         return {"say": say, "mix": mix, "fx": ground if self.app.director.last in "gohip" else air, "press": even, "tone": tone} if say else None
 
     # ------------------------------------------------ the voice program

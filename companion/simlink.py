@@ -207,7 +207,7 @@ class SimLink(threading.Thread):
         self.packets, self.live, self.seq = {}, {}, 0       # live: obj id -> record
         self.gone = collections.deque()
         self.last_time, self.glow, self.night = None, 0.0, False
-        self.title, self.loaded, self.points, self.span, self.pods = None, None, [], 0, []
+        self.title, self.loaded, self.points, self.span, self.pods, self.motors = None, None, [], 0, [], (0, None, ())
         self.again, self.where = [], None       # objects to take away a second time (when, number), and the last position in flight
         self.framed = time.time()           # when the simulator last said where the aircraft is
         self.flown, self.away = (None, 0.0), None       # the flight's own clock and since when it stands there; in a menu: where it stood
@@ -215,8 +215,8 @@ class SimLink(threading.Thread):
         self.folders, self.stamp = [], []
         self.fac, self.fac_seq, self.pending, self.bad, self.building = None, 0, None, set(), None
         self.jetways, self.jet_for, self.jet_seq = [], None, 0
-        self.began, self.nowhere = time.time(), False           # nowhere: no airport around, see Engine.locate
-        self.near, self.asked_near, self.asked_ac = [], 0.0, 0.0
+        self.asked_ac = 0.0
+        self.fresh()
         self.open_goal, self.door_index = None, None
         self.asking, self.door_open, self.doors, self.point_ups = False, False, [], []          # how far the doors are open is only asked for while somebody needs to know
         self.define(D_USER, USER)
@@ -224,6 +224,7 @@ class SimLink(threading.Thread):
         self.define(D_POINTS, [f"INTERACTIVE POINT {f}:{i}|{u}" for i in range(NPOINTS)
                                for f, u in (("POSZ", "meters"), ("POSX", "meters"), ("POSY", "meters"), ("TYPE", "enum"))])
         self.define(D_PODS, [f"STRUCT ENGINE POSITION:{i}|feet" for i in range(1, 5)], 16)       # for aircraft without files; not every version answers
+        self.define(D_PODS, ["NUMBER OF ENGINES|number", "ENGINE TYPE|enum"])
         self.define(D_DOORS, [f"INTERACTIVE POINT OPEN:{i}|percent over 100" for i in range(NPOINTS)])
         self.define(D_MOVE, MOVE)
         self.define(D_STATE, ["WAGON FRONT LINK ORIENTATION|number"])
@@ -292,7 +293,12 @@ class SimLink(threading.Thread):
                 self.describe()
             elif req == R_PODS:
                 v = struct.unpack_from("<12d", body) if len(body) >= 96 else ()
-                self.pods = [(v[i + 2] * 0.3048, v[i] * 0.3048, v[i + 1] * 0.3048) for i in range(0, len(v), 3) if abs(v[i]) > 1]
+                n, kind = struct.unpack_from("<2d", body, len(body) // 8 * 8 - 16) if len(body) // 8 in (2, 14) else (0, None)
+                rows = [(v[i + 2] * 0.3048, v[i] * 0.3048, v[i + 1] * 0.3048) for i in range(0, len(v), 3)]
+                self.pods = [q for q in rows if abs(q[1]) > 0.3048]
+                n, kind = (int(n), int(kind)) if 0 < n < 5 and 0 <= kind < 6 else (0, None)
+                self.motors = (n, kind, tuple(tuple(round(x, 2) for x in q) for q in rows[:n] if any(q)))
+                self.describe()
             elif req == R_ALIVE:
                 self.frame(struct.unpack_from(f"<{len(USER)}d", body))
             elif req == R_DOORS:
@@ -339,6 +345,7 @@ class SimLink(threading.Thread):
                 log.info("flight loaded: %s", s.replace("/", "\\").split("\\")[-1])
                 if self.away is not None or self.live and (time.time() - self.framed > 1 or "mainmenu" in s.lower()):
                     self.leave()
+                self.fresh()
         elif kind == "airports":
             req, n = struct.unpack_from("<II", b, 12)
             rows = {}
@@ -355,7 +362,7 @@ class SimLink(threading.Thread):
                 return
             self.found.update(rows)
             if last:
-                self.near = self.found
+                self.near, self.listed = self.found, self.asked_near
         elif kind == "facility":
             f = struct.unpack_from("<7I", b, 12)
             if f[0] >= R_LENGTH:
@@ -394,7 +401,7 @@ class SimLink(threading.Thread):
     def describe(self):
         if not self.title or not self.title[0]:
             return
-        what = (self.title, self.loaded, round(self.span or 0, 1), [tuple(round(x, 2) for x in p) for p in self.points])
+        what = (self.title, self.loaded, round(self.span or 0, 1), [tuple(round(x, 2) for x in p) for p in self.points], self.motors)
         if what == self.described:              # asked again every now and then; only read the files when something changed
             if not (self.watcher and self.watcher.is_alive()):      # not on this thread: it takes 15 ms
                 self.watcher = threading.Thread(target=self.watch_profile, args=(what, list(self.folders), self.stamp), daemon=True)
@@ -408,7 +415,7 @@ class SimLink(threading.Thread):
         self.folders, self.stamp, self.renewed = folders, profile_stamp(folders), None
         with self.lock:
             self.described = what
-            self.e.craft.load(self.title[0], self.title[1], self.span, folders, self.points, self.pods)
+            self.e.craft.load(self.title[0], self.title[1], self.span, folders, self.points, self.pods, self.motors)
         self.door_index = self.door_at(None)
         if again and self.e.craft.profile:
             self.e.note("The GSX profile was read again: doors and engines are up to date")
@@ -426,34 +433,75 @@ class SimLink(threading.Thread):
         if profile_stamp(folders) != stamp and self.described == what:
             self.described, self.renewed = None, what
 
+    def fresh(self):
+        """Another flight, or another place: what was known of the airports around the last one counts no more."""
+        self.near, self.found, self.asked_near, self.listed = {}, {}, 0.0, 0.0      # listed: when the list was asked for that has arrived
+        self.began, self.nowhere = time.time(), False       # nowhere: there is no airport here, see Engine.locate
+        self.tried, self.tried_at = set(), (0.0, 0.0, 0.0)  # airports close by that the aircraft is not at, and where and when that was seen
+        self.felt, self.others = (None, 0.0, False), (0.0, {})
+
+    def here(self, lat, lon):
+        """Is the aircraft at the airport that is loaded? Looked up every two seconds."""
+        ap, now = self.e.airport, time.time()
+        if self.felt[0] is not ap or now > self.felt[1]:
+            self.felt = ap, now + 2.0, bool(ap) and self.e.on_field(ap, lat, lon)
+        return self.felt[2]
+
+    def around(self, lat, lon):
+        """Airports within 12 km from other sources, {code: metres}, for when the simulator's list of those nearby has none: it only holds what is loaded so far."""
+        if time.time() - self.others[0] > 15:
+            f, out = airports.geo.Frame(lat, lon), {}
+            for k, v in list(self.book.all.items()) if self.book else []:
+                if abs(v[1] - lat) < 0.12:
+                    out[k] = airports.math.hypot(*f.xy(v[1], v[2]))
+            for d, k in airports.lnm_nearest(self.lnm, lat, lon) if self.lnm else []:
+                out[k] = d * 1000
+            self.others = time.time(), {k: d for k, d in out.items() if d < 12000}
+        return self.others[1]
+
     def pick_airport(self, lat, lon, ground):
         """Keep the airport the aircraft is at (or heading to) loaded."""
-        now = time.time()
+        now, e = time.time(), self.e
         if now - self.asked_near > 15:
             self.asked_near, self.found = now, {}
             self.call("RequestFacilitiesList_EX1", 0, R_AIRPORTS)
         if self.fac and now - self.fac["t"] > 10:
             self.facility_failed("no answer")
-        if self.fac or self.building or self.e.units or self.e.rescue.on or self.e.wild:
+        if e.units or e.rescue.on or e.evac.on and e.airport:
+            self.nowhere = ground and bool(e.airport) and not e.wild and not self.here(lat, lon)        # it came down somewhere else: those who wait set out
+            return
+        if self.fac or self.building:
             return
         f = airports.geo.Frame(lat, lon)
-        cur = self.e.airport
-        goal = self.want_icao
+        cur = None if e.wild else e.airport         # open country: an airport that is found late still takes its place
+        if ground and cur and self.want_icao == cur.icao and airports.math.hypot(*f.xy(cur.frame.lat, cur.frame.lon)) > 12000:
+            self.want_icao = None           # typed in for another flight
+        goal = self.want_icao if not e.wild else None
         if not goal and not ground and self.dest and self.dest[0] not in self.bad and airports.math.hypot(*f.xy(self.dest[1], self.dest[2])) < 70000:
             goal = self.dest[0]             # on the way in: the airport we are going to, not one we fly over
         if goal:
             if cur and cur.icao == goal or goal in self.bad:
                 return
             return self.request(goal, self.near.get(goal, ("",))[0] if self.near else "")
-        if cur and airports.math.hypot(*f.xy(cur.frame.lat, cur.frame.lon)) < (7000 if ground else 20000) and (ground or now % 60 > 2):
+        if cur and (self.here(lat, lon) if ground else airports.math.hypot(*f.xy(cur.frame.lat, cur.frame.lon)) < 20000 and now % 60 > 2):
+            self.nowhere = False
             return
-        c = sorted((airports.math.hypot(*f.xy(v[1], v[2])), k) for k, v in (self.near or {}).items())
-        c = [x for x in c if x[0] < (12000 if ground else 28000) and x[1] not in self.bad]
-        if not c and self.lnm and not self.near:
-            c = [(d * 1000, k) for d, k in airports.lnm_nearest(self.lnm, lat, lon) if k not in self.bad]
-        self.nowhere = ground and not c and now - self.began > 25           # the list of airports takes a moment
+        if self.tried and (not ground or now - self.tried_at[2] > 30 and airports.math.hypot(*f.xy(*self.tried_at[:2])) > 250):
+            self.tried = set()
+        if ground and cur:
+            self.not_at(cur.icao, lat, lon)         # close by, but not here: maybe the next one
+        far = 28000 if not ground else 7000 if self.tried else 12000
+        no = self.bad | self.tried
+        c = sorted((d, k) for k, v in self.near.items() if k not in no for d in [airports.math.hypot(*f.xy(v[1], v[2]))] if d < far)
+        c = c or sorted((d, k) for k, d in self.around(lat, lon).items() if k not in no and d < far)
+        self.nowhere = ground and not c and now - self.began > (25 if self.listed >= self.began else 60)            # the list of airports takes a moment
         if c and (not cur or cur.icao != c[0][1]):
-            self.request(c[0][1], self.near.get(c[0][1], ("",))[0] if self.near else "")
+            self.request(c[0][1], self.near.get(c[0][1], ("",))[0])
+
+    def not_at(self, icao, lat, lon):
+        if not self.tried:
+            self.tried_at = lat, lon, time.time()
+        self.tried.add(icao)
 
     def request(self, icao, region):
         self.fac_seq += 1
@@ -502,7 +550,9 @@ class SimLink(threading.Thread):
             except Exception:
                 log.exception("airport %s", icao)
             with self.lock:
-                if ap and not self.e.units:
+                if ap and self.e.wild and self.where and not self.e.on_field(ap, *self.where):
+                    self.not_at(icao, *self.where)          # open country stays
+                elif ap and not self.e.units:
                     self.e.airport, self.e.trail.path = ap, None
                     if ap.source == "simulator":
                         self.commands.append(lambda: self.ask_jetways(ap))
@@ -538,8 +588,9 @@ class SimLink(threading.Thread):
             self.put_away(flown, int(cam))
         if self.away is not None:
             return
-        if self.where and (self.live or self.e.units) and max(abs(lat - self.where[0]), abs(lon - self.where[1]) * 0.6) > 0.05:       # 5 km from one frame to the next: another flight
+        if self.where and max(abs(lat - self.where[0]), abs(lon - self.where[1]) * 0.6) > 0.05:       # 5 km from one frame to the next: another flight
             self.leave()
+            self.fresh()
         self.where = (lat, lon)
         if span and abs(span - self.span) > 0.2:
             self.span = span
@@ -562,7 +613,7 @@ class SimLink(threading.Thread):
                 self.asking, self.door_open, self.doors = asking, False, []
                 self.call("RequestDataOnSimObject", R_DOORS, D_DOORS, 0, 4 if asking else 0, 0, 0, 0, 0)
             ac = {"lat": lat, "lon": lon, "hdg": hdg, "gs": gs, "ground": bool(ground), "brake": bool(brake),
-                         "engines": any((e1, e2, e3, e4)), "door": bool(self.door_open), "doors": self.doors, "agl": agl, "vs": vs, "cam": int(cam), "wind": (wind_from, wind),
+                         "engines": any((e1, e2, e3, e4)), "running": (bool(e1), bool(e2), bool(e3), bool(e4)), "door": bool(self.door_open), "doors": self.doors, "agl": agl, "vs": vs, "cam": int(cam), "wind": (wind_from, wind),
                          "height": (alt - gnd) * 0.3048, "alt": alt, "pitch": -pitch, "bank": bank, "gear": tuple(legs) if folds else None, "water": int(under) == 2 and (bool(ground) or agl < 16 and gs < 4 and abs(vs) < 120)}        # it may float without counting as on the ground
             ac["sea"] = int(under) == 2
             ac["weather"] = weather.words(temp, wind, vis, rain=bool(int(precip) & 4), snow=bool(int(precip) & 8) or bool(ground) and int(surface) == 3, icy=bool(ground) and int(surface) == 2)
@@ -600,7 +651,7 @@ class SimLink(threading.Thread):
                 e.ac = e.airport = e.frame = None
                 e.trail.path, e.was_air = None, None
                 self.described = self.where = self.away = None
-                self.began, self.nowhere = time.time(), False
+                self.fresh()
 
     def quiet(self):
         """No frame for a while: a loading screen, a pause, or no aircraft any more. Ask once in a while; the menu is told by its answer (see frame).

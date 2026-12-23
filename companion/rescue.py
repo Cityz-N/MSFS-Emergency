@@ -152,15 +152,15 @@ class Boat:
                 except StopIteration as end:
                     self.look, self.out = None, end.value[::-1] if end.value else "astern"
             if self.away:
-                if self.out and e.clock >= self.since:
+                if self.out and e.clock >= self.since and not self.tied:
                     self.phase = "ready"
                     self.leave()
                 return
             if self.later:
-                if self.out and e.clock > self.later[1]:
+                if self.out and e.clock > self.later[1] and not self.tied:
                     t.move(self, self.later[0])
                 return
-            if self.plan and self.out:
+            if self.plan and self.out and not self.tied:
                 goal = t.think(self)
                 if goal and geo.dist(goal["at"], self.at) > 6:
                     return t.move(self, goal)
@@ -174,6 +174,12 @@ class Boat:
         self.crew(dt)
         o.state = float(sum(self.got >= n for n in (2, 5, 8)) + 10 * bool(self.men and all(m.ready for m in self.men)))
 
+    @property
+    def tied(self):
+        """A raft is at its side, and drifts away again before it goes."""
+        sea = self.t.e.evac.sea
+        return sea.on and not sea.packing and any(x.boat is self and x.obj for x in sea.rafts)
+
     def crew(self, dt):
         """While it lies there, its two sailors are people of their own."""
         sea = self.t.e.evac.sea
@@ -185,7 +191,7 @@ class Boat:
         self.men = self.men or [Sailor(self, k) for k in range(len(CREW))]
         mine = [p for p in self.t.e.evac.folk if p.boat is self]
         see = lambda p: geo.to_local(self.at, self.dir, (p.loc[1], p.loc[0]))
-        climbing = [see(p) for p in mine if p.phase == "climb"]
+        climbing = [see(p) for p in mine if p.phase == "climb"] or [geo.to_local(self.at, self.dir, x.on(x.size, 0.0)[1::-1]) for x in sea.rafts if x.boat is self and abs(x.now - x.aim) > 0.03]          # or they pull a raft over
         near = min((p for p in self.t.e.evac.folk if p.phase in ("swim", "sit", "stand", "crawl")), key=lambda p: geo.dist(p.loc, (self.at[1], self.at[0])), default=None)
         for m in self.men:
             m.tick(dt, climbing, near and see(near))
@@ -409,6 +415,8 @@ class Medical:
 
 
 class Rescue:
+    wide, reach = WIDE, REACH
+
     def __init__(self, engine):
         self.e = engine
         self.reset()
@@ -598,6 +606,7 @@ class Rescue:
                 p = min(far, key=lambda p: geo.dist(p.loc, (b.at[1], b.at[0])))
                 b.plan = self.place(None, 1 if p.loc[1] > 0 else -1, self.others(b), p.loc)
             return True
+        close = x and self.there(x) and sea.snug(x, b)              # its crew pull the raft over while they help the swimmers
         side, folk = b.goal["side"], self.on_side(b.goal["side"])
         off = lambda p: geo.dist(p.loc, (b.at[1], b.at[0]))
         for p in sorted((p for p in folk if p.phase == "swim" and p.wet > 2), key=off)[:3]:
@@ -607,7 +616,7 @@ class Rescue:
                 p.act(p.to_boat(way))
                 return True
         if x and self.there(x):
-            p = sea.next_off(x)
+            p = sea.next_off(x) if close else None
             if p:
                 p.boat = b
                 p.act(p.leave_raft())
@@ -650,7 +659,7 @@ class Rescue:
         ends = [(p, d, key, 2.5 * taken.count(key)) for p, d, key in b.ladders()]
 
         def open_(p):
-            if c.within(p, 0.45) or any(abs(p[0] - r.f) < r.half + 0.25 and r.out < p[1] * r.side < r.now + r.size + 0.35 for r in rafts):
+            if c.within(p, 0.45) or any(abs(p[0] - r.f) < r.half + 0.25 and r.out < p[1] * r.side < max(r.now, r.aim * bool(r.boat)) + r.size + 0.35 for r in rafts):
                 return False
             for o in hulls:
                 z, w = geo.to_local(o.at, o.dir, (p[1], p[0]))
@@ -751,9 +760,10 @@ class Rescue:
     def hits(self, q, d, others=()):
         """Would a boat at q, heading d, touch the aircraft, a raft or one of the others where they lie?"""
         c, rafts = self.e.craft, self.e.evac.sea.rafts
+        out = [max(x.rest, x.aim) if x.boat in others else x.rest for x in rafts]                # where they lie, or are pulled to by one of the others
         for z in (-BOW, -2.6, 0.0, 2.6, BOW):
             r, f = p = geo.step(q, d, z)
-            if c.within((f, r), WIDE + 0.8) or any(abs(f - x.f) < x.half + WIDE + 0.2 and x.out - 1 < r * x.side < x.rest + x.size + WIDE + 0.2 for x in rafts):
+            if c.within((f, r), WIDE + 0.8) or any(abs(f - x.f) < x.half + WIDE + 0.2 and x.out - 1 < r * x.side < far + x.size + WIDE + 0.2 for x, far in zip(rafts, out)):
                 return True
             if any(geo.seg_point(p, *(geo.step(o.goal["at"], o.goal["dir"], k) for k in (-BOW, BOW)))[0] < 2 * WIDE + 1.0 for o in others):
                 return True

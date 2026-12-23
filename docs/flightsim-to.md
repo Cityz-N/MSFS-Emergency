@@ -6,9 +6,10 @@ A free mod for MSFS 2020 and 2024 that adds emergencies and unexpected events to
 
 ## Features
 
-- 1157 stories: medical, technical, security, weather, cabin, cargo and more
+- 1160 stories: medical, technical, security, weather, cabin, cargo and more
 - Events match your phase of flight, and passenger or cargo operation
-- Random events at the rate you choose, or planned by you. Any event can be cancelled
+- Random events at the rate you choose, or planned by you for one or more parts of the flight. Any event can be cancelled
+- Choose how serious they may be: minor, urgent, emergency, or any mix
 - Diversion suggestions with bearing, distance and suitable runways
 - Optional voices for your crew, the services and you as the captain
 - Fire trucks, ambulances, police, a hazmat truck and their crews on the airport. No other add-on needed
@@ -80,7 +81,7 @@ You can cancel an event at any time, or report it as unrealistic and say what is
 <details>
 <summary><b>Logical timing</b></summary>
 
-- One event at a time. A planned event waits until the current one is over
+- One event at a time. Planned events wait until the current one is over
 - After an urgent event: no new random event for at least 25 minutes
 - After an emergency that ended well: none for at least an hour
 - If you divert, it goes badly, or an emergency involves fire, the aircraft, a hazard or security: none until your next flight
@@ -96,7 +97,7 @@ You can cancel an event at any time, or report it as unrealistic and say what is
 - Chance of a random event: 1% to 100% per hour, or off
 - Random emergencies per flight: none, one, two or no limit
 - Plan an event yourself
-- Switch off flight phases or kinds of events
+- Switch off levels of severity, flight phases or kinds of events
 - Passenger or cargo flights, detected or chosen by you
 - Weather-based stories using real weather reports, which can be switched off
 - SimBrief: enter your user name so the stories know your route, alternate, passengers and cargo
@@ -108,18 +109,18 @@ You can cancel an event at any time, or report it as unrealistic and say what is
 
 - **Vehicles:** fire trucks, ambulances, police cars, a command car, a hazmat truck, airport operations, engineers' trucks, buses and passenger stairs. Up to 32 at once, in any mix
 - **When:** send them now, or have them wait at your arrival runway or gate
-- **Fire:** flames and smoke on an engine, a wing, the brakes, the APU or the ground. Events start them, or you do; fire trucks put them out, and firefighters on foot roll out hoses. An engine, a wing or the APU takes longer than hot brakes
+- **Fire:** flames and smoke on an engine, a wing, the brakes, the APU or the ground. Events start them, or you do; fire trucks put them out, and firefighters on foot help with hoses and extinguishers. An engine, a wing or the APU takes longer than hot brakes. If a fire is not where it should be on your aircraft, move it in the panel; it is remembered
 - **Fuel leaks:** fuel runs out of a wing and spreads on the ground. Fire trucks cover it with foam, and the hazmat crew in protective suits closes the leak
 - **Smoke on board:** it comes out of the doors when they open. Firefighters with extinguishers go in
-- **Evacuation:** slides at the safe doors, with passengers who slide down and take a safe way to a meeting point. The cabin crew and pilots leave last. A bus picks everybody up if you call one. A door whose slide would not reach the ground stays closed. Also works after a landing on the belly or with one gear missing
+- **Evacuation:** slides at the safe doors, with passengers who slide down and take a safe way to a meeting point. The cabin crew and pilots leave last. At an airport, buses fetch everybody once the danger is over. If an engine cannot be shut down, they leave by the doors away from the engines. A door whose slide would not reach the ground stays closed, and small aircraft have no slides. Also works after a landing on the belly or with one gear missing
 - **On the water:** slides open at the doors above the water. Once everybody is out, they come off and float as rafts, with passengers in life vests on them, on the wings and in the water. Up to three rescue boats wait nearby, take everybody aboard and stay until nobody is left, while one or two helicopters circle with their searchlights on you
 - **Away from an airport:** six fire engines, six ambulances, police, a command car and a hazmat truck come across the fields. Airport vehicles stay at their airport. One or two helicopters circle with a searchlight, and one or two others lower a paramedic with a stretcher and winch injured people up
 - **Water:** cool the brakes or engines, or give a water salute
 - **Your way stays free:** nothing stands in front of the aircraft unless the parking brake is set and the engines are off
-- **Passengers:** taken off by the rear stairs, or by police at the front doors or through the jetway, in handcuffs if they were violent. Whoever has fainted, or worse, is carried on a stretcher. Several crews can work at once, each at its own door
+- **Passengers:** taken off by the rear stairs, or by police at the front doors or through the jetway, in handcuffs if they were violent. Whoever has fainted, or worse, is carried on a stretcher. Several crews can work at once, each at its own door. Everybody is seen inside the vehicle that takes them away
 - **Crews:** firefighters, police, paramedics, doctors, engineers and hazmat specialists, in different outfits. They open the doors, get out, walk around, use the stairs and enter the cabin. At night they carry torches and wear helmet lamps
 - **People talk:** crews give orders and ask how people feel, passengers and rescuers answer, and a crowd murmurs. In MSFS 2024 you hear everybody from where your camera is, in MSFS 2020 from the aircraft. Computer voices in English, included in the download, with their own volume slider
-- **Television:** a van with one or two reporters and a camera operator arrives a minute or two after you order an evacuation, films from a distance and interviews passengers. Can be switched off
+- **Television:** one or two vans, each with a presenter and a camera operator, arrive a minute or two after you order an evacuation, film from a distance and interview passengers. Can be switched off
 - **Leaving:** they leave after the event. You can also send each vehicle, boat or helicopter home on its own
 - **Instant mode:** vehicles appear and disappear at once instead of driving
 

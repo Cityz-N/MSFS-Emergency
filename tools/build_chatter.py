@@ -18,7 +18,8 @@ from pathlib import Path
 import numpy as np
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "companion" / "events.py").is_file())
-sys.path.insert(0, str(ROOT / "companion"))
+sys.path[:0] = [str(ROOT / "companion"), str(next(p for p in (ROOT / "voices", ROOT / "tools" / "voices") if p.is_dir()))]
+import pronounce  # noqa: E402
 import voices  # noqa: E402
 
 RATE, SAMPLES, BLOCK = 16000, 512, 262          # samples and bytes in one block of the packed sound
@@ -35,28 +36,8 @@ CAST = {        # who: {man or woman: voices}. More than one: every line in each
     "reporter": {"f": ["af_nova+af_heart"], "m": ["bm_fable+bm_daniel"]}, "camera": {"m": ["am_echo+am_puck"]},
     "sailor": {"m": ["bm_daniel+am_fenrir", "am_michael"]}, "heli": {"m": ["am_puck"]}, "injured": {"m": ["am_eric+am_michael"]}, "folk": {"m": MEN, "f": WOMEN}}
 MASK, RADIO = ("fire", "hazmat"), ("command", "ops")          # who speaks through a mask, and who by radio
+TUNES = {"m": (("am_puck", 1.0), ("am_fenrir", 1.0), ("bm_fable", 1.0)), "f": (("af_sarah", 1.0), ("af_heart", 1.5), ("af_sarah", 1.4))}        # whose melody a voice borrows as long as nobody shouts
 LIVE = "lˈaɪv"             # "we're live", not "we live"
-EXTRA = {       # words that no story uses: American, British
-    "careful": ("kˈɛɹfəl", "kˈeəfəl"), "command": ("kəmˈænd", "kəmˈɑːnd"), "don't": ("dˈoʊnt", "dˈəʊnt"), "drive": ("dɹˈaɪv",), "easy": ("ˈiːzi",), "finally": ("fˈaɪnəli",), "he's": ("hiːz",),
-    "how's": ("hˈaʊz",), "I'd": ("aɪd",), "I'll": ("aɪl",), "I'm": ("aɪm",), "I've": ("aɪv",), "it's": ("ɪts",), "kick": ("kˈɪk",), "ladies": ("lˈeɪdiz",), "lean": ("lˈiːn",), "let's": ("lˈɛts",),
-    "plenty": ("plˈɛnti",), "Sam": ("sˈæm", "sˈam"), "she's": ("ʃiːz",), "squeeze": ("skwˈiːz",), "that's": ("ðæts", "ðats"), "there's": ("ðɛɹz", "ðeəz"), "they'll": ("ðeɪl",), "they're": ("ðɛɹ", "ðeə"),
-    "we'll": ("wiːl",), "we're": ("wɪɹ", "wɪə"), "we've": ("wiːv",), "whoa": ("wˈoʊ", "wˈəʊ"), "you're": ("jʊɹ", "jɔː"), "allergies": ("ˈælɚdʒiz", "ˈalədʒiz"), "alongside": ("ɐlˈɔŋsˈaɪd", "ɐlˈɒŋsˈaɪd"),
-    "amazing": ("ɐmˈeɪzɪŋ",), "boat": ("bˈoʊt", "bˈəʊt"), "boats": ("bˈoʊts", "bˈəʊts"), "breaths": ("bɹˈɛθs",), "can't": ("kˈænt", "kˈɑːnt"), "countryside": ("kˈʌntɹisˌaɪd",), "caused": ("kˈɔːzd",), "doesn't": ("dˈʌzənt",), "exits": ("ˈɛɡzɪts",),
-    "fantastic": ("fæntˈæstɪk", "fantˈastɪk"), "folks": ("fˈoʊks", "fˈəʊks"), "footing": ("fˈʊɾɪŋ", "fˈʊtɪŋ"), "gentlemen": ("dʒˈɛntəlmən",), "goodness": ("ɡˈʊdnəs",), "guess": ("ɡˈɛs",),
-    "handrail": ("hˈændɹeɪl", "hˈandɹeɪl"), "hook": ("hˈʊk",), "husband": ("hˈʌzbənd",), "isn't": ("ˈɪzənt",), "job": ("dʒˈɑːb", "dʒˈɒb"), "lane": ("lˈeɪn",),
-    "misunderstanding": ("mˌɪsʌndɚstˈændɪŋ", "mˌɪsʌndəstˈandɪŋ"), "movie": ("mˈuːvi",), "mum": ("mˈʌm",), "okay": ("oʊkˈeɪ", "əʊkˈeɪ"), "paramedics": ("pˌæɹəmˈɛdɪks", "pˌaɹəmˈɛdɪks"),
-    "positions": ("pəzˈɪʃənz",), "raft": ("ɹˈæft", "ɹˈaft"), "rafts": ("ɹˈæfts", "ɹˈafts"), "really": ("ɹˈiːəli", "ɹˈiəli"), "rocks": ("ɹˈɑːks", "ɹˈɒks"), "sample": ("sˈæmpəl", "sˈɑːmpəl"), "shaken": ("ʃˈeɪkən",),
-    "spraying": ("spɹˈeɪɪŋ",), "steep": ("stˈiːp",), "studio": ("stˈuːdɪˌoʊ", "stjˈuːdɪˌəʊ"), "suit": ("sˈuːt",), "swim": ("swˈɪm",), "thanking": ("θˈæŋkɪŋ", "θˈaŋkɪŋ"), "train": ("tɹˈeɪn",), "units": ("jˈuːnɪts",),
-    "upwind": ("ʌpwˈɪnd",), "vehicles": ("vˈiːɪkəlz", "vˈiəkəlz"), "who's": ("huːz",)}
-
-
-def book():
-    b = voices.Book()
-    for lang, k in ((voices.US, 0), (voices.GB, -1)):
-        for w, p in EXTRA.items():
-            for x in {w, w[0].upper() + w[1:]}:
-                b.words[lang].setdefault(x, p[k])
-    return b
 
 
 def read():
@@ -79,18 +60,19 @@ def read():
 
 
 # ---------------------------------------------------------------- speaking
-def order(b, who, sex, voice, text):
+def order(who, sex, voice, text):
     parts = voice.split("+")
     lang = voices.GB if parts[0][0] == "b" else voices.US
     loud = text.endswith("!")
     say = []
     for s in voices.sentences(text):
-        p = b.one(s, lang)
+        p = pronounce.phonemize(s, lang)
         if "live" in s.lower().split() and who == "reporter" or "live in three" in s:
             p = re.sub(r"\bl[ˈˌ]?ɪv\b", LIVE, p)
-        say.append([p, 1.14 if loud else 1.04, 1.02 if loud else 1.0, 0.10 if loud else 0.16])
-    tone = (voices.TONE[sex][0], voices.TONE[sex][1] * (0.9 if sex == "f" else 1.0)) if loud else None
-    return {"say": say, "mix": {v: 1 / len(parts) for v in parts}, "fx": "plain", "press": 4.0 if loud else 2.6, "tone": tone}
+        say.append((p, loud))
+    say = voices.breath(say, 1.09 if loud else 1.02, 0.12 if loud else 0.2, voice + text)
+    tone = (voices.TONE[sex][0], voices.TONE[sex][1] * (0.9 if sex == "f" else 1.0)) if loud else TUNES[sex][sum(map(ord, voice)) % 3]
+    return {"say": say, "mix": {v: 1 / len(parts) for v in parts}, "fx": "plain", "press": 1.8 if loud else 1.4, "tone": tone}
 
 
 def speak(program, todo, work, n=4):
@@ -225,7 +207,7 @@ def main():
     folder, bank = Path(sys.argv[1]), Path(sys.argv[2])
     cache = ROOT / "build" / "chatter"
     cache.mkdir(exist_ok=True)
-    b, rows, clips, todo = book(), read(), [], {}
+    rows, clips, todo = read(), [], {}
     turn = {"m": 0, "f": 0}
 
     def add(who, when, text, reply):
@@ -234,7 +216,7 @@ def main():
                 turn[sex] += 1
                 names = [names[turn[sex] % len(names)]]
             for v in names:
-                q = order(b, who, sex, v, text)
+                q = order(who, sex, v, text)
                 name = hashlib.sha1(json.dumps(q, sort_keys=True).encode()).hexdigest()[:16]
                 if not (cache / (name + ".wav")).exists():
                     todo[name] = q
@@ -243,14 +225,13 @@ def main():
         add(who, when, text, list(reply) if reply else None)
     for who, text in dict.fromkeys(r[3] for r in rows if r[3]):
         add(who, ["answer"], text, None)
-    assert not b.unknown, sorted(b.unknown)
     print(len(rows), "lines,", len(clips), "clips,", len(todo), "to be spoken")
     if todo:
         own = ROOT / "build" / "chatter" / "program"
         if own.exists():
             shutil.rmtree(own)
         shutil.copytree(folder, own)
-        used = sorted({v for c in clips for v in c["voice"].split("+")} | {d for d, _ in voices.TONE.values()})
+        used = sorted({v for c in clips for v in c["voice"].split("+")} | {d for d, _ in [*voices.TONE.values(), *TUNES["m"], *TUNES["f"]]})
         with np.load(bank) as v:
             mean = np.mean([v[k].astype(np.float32) for k in v.files if k[:2] in ("af", "am", "bf", "bm")], axis=0)
             np.savez_compressed(own / "voices.npz", _mean=mean.astype(np.float16), **{k: v[k].astype(np.float16) for k in used})

@@ -6,6 +6,6 @@
 	</LODS>
 	<Behaviors>
 		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
-		<Component ID="ES_HOSE_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_HOSE</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0 max 100 min</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_HOSE_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_HOSE</ANIM_NAME><ANIM_LENGTH>200</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0 max 100 min 2 *</ANIM_CODE></UseTemplate></Component>
 	</Behaviors>
 </ModelInfo>

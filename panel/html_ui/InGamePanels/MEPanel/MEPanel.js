@@ -44,7 +44,7 @@
   var prefs = load("MSFSEM_PREFS", null) || {};
   var want = prefs.want || { crash: 1, engine: 1, ambulance: 1, police: 1, command: 0, ops: 0, bus: 0 };
   var mode = prefs.mode || "now", runway = null, stand = null, group = null, page = 0;
-  var place_ = "ahead", picking = false, pan = null, medWho = "medic", medCuffs = 0, STORIES = null, evCat = "", evId = "", evPage = 0, evWhen = "now", allTalk = false, medKey = "";
+  var place_ = "ahead", picking = false, pan = null, medWho = "medic", medCuffs = 0, STORIES = null, evCat = "", evId = "", evPage = 0, evWhen = "now", evParts = "", allTalk = false, medKey = "";
   var peek = null, peekSeen = "", peekTimer = null, peekHover = false, lastRight = 0;     // peek: { mode: "news" or "hand", key }
   var medExit = "", ARR = null, arrAt = "", arrTime = 0, arrGroup = "", arrPage = 0;     // ARR: runways and stands where the services can wait
   var medN = 1, medHow = "walk", zoom = prefs.zoom2 || 4, fold = {};                    // fold: the parts that were opened, until the panel is closed
@@ -92,6 +92,7 @@
       (c.grad ? R + " #em-card, " + R + " #em-peek { background-color: transparent; background-image: linear-gradient(" + c.grad_dir + "deg, " + rgba(c.bg, c.alpha) + " " + (50 - half) + "%, " +
         rgba(c.bg2, c.alpha) + " " + (50 + half) + "%); }\n" : "");
     el("em-root").className = (light ? "light" : "dark") + " lk" + (LOOK.glass ? " glass" : "") + (LOOK.anim ? " anim" : "");
+    nudge("icon"); nudge("card");
     if (sized) scale();
   }
   function sendLook(q) { q.cmd = "look"; act(q); }
@@ -118,11 +119,12 @@
   }
   function checkMap() {
     var k = S.map + (S.airport ? S.airport.icao + S.airport.source : "-") + "|" + (S.aircraft ? S.aircraft.type + S.aircraft.n_engines : "");
-    if (!open || k === mapKey || mapBusy || !S.airport) return;
+    if (!open || k === mapKey || mapBusy || !S.airport && !S.water) return;
     mapBusy = true;
     request("GET", "/api/map", null, function (r) {
       mapBusy = false;
       if (!r) return;
+      if (!MAP || MAP.icao !== r.icao) pan = null;                // where it was moved to is somewhere else now
       mapKey = k; MAP = r; group = null; page = 0;
       var i, ok = false;
       for (i = 0; i < r.stands.length; i++) if (r.stands[i].name === stand) ok = true;
@@ -134,36 +136,63 @@
   }
 
   /* MSFS 2024 often leaves the last repaint out: a closed card stays on screen, an old tab shines through the next one.
-     So after every change the whole layer is painted a few more times (a background nobody can see, 1 and 2 of 255). */
-  var nudged = 0;
-  function nudge() {
-    var idle = nudged <= 0;
-    nudged = 8;
+     So after every change the place is painted a few more times (a background nobody can see, 1 and 2 of 255): only where something changed,
+     where it was and where it is now. The icon has a place of its own: painted again and again together with the card, it blinks. */
+  var WIPES = { icon: { of: ["em-bubble"], left: 0, box: null }, card: { of: ["em-card", "em-peek"], left: 0, box: null } };
+  function join(a, b) { return !a ? b : !b ? a : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]; }
+  function boxOf(w) {
+    for (var r = null, i = 0, n, q; i < w.of.length; i++) {
+      n = el(w.of[i]);
+      if (n.classList.contains("hidden")) continue;
+      q = n.getBoundingClientRect(); r = join(r, [q.left, q.top, q.right, q.bottom]);
+    }
+    return r;
+  }
+  function nudge(k, times) {
+    var w = WIPES[k], idle = !WIPES.icon.left && !WIPES.card.left, s = el("em-wipe-" + k).style, b;
+    b = w.box = join(w.box, boxOf(w));
+    if (!b) return;
+    s.left = b[0] - 8 + "px"; s.top = b[1] - 8 + "px"; s.width = b[2] - b[0] + 16 + "px"; s.height = b[3] - b[1] + 16 + "px";
+    w.left = Math.max(w.left, k === "icon" ? 4 : times || 8);
     if (idle) requestAnimationFrame(paint);
   }
   function paint() {
-    nudged--;
-    el("em-root").style.backgroundColor = nudged <= 0 ? "" : nudged % 2 ? "rgba(0, 0, 0, 0.004)" : "rgba(0, 0, 0, 0.008)";
-    if (nudged > 0) requestAnimationFrame(paint);
+    for (var k in WIPES) if (WIPES.hasOwnProperty(k) && WIPES[k].left) {
+      var n = --WIPES[k].left;
+      el("em-wipe-" + k).style.backgroundColor = !n ? "" : n % 2 ? "rgba(0, 0, 0, 0.004)" : "rgba(0, 0, 0, 0.008)";
+      if (!n) WIPES[k].box = boxOf(WIPES[k]);
+    }
+    if (WIPES.icon.left || WIPES.card.left) requestAnimationFrame(paint);
   }
   function watchPaint() {
     var root = el("em-root");
+    function part(t) { return up2(t, "em-bubble") ? "icon" : "card"; }
+    function mouse(e) { if (e.target !== root && e.target.id !== "em-capture") nudge(part(e.target)); }
     if (typeof MutationObserver === "function") new MutationObserver(function (list) {
-      for (var i = 0; i < list.length; i++) if (list[i].target !== root || list[i].attributeName === "class") { nudge(); return; }
-    }).observe(root, { childList: true, characterData: true, attributes: true, subtree: true });
-    root.addEventListener("mouseover", nudge); root.addEventListener("mouseout", nudge);
+      for (var i = 0, n = { icon: 0, card: 0 }, m, k; i < list.length; i++) {
+        m = list[i];
+        if (/^em-(wipe|capture)/.test(m.target.id || "")) continue;
+        k = part(m.target);
+        if (m.type !== "attributes") n[k] = Math.max(n[k], 3);              // new text: the next one follows soon anyway
+        else if (m.oldValue !== m.target.getAttribute(m.attributeName)) {   // written again as it was: nothing to paint
+          n[k] = 8;
+          if (m.target === root) n.icon = n.card = 8;
+        }
+      }
+      for (k in n) if (n[k]) nudge(k, n[k]);
+    }).observe(root, { childList: true, characterData: true, attributes: true, attributeOldValue: true, subtree: true });
+    root.addEventListener("mouseover", mouse); root.addEventListener("mouseout", mouse);
   }
 
   // ------------------------------------------------------------ drawing the card
   function render() {
     var ok = !!(S && S.connected), a = ok && S.aircraft, ap = ok && (S.airport || S.rescue && { icao: "" }), n = S ? S.units.length : 0, b = el("em-bubble");
-    b.classList.toggle("idle", !open && !n && !(S && S.rescue && S.rescue.boats.concat(S.rescue.search, S.rescue.medical).length) && !(S && S.evac && S.evac.stage));
+    var ev = S && S.events.active, news = !!(ev && S.events.unseen);
+    b.classList.toggle("idle", !open && !news && !n && !(S && S.rescue && S.rescue.boats.concat(S.rescue.search, S.rescue.medical).length) && !(S && S.evac && S.evac.stage));
     b.classList.toggle("busy", n > 0);
     b.classList.toggle("error", !S);
-    var ev = S && S.events.active, news = !!(ev && S.events.unseen);
     b.classList.toggle("alert", news);
     b.classList.toggle("s3", news && ev.sev === 3);
-    if (news) b.classList.remove("idle");
     show(el("em-tabdot"), !!ev);
     renderPeek(ev, news);
     show(el("em-count"), n > 0 && !open);
@@ -180,7 +209,7 @@
       if (seen !== asked) { save("MSFSEM_RESET", asked); if (seen !== null) { save("MSFSEM_POS", { x: 0.03, y: 0.36 }); scale(); } }
     }
     if (!open) return;
-    el("em-dot").className = "em-dot" + (ok && ap ? " on" : !S ? " err" : "");
+    el("em-dot").classList.toggle("on", !!(ok && ap)); el("em-dot").classList.toggle("err", !S);
     text("em-where", !S ? "Companion not running" : !ok ? "Waiting for the simulator" : !ap && !S.rescue ? "No airport nearby" :
       (S.water ? "On the water" : S.wild ? "Away from any airport" : ap.icao) + (a && a.stand && a.stopped && !S.water && !S.wild ? ", " + a.stand : "") + (a && a.ground && !a.stopped ? ", taxiing" : a && !a.ground ? ", in flight" : "") + (S.standby ? ", services waiting for you" : ""));
     renderRemake();
@@ -270,7 +299,7 @@
     }
     for (i = 0; i < S.units.length; i++) if (S.units[i].left > 5) way++;
     u = S.units.length;
-    if (!full()) return { c: "s1", h: '<div class="em-peek-title">Nothing going on</div><div class="em-peek-text">' + (S.events.planned ? "Planned: " + esc(S.events.planned.what) + ", " + esc(S.events.planned.label.toLowerCase()) : esc(calmText(S.events)) || RATE[S.events.rate]) +
+    if (!full()) return { c: "s1", h: '<div class="em-peek-title">Nothing going on</div><div class="em-peek-text">' + (S.events.planned.length ? "Planned: " + esc(planText(S.events.planned)) : esc(calmText(S.events)) || RATE[S.events.rate]) +
       '</div><div class="em-row"><div class="em-btn primary grow" data-pk="event">Start an event</div></div>' };
     h = S.medical ? S.medical.stage + (S.medical.how === "ground" || !S.medical.count ? "" : ", " + S.medical.left + " of " + S.medical.count + " still on board") : S.salute ? { on: "Water salute", ready: "Salute ready: taxi slowly ahead", moving: "Salute trucks on their way" }[S.salute] :
       u ? (S.mission && PHASES[S.mission.phase] || "Vehicles out") : S.standby ? "Meeting you after landing" : "Nothing going on";
@@ -284,7 +313,7 @@
     return { c: "s1", h: h + '<div class="em-row">' + b.join("") + "</div>" };
   }
   function renderPeek(a, news) {
-    var p = el("em-peek"), key = talkKey(a), b, W, x, v;
+    var p = el("em-peek"), key = talkKey(a), v;
     if (open) peek = null;
     else if (news && key !== peekSeen && (!peek || peek.key !== key)) { peek = { mode: "news", key: key }; armPeek(); }
     else if (peek && peek.mode === "hand" && peek.key !== key) { peek.key = key; armPeek(); }       // an answer was given, or the story went on
@@ -293,8 +322,11 @@
     v = peekBody(a);
     if (p.className !== v.c) p.className = v.c;
     html(p, v.h);
-    b = el("em-bubble"); W = window.innerWidth; x = b.offsetLeft + b.offsetWidth + 12;
-    if (x + p.offsetWidth > W - 6) x = b.offsetLeft - p.offsetWidth - 12;
+    placePeek();
+  }
+  function placePeek() {                                         // beside the icon, also while that is dragged
+    var p = el("em-peek"), b = el("em-bubble"), w = p.offsetWidth, x = b.offsetLeft + b.offsetWidth + 12;
+    if (x + w > window.innerWidth - 6) x = b.offsetLeft - w - 12;
     p.style.left = Math.max(6, x) + "px";
     p.style.top = Math.max(6, Math.min(window.innerHeight - p.offsetHeight - 6, b.offsetTop)) + "px";
   }
@@ -353,7 +385,17 @@
     }
     html(el("em-wait"), h);
   }
-  var WHEN = [["now", "Now"], ["10", "10 min"], ["30", "30 min"], ["60", "1 hour"], ["180", "3 hours"], ["c", "Climb"], ["r", "Cruise"], ["d", "Descent"], ["i", "Taxiing in"], ["p", "Parked"]];
+  var WHEN = [["now", "Now"], ["10", "10 min"], ["30", "30 min"], ["60", "1 hour"], ["180", "3 hours"]];
+  var PARTS = [["g", "At the gate"], ["o", "Taxiing out"], ["h", "On the runway"], ["c", "Climb"], ["r", "Cruise"], ["d", "Descent"], ["i", "Taxiing in"], ["p", "Parked"]];
+  var SEVS = [[1, "Minor"], [2, "Urgent"], [3, "Emergency"]];
+  function planText(p) { return p.length > 1 ? p.length + " events" : p.length ? p[0].what + ", " + p[0].label.toLowerCase() : ""; }
+  /* the stories that can come: of this kind (or any), as serious as the pilot wants them. A story picked by its name always can. */
+  function stories(cat, id) {
+    var out = [], k, i, l, off = S && S.events.off_sev || [];
+    for (k in STORIES) if (STORIES.hasOwnProperty(k) && (!cat || k === cat)) for (l = STORIES[k].list, i = 0; i < l.length; i++) if (id ? l[i][0] === id : off.indexOf(l[i][3]) < 0) out.push(l[i]);
+    return out;
+  }
+  function partsOf(l) { for (var o = "", i = 0; i < PARTS.length; i++) for (var j = 0; j < l.length; j++) if (l[j][2].indexOf(PARTS[i][0]) >= 0) { o += PARTS[i][0]; break; } return o; }
   var LADDER = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 33, 40, 50, 66, 80, 100];
   function every(p) { var h = 100 / p; return h <= 1.05 ? "about one every hour" : "about one every " + (h < 10 ? (Math.round(h * 10) / 10) : Math.round(h)) + " hours"; }
   var RATE = { off: "Only the events you plan.", rare: "About one every 20 hours of running time.", normal: "About one every 8 hours of running time.",
@@ -376,7 +418,7 @@
       '</span><div class="em-row"><div class="em-btn primary grow" data-cars="show">Open the settings</div><div class="em-btn" data-cars="no">Not now</div></div></div>');
   }
   function renderEvents() {
-    var E = S.events, a = E.active, h = "", i, k, on, l;
+    var E = S.events, a = E.active, h = "", i, k, on, l, p;
     renderWait(a);
     renderNoCars(a);
     show(el("em-event"), !!a || !!S.standby); show(el("em-event-off"), !a);
@@ -414,11 +456,18 @@
     show(el("em-ev-later"), !!E.later);
     seg("em-rate", "data-rate", E.rate);
     show(el("em-rate-custom"), E.rate === "custom"); show(el("em-pct-row"), E.rate !== "off"); text("em-pct", E.pct + "%");
-    text("em-rate-hint", E.rate === "off" ? RATE.off : "A " + E.pct + "% chance per hour of running time: " + every(E.pct) + "." + (E.possible ? E.possible.left ? " Some parts of the flight or kinds of events are switched off: " + E.possible.left + " of " + E.total + " stories left." : " But every part of the flight or every kind is switched off in the settings, so nothing comes by chance." : ""));
+    var off = E.off_sev || [], P = E.planned;
+    text("em-rate-hint", E.rate === "off" ? RATE.off : "A " + E.pct + "% chance per hour of running time: " + every(E.pct) + "." + (E.possible ? E.possible.left ? " With what is switched off, " + E.possible.left + " of " + E.total + " stories are left." : " But with what is switched off no story is left, so nothing comes by chance." : "") +
+      (off.indexOf(1) >= 0 && off.indexOf(3) < 0 && E.max3 !== null && E.possible && E.possible.left ? " Emergencies by chance: " + (E.max3 ? "at most " + E.max3 : "none") + " in one flight, see the settings page." : ""));
+    for (h = "", i = 0; i < SEVS.length; i++) h += '<div class="em-chip' + (off.indexOf(SEVS[i][0]) < 0 ? " on" : "") + '" data-evsev="' + SEVS[i][0] + '">' + SEVS[i][1] + "</div>";
+    html(el("em-ev-sev"), h);
     h = '<div class="em-chip' + (evCat ? "" : " on") + '" data-evcat="">Anything</div>';
-    for (k in STORIES) if (STORIES.hasOwnProperty(k)) h += '<div class="em-chip' + (k === evCat ? " on" : "") + '" data-evcat="' + k + '">' + esc(STORIES[k].name) + "</div>";
+    for (k in STORIES) if (STORIES.hasOwnProperty(k)) h += '<div class="em-chip' + (k === evCat ? " on" : "") + (stories(k).length ? "" : " dim") + '" data-evcat="' + k + '">' + esc(STORIES[k].name) + "</div>";
     html(el("em-ev-cats"), h);
-    l = evCat && STORIES && STORIES[evCat] ? STORIES[evCat].list : [];
+    l = evCat ? stories(evCat) : [];
+    for (k = false, i = 0; i < l.length; i++) if (l[i][0] === evId) k = true;
+    if (!k) evId = "";                                           // it is not in the list any more
+    evPage = Math.max(0, Math.min(evPage, Math.ceil(l.length / 9) - 1));
     show(el("em-ev-list"), !!l.length);
     if (l.length) {
       h = '<div class="em-chip' + (evId ? "" : " on") + '" data-evid="">Surprise me</div>';
@@ -429,9 +478,19 @@
     }
     for (h = "", i = 0; i < WHEN.length; i++) h += '<div class="em-chip' + (WHEN[i][0] === evWhen ? " on" : "") + '" data-evwhen="' + WHEN[i][0] + '">' + WHEN[i][1] + "</div>";
     html(el("em-ev-when"), h);
-    text("em-ev-go", E.planned ? "Planned: " + E.planned.what + ", " + E.planned.label.toLowerCase() : evWhen === "now" ? "Start it now" : "Plan it");
-    el("em-ev-go").classList.toggle("off", !!E.planned);
-    show(el("em-ev-cancel"), !!E.planned);
+    var can = partsOf(stories(evCat, evId));
+    for (h = "", k = "", i = 0; i < PARTS.length; i++) {
+      p = PARTS[i][0];
+      if (evParts.indexOf(p) >= 0 && can.indexOf(p) >= 0) k += p;
+      h += '<div class="em-chip' + (k.indexOf(p) >= 0 ? " on" : "") + (can.indexOf(p) >= 0 ? "" : " dim") + '" data-evpart="' + p + '">' + PARTS[i][1] + "</div>";
+    }
+    evParts = k;
+    html(el("em-ev-parts"), h);
+    text("em-ev-go", evWhen === "now" ? "Start it now" : evWhen ? "Plan it" : evParts.length > 1 ? "Plan " + evParts.length + " events" : evParts ? "Plan it" : "Choose when");
+    el("em-ev-go").classList.toggle("off", !evWhen && !evParts);
+    for (h = "", i = 0; i < P.length; i++)
+      h += '<div class="em-alt"><div class="grow">' + esc(P[i].what) + "</div><span>" + esc(P[i].label.charAt(0).toUpperCase() + P[i].label.slice(1)) + '</span><b class="em-x" data-unplan="' + P[i].n + '" title="Cancel this one">' + CROSS + "</b></div>";
+    html(el("em-ev-plans"), h + (P.length > 1 ? '<div class="em-links"><span data-unplan="0">Cancel all of them</span></div>' : ""));
     for (h = "", i = 0; i < Math.min(4, E.log.length); i++)
       h += '<div class="em-alt"><div class="grow">' + esc(E.log[i].title) + "</div><span>" + since(E.log[i].time) + "</span></div>";
     html(el("em-ev-log"), h + '<div class="em-more" data-hist="1">All of them, with the conversations (in the browser)</div>');
@@ -444,6 +503,7 @@
     for (k in f) if (f.hasOwnProperty(k) && !f[k].out) n++;
     return n;
   }
+  function count(o) { var n = Object.keys(o || {}).length; return n ? n + " moved" : ""; }
   function renderFolds() {
     var t = S.stairs, E = S.events, n = 0, k, i, f, s = document.querySelectorAll(".em-sec");
     for (k in S.hoses) if (S.hoses.hasOwnProperty(k)) n++;
@@ -451,7 +511,7 @@
     var v = { rescue: S.rescue ? helping() ? helpText() : "none called" : "", med: S.jobs && S.jobs.length ? S.jobs.length + (S.jobs.length > 1 ? " crews at work" : " crew at work") : "", fire: burning() ? burning() + " burning" : "", evac: !ev ? "" : ev.stage === "waiting" ? "waiting" : ev.stage === "packing" ? "packing up" : ev.out + " of " + ev.count + " out",
               units: names(chosen()) || "none", hoses: n ? n + " on" : "off", salute: S.salute ? { on: "water on", ready: "ready", moving: "trucks on the way" }[S.salute] : "",
               stairs: t.h.toFixed(1) + " / " + t.d.toFixed(1) + " / " + t.f.toFixed(1), rate: E.rate === "custom" ? E.pct + "% per hour" : E.rate.charAt(0).toUpperCase() + E.rate.slice(1),
-              plan: E.planned ? E.planned.what + ", " + E.planned.label.toLowerCase() : "", past: E.log.length ? "" : "none yet" };
+              spots: count(S.spots), slides: count(S.slides), plan: planText(E.planned), past: E.log.length ? "" : "none yet" };
     for (i = 0; i < s.length; i++) {
       k = s[i].getAttribute("data-sec"); f = folded(k);
       s[i].classList.toggle("open", !f);
@@ -614,13 +674,44 @@
     if (F.spot) h += '<div class="em-chip ' + (F.spot.out ? "go" : F.spot.wet ? "wet" : "hot") + '" data-fire="spot">' + esc(F.spot.name) + "</div>";
     html(el("em-fires"), h);
     show(el("em-fire-row"), burning() > 0);
+    renderSpots();
+  }
+  /* where the fires and the slides sit on this aircraft: moved by hand, remembered by the program */
+  var spot_ = "", door_ = "all", lit_ = {};
+  function signed(v) { return (v > 0 ? "+" : "") + (Math.round(v * 100) / 100); }
+  function spotKey(t) {                                          // left and right, and engines of the same distance, share their correction: see pair() in companion/aircraft.py
+    var n = (S.aircraft || {}).n_engines || 0, i;
+    if (/_[lr]$/.test(t)) return t.slice(0, -2);
+    if (/^eng_/.test(t)) { i = +t.slice(4); return "eng_" + Math.min(i, n + 1 - i); }
+    return t;
+  }
+  function renderSpots() {
+    var C = MAP && MAP.craft, T = {}, t, k, h = "", F = S.fires || {}, own = S.spots || {}, v;
+    if (C) { for (t in C.targets) if (!/^gnd/.test(t)) T[t] = C.targets[t].name; for (t in C.leaks || {}) T[t] = C.leaks[t].name; }
+    if (!T[spot_]) spot_ = "";
+    for (t in F) if (T[t] && !F[t].out && !lit_[t]) spot_ = t;     // the one that has just been lit
+    for (lit_ = {}, t = 0, k = Object.keys(F); t < k.length; t++) if (!F[k[t]].out) lit_[k[t]] = 1;
+    if (!spot_) for (t in T) { spot_ = t; break; }
+    for (t in T) h += '<div class="em-chip' + (t === spot_ ? " on" : "") + '" data-spotkey="' + t + '">' + esc(T[t]) + (own[spotKey(t)] ? ", moved" : "") + "</div>";
+    html(el("em-spots"), h);
+    v = own[spotKey(spot_)] || { f: 0, r: 0, h: 0 };
+    text("em-s-f", signed(v.f)); text("em-s-r", signed(v.r)); text("em-s-h", signed(v.h));
+    text("em-s-out", /^(apu|gear_n|gear_c)/.test(spot_) ? "To the right" : "Outwards");
+    show(el("em-s-row"), !!own[spotKey(spot_)]);
+    var D = S.slides || {}, all = ["all"].concat(S.exits_all || []);
+    if (all.indexOf(door_) < 0) door_ = "all";
+    for (h = "", k = 0; k < all.length; k++) h += '<div class="em-chip' + (all[k] === door_ ? " on" : "") + '" data-door="' + esc(all[k]) + '">' + esc(all[k] === "all" ? "All doors" : all[k].charAt(0).toUpperCase() + all[k].slice(1)) + (D[all[k]] ? ", moved" : "") + "</div>";
+    html(el("em-doors"), h);
+    v = D[door_] || { f: 0, r: 0, h: 0 };
+    text("em-d-f", signed(v.f)); text("em-d-r", signed(v.r)); text("em-d-h", signed(v.h));
+    show(el("em-d-row"), !!D[door_]);
   }
   var evSide = "auto", evCount = 0;
   function renderEvac() {
     var v = S.evac, a = S.aircraft || {}, go = el("em-evac-go"), n = S.seats || 0;
     show(el("em-evac-opts"), !v);
-    text("em-evac-hint", (S.cargo ? "Cargo flight: only the crew leaves. " : "") + (S.water ? "You are on the water: a slide opens at every door above it. Once everybody is out, the slides come off and float as rafts, with people on them, on the wings and in the water." : "Slides come out at every door that is safe, and people run to a meeting point. " + (S.cargo ? "" : "A bus takes them away if you call one in Dispatch. ")) +
-      (a.engines ? "Shut the engines down first." : ""));
+    text("em-evac-hint", (S.cargo ? "Cargo flight: only the crew leaves. " : "") + (S.water ? "You are on the water: a slide opens at every door above it. Once everybody is out, the slides come off and float as rafts, with people on them, on the wings and in the water." : "Slides come out at every door that is safe, and people run to a meeting point. " + (S.cargo ? "" : S.wild || S.config && S.config.buses === false ? "A bus takes them away if you call one in Dispatch. " : "Buses fetch them once every fire is out. ")) +
+      (a.engines ? "Shut the engines down first. If they cannot be shut down, everybody leaves at the end of the aircraft that is away from them." : ""));
     seg("em-evac-side", "data-eside", evSide); seg("em-evac-count", "data-ecount", String(evCount));
     show(el("em-evac-count"), !S.cargo); show(el("em-evac-who"), !S.cargo);
     text("em-evac-all", "Everybody" + (n ? " (" + n + ")" : ""));
@@ -628,6 +719,7 @@
     if (v) html(el("em-evac-steps"), esc(v.text) + (v.exits ? "<span>" + esc("Doors: " + v.exits.join(", ") + (v.closed.length ? ". Not used: " + v.closed.join(", ") : "")) + "</span>" : "") +
       (v.count ? '<div class="em-bar"><i style="width:' + Math.round(v.out / v.count * 100) + '%"></i></div>' : ""));
     text("em-evac-go", !v ? "Evacuate the aircraft" : v.stage === "waiting" ? "Cancel the evacuation" : v.stage === "packing" ? "Packing up" : v.water ? "Take the rafts and the people away" : "Pack the slides up");
+    show(el("em-evac-rear"), !!v && !!v.rear);
     go.classList.toggle("primary", !v); go.classList.toggle("off", !v && !a.ground || !!v && v.stage === "packing");
   }
   function renderWater() {
@@ -727,14 +819,21 @@
   function drawMap() {
     var box = el("em-mapbox"), cv = el("em-map"), w = box.offsetWidth, h = box.offsetHeight, g = cv.getContext("2d"), a = S.aircraft, i, k, q;
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-    nudge(); g.clearRect(0, 0, w, h);
+    nudge("card"); g.clearRect(0, 0, w, h);
     if (!MAP || !a) return;
-    var own = a, far0 = a.x * a.x + a.y * a.y > 6e7;
+    var own = a, bare = MAP.bare, far0 = !bare && a.x * a.x + a.y * a.y > 6e7;
     if (pan || far0) a = { x: pan ? pan.x : 0, y: pan ? pan.y : 0, hdg: own.hdg };       // moved by hand, or the aircraft is still far out
     view = { x: a.x, y: a.y, s: w / SPANS[zoom], w: w, h: h };
     var light = PAL.light, s = w / SPANS[zoom], X = function (x) { return w / 2 + (x - view.x) * s; }, Y = function (y) { return h / 2 - (y - view.y) * s; };
     var far = SPANS[zoom] * 0.9;
     g.lineCap = "butt";
+    var STEP = [1000, 500, 200, 100, 100, 50, 20][zoom];
+    if (bare) {                                                 // no airport: squares to see how far everything is
+      g.strokeStyle = PAL.stand; g.lineWidth = 1; g.beginPath();
+      for (i = Math.ceil((view.x - w / 2 / s) / STEP) * STEP; X(i) < w; i += STEP) { g.moveTo(X(i), 0); g.lineTo(X(i), h); }
+      for (i = Math.ceil((view.y - h / 2 / s) / STEP) * STEP; Y(i) > 0; i += STEP) { g.moveTo(0, Y(i)); g.lineTo(w, Y(i)); }
+      g.stroke();
+    }
     for (i = 0; i < MAP.runways.length; i += 2) {
       q = MAP.runways[i]; k = q.hdg * Math.PI / 180;
       g.strokeStyle = PAL.runway; g.lineWidth = Math.max(3, q.w * s);
@@ -771,6 +870,17 @@
     if (S.scene) {                                              // an event with a place of its own
       g.strokeStyle = PAL.light ? "#c0392b" : "#ff7b6b"; g.lineWidth = 2; g.beginPath(); g.arc(X(S.scene.at[0]), Y(S.scene.at[1]), Math.max(7, 14 * s), 0, 6.3); g.stroke();
     }
+    if (bare) for (i = 0; i < MAP.near.length; i++) {            // which way the nearest airports are
+      q = MAP.near[i]; k = q.brg * Math.PI / 180;
+      if (i && Math.cos(k - MAP.near[0].brg * Math.PI / 180) > 0.86 || i > 1 && Math.cos(k - MAP.near[1].brg * Math.PI / 180) > 0.86) continue;       // the same way as a nearer one
+      var ex = Math.sin(k), ey = -Math.cos(k), m = Math.min((w / 2 - h / 9) / Math.max(0.01, Math.abs(ex)), (h / 2 - h / 16) / Math.max(0.01, Math.abs(ey)));
+      g.fillStyle = PAL.muted; g.fillText(q.icao + " " + Math.max(1, Math.round(q.nm * 1.852)) + " km", w / 2 + ex * m, h / 2 + ey * m);
+      m -= h / 9;
+      g.beginPath(); g.moveTo(w / 2 + ex * (m + 7), h / 2 + ey * (m + 7)); g.lineTo(w / 2 + ex * m - ey * 5, h / 2 + ey * m + ex * 5); g.lineTo(w / 2 + ex * m + ey * 5, h / 2 + ey * m - ex * 5); g.closePath(); g.fill();
+    }
+    var E = S.evac && S.evac.at || [];                          // where the passengers wait
+    g.fillStyle = light ? "#1f8a62" : "#4fd1a1";
+    for (i = 0; i < E.length; i++) { g.beginPath(); g.arc(X(E[i][0]), Y(E[i][1]), Math.max(4, 5 * s), 0, 6.3); g.fill(); }
     a = own;
     var r = a.hdg * Math.PI / 180, P = function (f, rt) { return [X(a.x + Math.sin(r) * f + Math.cos(r) * rt), Y(a.y + Math.cos(r) * f - Math.sin(r) * rt)]; }, c = MAP.craft;
     g.fillStyle = PAL.accent;
@@ -793,7 +903,8 @@
       g.moveTo(x + sn * L, y - cs * L); g.lineTo(x + cs * W - sn * L, y + sn * W + cs * L); g.lineTo(x - cs * W - sn * L, y - sn * W + cs * L);
       g.closePath(); g.fill(); g.stroke();
     }
-    text("em-map-hint", picking ? "Tap a straight taxiway for the salute" : MAP.route && MAP.route.length > 1 ? "Green: your route from GateFinder" : S.scene ? "Red ring: " + S.scene.what : S.units.length ? S.units.length + " vehicles" : "");
+    text("em-map-hint", picking ? "Tap a straight taxiway for the salute" : MAP.route && MAP.route.length > 1 ? "Green: your route from GateFinder" : S.scene ? "Red ring: " + S.scene.what : E.length ? "Green: where the passengers wait" :
+      (bare ? "One square: " + STEP + " m" + (S.units.length ? ", " : "") : "") + (S.units.length ? S.units.length + " vehicles" : ""));
   }
 
   // ------------------------------------------------------------ layout: icon and card
@@ -802,6 +913,7 @@
     x = Math.max(0, Math.min(W - s, x)); y = Math.max(0, Math.min(H - s, y));
     b.style.left = x + "px"; b.style.top = y + "px";
     if (persist) save("MSFSEM_POS", { x: x / W, y: y / H });
+    if (peek && !open) placePeek();
     if (!open) return;
     var cw = c.offsetWidth, ch = c.offsetHeight, cx = x + s + 12;
     if (cx + cw > W - 6) cx = x - cw - 12;
@@ -922,10 +1034,20 @@
       else if ((v = pick(t, "data-talk"))) act({ cmd: "config", talk: S.config.talk + +v });
       else if ((v = pick(t, "data-rate"))) { if (v !== "custom") act({ cmd: "event", do: "rate", rate: v }); }
       else if ((v = pick(t, "data-pct"))) act({ cmd: "event", do: "rate", pct: LADDER[Math.max(0, Math.min(LADDER.length - 1, LADDER.indexOf(S.events.pct) + +v))] });
-      else if ((v = pick(t, "data-evcat")) !== null) { evCat = v; evId = ""; evPage = 0; render(); replace(); }
+      else if ((v = pick(t, "data-evcat")) !== null) { if (!v || stories(v).length) { evCat = v; evId = ""; evPage = 0; render(); replace(); } }
+      else if ((v = pick(t, "data-evsev"))) {
+        p = (S.events.off_sev || []).slice(); v = +v;
+        if (p.indexOf(v) >= 0) p.splice(p.indexOf(v), 1); else if (p.length < 2) p.push(v);         // one stays on
+        act({ cmd: "event", do: "pick", sev: p }); S.events.off_sev = p; render(); replace();
+      }
+      else if ((v = pick(t, "data-evpart"))) {
+        if (evParts.indexOf(v) >= 0) evParts = evParts.replace(v, ""); else if (partsOf(stories(evCat, evId)).indexOf(v) >= 0) { evParts += v; evWhen = ""; }
+        render();
+      }
+      else if ((v = pick(t, "data-unplan"))) { act({ cmd: "event", do: "cancel", n: +v || null }); S.events.planned = +v ? S.events.planned.filter(function (q) { return q.n !== +v; }) : []; render(); replace(); }
       else if ((v = pick(t, "data-evid")) !== null) { evId = v; render(); }
-      else if ((v = pick(t, "data-evmore"))) { p = Math.ceil(STORIES[evCat].list.length / 9); evPage = (evPage + +v + p) % p; render(); replace(); }
-      else if ((v = pick(t, "data-evwhen"))) { evWhen = v; render(); }
+      else if ((v = pick(t, "data-evmore"))) { p = Math.ceil(stories(evCat).length / 9); evPage = (evPage + +v + p) % p; render(); replace(); }
+      else if ((v = pick(t, "data-evwhen"))) { evWhen = v; evParts = ""; render(); }
       else if (why(pick(t, "data-why"))) return;
       else if ((v = pick(t, "data-answer"))) act({ cmd: "event", do: "answer", i: +v });
       else if ((v = pick(t, "data-ev"))) {
@@ -937,7 +1059,11 @@
       else if ((v = pick(t, "data-resc"))) { p = v.split(":"); resc[p[0]] = Math.max(0, Math.min(+p[2], resc[p[0]] + +p[1])); render(); }
       else if ((v = pick(t, "data-med"))) { medN = Math.max(1, Math.min(4, medN + +v)); render(); }
       else if ((v = pick(t, "data-how"))) { medHow = v; render(); replace(); }
-      else if ((v = pick(t, "data-tune"))) { p = v.split(":"); v = { cmd: "tune" }; v[p[0]] = +p[1]; act(v); }
+      else if ((v = pick(t, "data-spotkey"))) { spot_ = v; renderSpots(); }
+    else if ((v = pick(t, "data-door"))) { door_ = v; renderSpots(); }
+    else if ((v = pick(t, "data-spot"))) { p = v.split(":"); v = { cmd: "spot", target: spot_ }; v[p[0]] = +p[1]; act(v); }
+    else if ((v = pick(t, "data-slide"))) { p = v.split(":"); v = { cmd: "slide", door: door_ }; v[p[0]] = +p[1]; act(v); }
+    else if ((v = pick(t, "data-tune"))) { p = v.split(":"); v = { cmd: "tune" }; v[p[0]] = +p[1]; act(v); }
       else if ((v = pick(t, "data-zoom"))) { zoom = Math.max(0, Math.min(SPANS.length - 1, zoom + +v)); remember(); render(); }
       else if ((v = pick(t, "data-sw"))) { p = { cmd: "config" }; p[v] = !S.config[v]; act(p); }
       else if ((v = pick(t, "data-scale"))) sendLook({ scale: LOOK.scale + +v });
@@ -960,8 +1086,11 @@
       else act({ cmd: "salute", where: place_ });
     });
     tap(el("em-center"), function () { pan = null; render(); });
-    tap(el("em-ev-go"), function () { if (S && !S.events.planned) act({ cmd: "event", do: "plan", when: evWhen, cat: evCat, id: evId || null }); });
-    tap(el("em-ev-cancel"), function () { act({ cmd: "event", do: "cancel" }); });
+    tap(el("em-ev-go"), function () {
+      if (!S || !evWhen && !evParts) return;
+      act({ cmd: "event", do: "plan", when: evWhen || evParts, cat: evCat, id: evId || null });
+      if (evWhen !== "now") { evWhen = evParts = ""; render(); }         // a second tap does not plan it twice, nor start one now
+    });
     tap(el("em-peek"), function (e) {
       var v = pick(e.target, "data-answer"), a = S && S.events.active;
       if (v !== null) { peek = { mode: "hand", key: talkKey(a) }; peekSeen = peek.key; armPeek(); act({ cmd: "event", do: "answer", i: +v }); return; }
@@ -998,6 +1127,9 @@
     mapMouse();
     tap(el("em-water-off"), function () { act({ cmd: "water_off" }); });
     tap(el("em-fire-off"), function () { act({ cmd: "fire", on: false }); });
+  tap(el("em-s-back"), function () { act({ cmd: "spot", target: spot_, back: true }); });
+  tap(el("em-d-back"), function () { act({ cmd: "slide", door: door_, back: true }); });
+  tap(el("em-evac-rear-go"), function () { act({ cmd: "evacuate", rear: true }); });
     tap(el("em-board"), function () {
       if (!S || el("em-board").classList.contains("off")) return;
       var J = S.jobs || [], i;

@@ -61,6 +61,7 @@
         <label class="row"><span class="grow">Enter the runway if I stop on it after landing</span><span class="switch"><input type="checkbox" data-c="runway_entry"><i></i></span></label>
         <label class="row"><span class="grow">Boats and helicopters come by themselves <small>when you evacuate on the water or on land away from an airport</small></span><span class="switch"><input type="checkbox" data-c="rescue"><i></i></span></label>
         <label class="row"><span class="grow">A TV team comes to an evacuation <small>one or two minutes after your order, not on the water</small></span><span class="switch"><input type="checkbox" data-c="news"><i></i></span></label>
+        <label class="row"><span class="grow">Buses fetch the passengers after an evacuation <small>at an airport, two minutes after everybody is safe and every fire is out, unless you sent some</small></span><span class="switch"><input type="checkbox" data-c="buses"><i></i></span></label>
 <label class="row"><span class="grow">Show flames and smoke when an event has a fire <small>on the engine, wing, wheels or APU, or on the ground. It burns until water has been on it</small></span><span class="switch"><input type="checkbox" data-c="flames"><i></i></span></label>
         <label class="row"><span class="grow">Show them in the air too <small>a test: fire, smoke and leaking fuel behind the aircraft in flight. They may tremble or lag a little</small></span><span class="switch"><input type="checkbox" data-c="air"><i></i></span></label>
         <div class="row"><span>Distance behind me (m)</span><input type="range" min="20" max="120" step="2" data-r="gap"><b></b></div>
@@ -119,6 +120,7 @@
       <div class="card">
         <h2>What may come by chance <span class="muted" id="offN"></span></h2>
         <p class="muted">Switch off what you do not want. What you start yourself in the panel always works.</p>
+        <b class="small">How serious <span class="muted">also for what you plan as "Anything" or "Surprise me"</span></b><div class="chips" id="offSev"></div>
         <b class="small">Parts of the flight</b><div class="chips" id="offPh"></div>
         <b class="small">Kinds of events</b><div class="chips" id="offCat"></div>
         <button class="ghost" id="offNone" hidden>Everything on again</button>

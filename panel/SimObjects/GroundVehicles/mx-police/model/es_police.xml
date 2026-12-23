@@ -12,6 +12,8 @@
 		<Component ID="ES_FLASH_A" Node="ES_FLASH_A"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:SIMULATION TIME, second) 3.3 * 0.0 + 1 % 0.5 &lt; if{ 40 } els{ 0.1 }</EMISSIVE_CODE></UseTemplate></Component>
 		<Component ID="ES_FLASH_B" Node="ES_FLASH_B"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:SIMULATION TIME, second) 3.3 * 0.5 + 1 % 0.5 &lt; if{ 40 } els{ 0.1 }</EMISSIVE_CODE></UseTemplate></Component>
 		<Component ID="ES_Cab"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Cab</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>70</ANIM_LAG><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 * near 10 % 1 / flr 2 % 0.5 &gt; if{ 100 } els{ 0 }</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_LOAD_A" Node="ES_LOAD_A"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 100 * near 10 % 0.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_LOAD_B" Node="ES_LOAD_B"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 100 * near 10 % 1.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
 		<Component ID="ES_CREW" Node="ES_CREW"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 * near 10 % 4 &lt;</VISIBILITY_CODE></UseTemplate></Component>
 	</Behaviors>
 </ModelInfo>

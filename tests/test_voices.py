@@ -53,6 +53,16 @@ for x in d.all:
 check(n > 3500 and not book.unknown, f"every story can be spoken: {n} sentences, unknown words: {sorted(book.unknown)[:8]}")
 long = max(len(p) for v in book.say.values() for p in v.values())
 check(long < 500, f"no sentence is too long for the voice ({long})")
+runs, most, fast, odd = 0, 0, 0.0, 0
+for x in d.all:
+    for who in ("First officer", "Fire chief", "Purser", "Dispatch"):
+        text = d.fill(x["text"], {**d.words(), "what": x["title"]})
+        lang = voices.ROLES[who][1]
+        parts = [(book.one(s, lang), s.endswith("!") and x["sev"] > 1) for s in voices.sentences(text)]
+        say = voices.breath(parts, *voices.manner(who, x["sev"]), text)
+        runs, most, fast = runs + 1, max([most] + [len(p[0]) for p in say]), max([fast] + [p[1] for p in say])
+        odd += " ".join(p[0] for p in say) != " ".join(p for p, _ in parts) or any(p[2] != 1.0 for p in say)
+check(most < 450 and not odd and 1.2 < fast < 1.4, f"whole messages in one breath, nothing lost: {runs}, the longest {most} signs, the fastest {fast:.2f}")
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     fake = Path(tmp) / "fake.py"
