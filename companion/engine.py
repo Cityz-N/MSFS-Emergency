@@ -10,13 +10,17 @@ from pathlib import Path
 
 import airport
 import geo
+import look
 from geo import Path as Route
 from ditching import SLOW, Ditching
+import cast
+from chatter import Chatter
 from evacuation import Evacuation
 from hazards import Fires
 from lines import Lines
+from news import News
 from people import Obj, Person
-from planner import MARGIN, Obstacles, plan
+from planner import MARGIN, Obstacles, plan, room_behind
 from rescue import Rescue
 
 DATA = Path(__file__).resolve().parent / "data"
@@ -34,12 +38,13 @@ KINDS = {
     "hazmat": dict(name="Hazmat truck", title="MX Hazmat Truck", len=9.6, vmax=22),
     "engineer": dict(name="Engineers", title="MX Service Van", len=5.8, vmax=20),
     "bus": dict(name="Passenger bus", title="MX Passenger Bus", len=10.4, vmax=14),
+    "tv": dict(name="TV van", title="MX TV Van", len=7.4, vmax=21),
     "stairs": dict(name="Stairs", title="MX Stairs", len=8.0, vmax=8),
 }
-AT_AIRPORTS = ("ops", "engineer")        # they do not leave it: nobody of them comes to open country
+AT_AIRPORTS = ("ops", "engineer")        # they do not leave it: nobody of them comes to open country. Nor do the airport's fire trucks: the city's come instead
 MOST = 32               # vehicles at once, shared freely between the kinds; the stairs do not count
-ORDER = ["crash", "engine", "ambulance", "police", "command", "hazmat", "ops", "engineer", "bus", "stairs"]
-OWN = {"engine", "ambulance", "police", "command", "hazmat", "engineer", "bus"}         # our own models: doors that open, and a crew inside
+ORDER = ["crash", "engine", "ambulance", "police", "command", "hazmat", "ops", "engineer", "bus", "tv", "stairs"]
+OWN = {"engine", "ambulance", "police", "command", "hazmat", "engineer", "bus", "tv"}         # our own models: doors that open, and a crew inside
 CAB, REAR, OUTSIDE = 1, 2, 4                                # what they show, behind the comma of their state, see build/fleet.py
 WALKERS = ("engineer", "hazmat")                            # their crews walk up to the aircraft once its engines are off
 #         person, name in sentences, vehicle, its name, where it goes
@@ -56,7 +61,7 @@ STUCK = 90.0            # seconds without anything moving, until they carry on a
 #         siren and its pitch: elsewhere, and in North America
 SIRENS = {"crash": (("fire", 1.0), ("wail", 0.92)), "engine": (("pinpon", 1.0), ("wail", 1.06)), "ambulance": (("ambulance", 1.0), ("yelp", 1.0)),
           "police": (("police", 1.0), ("yelp", 1.14)), "command": (("hilo", 1.0), ("wail", 1.18)), "hazmat": (("pinpon", 0.94), ("wail", 1.0))}
-MOTORS = {"crash": ("truck", 0.8), "engine": ("truck", 0.95), "hazmat": ("truck", 1.0), "bus": ("truck", 0.9), "ambulance": ("truck", 1.15), "stairs": ("truck", 1.25),
+MOTORS = {"crash": ("truck", 0.8), "engine": ("truck", 0.95), "hazmat": ("truck", 1.0), "bus": ("truck", 0.9), "ambulance": ("truck", 1.15), "tv": ("truck", 1.2), "stairs": ("truck", 1.25),
           "police": ("car", 1.5), "command": ("car", 1.4), "ops": ("car", 1.35), "engineer": ("car", 1.2)}
 
 
@@ -89,6 +94,9 @@ class Unit:
         self.waits = None           # "plane": stopped for the aircraft; "queue": behind one that is. Never pushes through then
         self.behind = None          # who is in its way
         self.back = None            # [metres left, for whom, until]: reversing a little so that somebody else gets through first
+        self.pull = None            # [poses, metres done, seconds waited]: backs out of its place before it drives off
+        self.give, self.want = 0.0, 0.0     # by how many degrees it may stand differently from what was asked for, and what that was
+        self.forward = -1.0         # until then it does not try to reverse: there was no room
         self.retry = None           # the place it already looked for a way around to
         self.jam = 0.0              # seconds it has stood nose to nose with somebody
         self.through = -1.0         # until then, nobody holds it up
@@ -149,11 +157,11 @@ class Unit:
         self.caps = caps(self.path)
         self.task, self.label, self.done = "drive", label, done
         self.vmax = vmax or self.spec["vmax"]
-        self.goal, self.blocked, self.creep, self.side, self.later, self.back = pts[-1], 0.0, None, 0.0, None, None
+        self.goal, self.blocked, self.creep, self.side, self.later, self.back, self.pull = pts[-1], 0.0, None, 0.0, None, None, None
 
     def put(self, p, h):
         """There at once, without driving."""
-        self.path = self.follow = self.evade = self.after_evade = self.creep = self.later = None
+        self.path = self.follow = self.evade = self.after_evade = self.creep = self.later = self.pull = None
         self.hidden, self.v, self.spin, self.side, self.task = False, 0.0, 0.0, 0.0, "idle"
         self.obj.pos, self.obj.hdg, self.obj.speed, self.goal = p, h % 360, 0.0, p
 
@@ -234,7 +242,7 @@ class Engine:
         self.lacking = "The ones of MSFS were not found on this PC"        # why there are no stairs, or what to do about it
         self.native = set()                     # kinds that the simulator places itself, see NATIVE
         self.gsx = []                           # GSX passenger titles with their walk cycles
-        self.cuffed, self.vests = [], []        # the same people in handcuffs and with life vests, see passengers.py
+        self.cuffed = []                        # the same people in handcuffs, see passengers.py
         self.clock = 0.0
         self.still = 0.0
         self.ordered = 0.0
@@ -244,11 +252,11 @@ class Engine:
         d = json.loads((DATA / "stairs.json").read_text())
         self.stairs_rows, self.stairs_treads = d["rows"], {r[0]: t for r, t in zip(d["rows"], d["treads"])}
         self.config_path = config_path
-        self.config = {"livery": "", "crew": True, "autoform": True, "gap": 38, "stairs": {}, "theme": "clearway", "offset": 0.0,
-                       "sirens": True, "volume": 70, "runway_entry": True, "instant": False, "metar": True, "flames": True, "air": False, "air_lead": 1.0, "rescue": True}
+        self.config = {"livery": "", "crew": True, "autoform": True, "gap": 38, "stairs": {}, "offset": 0.0,
+                       "sirens": True, "volume": 70, "runway_entry": True, "instant": False, "metar": True, "flames": True, "air": False, "air_lead": 1.0, "rescue": True, "news": True, "talk": 80}
         if config_path and Path(config_path).exists():
             try:
-                self.config.update(json.loads(Path(config_path).read_text(encoding="utf-8")))
+                self.config.update(look.older(json.loads(Path(config_path).read_text(encoding="utf-8"))))
                 if self.config.get("shape", 1) < 2:       # stairs adjustments made while the doors were in the wrong place
                     self.config["stairs"], self.config["shape"] = {}, 2
             except ValueError:
@@ -270,6 +278,10 @@ class Engine:
         self.evac = Evacuation(self, DATA)
         self.evac.sea = Ditching(self.evac)
         self.rescue = Rescue(self)              # boats and helicopters
+        self.cast = cast.load(DATA)             # our own pilots, cabin crew and passengers
+        self.news = News(self)                  # the TV team
+        self.chatter = Chatter(self, DATA)      # what everybody says
+        self.ears = None                        # where the camera is, see ears.py
         self.looked = self.up = 0.0             # when to look next whether this is still an airport; seconds in the air after open country
         self.settled = 0.0                      # when to look next how high the doors are
         self.live = False                       # a simulator really makes the objects, which takes it a moment
@@ -337,6 +349,15 @@ class Engine:
     def effect(self, title, pos, hdg, h=0.0, state=0.0):
         """An object that is only to be looked at: flames, smoke, a slide. Whoever makes it keeps it."""
         return Obj(title, pos, hdg % 360, h, state)
+
+    def over_sea(self, f, r, h):
+        """Feet above the sea of a door sill that is h metres over level ground: on a slope, and with the aircraft tilted, the ground beside it is not
+        as high as under its middle. None: the simulator does not say."""
+        ac = self.ac or {}
+        if ac.get("alt") is None or ac.get("height") is None or ac.get("water"):
+            return None
+        up = self.craft.rise(f, r, h, ac.get("pitch", 0.0), ac.get("bank", 0.0))
+        return None if up is None else ac["alt"] + up * 3.28084
 
     def w(self, fwd, right):
         return geo.to_world(self.pos, self.hdg, fwd, right)
@@ -428,14 +449,17 @@ class Engine:
         return q[0] > c.nose - 2 or q[0] > c.wing_le - 2 and abs(q[1]) < c.span / 2 + 3
 
     def front_zone(self, start, goal=None):
-        """The ground in front of the aircraft that nobody may drive on, as a test for world points; None when the front is open, or when
-        the goal lies there (the salute). Whoever stands there now may leave: outwards, never along the nose."""
-        if not self.ac or not self.ac["ground"] or self.front_open():
+        """The ground in front of the aircraft that nobody may drive on, as a test for world points; None when the goal lies there (the salute).
+        Whoever stands there now may leave: outwards, never along the nose. Also while the aircraft cannot roll nobody passes in front of it who
+        has nothing to do there: it looks lost."""
+        if not self.ac or not self.ac["ground"] or self.front_open() and self.in_front(self.l(start)):
             return None
         far = 60.0 if self.stopped and self.at_stand() else 120.0         # at a stand the terminal is there
         if goal is not None and self.in_front(self.l(goal), far):
             return None
         f0, r0 = self.l(start)
+        if far > 100 and self.stopped:          # nor far ahead of it, unless that is where they are, or have to be
+            far = max(far, min([400.0] + [f - self.craft.nose - 15 for f, r in ((f0, r0), self.l(goal) if goal is not None else (0, 1e9)) if self.in_front((f, r), 420)]))
         inside = self.in_front((f0, r0), far)
         s = math.copysign(1, r0 if abs(r0) > 4 or goal is None else self.l(goal)[1])
 
@@ -490,7 +514,7 @@ class Engine:
             o.disc(p, r)
         return o
 
-    def arrive(self, u, goal, hdg, label, done, lead=9.0, tries=3, missed=None):
+    def arrive(self, u, goal, hdg, label, done, lead=9.0, tries=3, missed=None, give=0.0):
         """Like send, but done only once it really stands there: a drive cut short (blocked too long) is tried again.
         missed: what to do when it still could not get there; else done anyway."""
         def check():
@@ -499,15 +523,26 @@ class Engine:
             if geo.dist(u.pos, goal) <= 6.0:
                 done()
             elif tries > 0:
-                self.after(1.0, lambda: self.arrive(u, goal, hdg, label, done, lead, tries - 1, missed))
+                self.after(1.0, lambda: self.arrive(u, goal, hdg, label, done, lead, tries - 1, missed, give))
             else:
                 (missed or done)()
-        self.send(u, goal, hdg, label, check, lead=lead)
+        self.send(u, goal, hdg, label, check, lead=lead, give=give)
 
-    def send(self, u, goal, hdg, label, done=None, lead=9.0, vmax=None, strict=True):
-        """Drive a unit to a pose by road."""
+    def open_ground(self):
+        """The aircraft is on a runway or a taxiway, not between the stands: vehicles may cut across the grass. (may they, the stands to keep away from)"""
+        key = (round(self.pos[0] / 20), round(self.pos[1] / 20))
+        if getattr(self, "ground_known", (None,))[0] != (key, self.airport):
+            near = [s.pos for s in self.airport.stands if geo.dist(s.pos, self.pos) < 550]
+            self.ground_known = ((key, self.airport), (all(geo.dist(p, self.pos) > 110 for p in near), near))
+        return self.ground_known[1]
+
+    def send(self, u, goal, hdg, label, done=None, lead=9.0, vmax=None, strict=True, give=None):
+        """Drive a unit to a pose by road. give: by how many degrees it may face another way there, rather than turn a circle first."""
         self.recall(u)
         u.follow = u.evade = u.after_evade = None
+        if give is None and u.goal and geo.dist(u.goal, goal) < 0.5:       # on its way there already: as it was asked for then
+            give, hdg = u.give, u.want if u.give else hdg
+        u.give, u.want = give or 0.0, hdg
         if self.config["instant"]:          # no driving: there at once
             u.put(goal, hdg)
             u.goal_hdg, u.lead, u.label, u.done = hdg, lead, label, done
@@ -519,7 +554,7 @@ class Engine:
             return
         self.plans -= 1
         obs = self.obstacles(u)
-        obs.nose = u.spec["len"] * 0.42
+        obs.nose, (obs.open, obs.stands) = u.spec["len"] * 0.42, self.open_ground()
         # its own goal area and wherever it stands now must not count as blocked by a neighbour's disc
         near = [(d, min(geo.dist(d, goal), geo.dist(d, u.pos)) - 0.5) for d in obs.discs]
         obs.discs = [(d[0], d[1], min(d[2], r)) for d, r in near if r > 1.0]        # smaller then, not gone: still no way straight through it
@@ -532,6 +567,11 @@ class Engine:
         front = self.front_zone(u.pos, goal)
         if front:
             obs.hot = front
+        tip, wide = self.craft.nose, self.craft.span / 2 + 300
+        if self.ac and self.ac["ground"] and max(self.l(goal)[0], self.l(u.pos)[0]) < tip:        # both behind the nose: no loop round ahead of it, not even far off to the side
+            plain = avoid
+            obs.shy = lambda q: 1.2 if tip < self.l(q)[0] < tip + 500 and abs(self.l(q)[1]) < wide else 0.0
+            avoid = lambda q: max(plain(q) if plain else 0.0, obs.shy(q))
         if self.ac and self.ac["ground"] and self.ac["engines"] and self.gs <= 1:      # stopped, engines running: never through the blast or past an intake
             first = avoid
             avoid = lambda q: (first(q) if first else 0.0) + (3.0 if self.engine_zone(self.l(q), True) else 0.0)
@@ -544,10 +584,15 @@ class Engine:
             obs.hot, obs.softer = (lambda q: other(q) or crowd(q)) if other else crowd, [other] * bool(other) + obs.softer
         # the runway counts as an ordinary road only when that is where the aircraft is standing
         onto = 1.3 if self.ac and self.ac["ground"] and self.stopped and self.airport.on_runway(self.pos, 8) else None
-        pts = plan(self.airport, u.pos, u.hdg, goal, hdg, obs, lead=lead, avoid=avoid, strict=strict, runway=onto)
+        pts = plan(self.airport, u.pos, u.hdg, goal, hdg, obs, lead=lead, avoid=avoid, strict=strict, runway=onto, give=u.give, back=self.may_reverse(u))
         u.drive(pts, label, done, vmax)
-        u.goal_hdg = hdg
+        u.goal_hdg = obs.heading if u.give else hdg
         u.lead = lead
+        u.pull = [obs.back, 0.0, 0.0] if obs.back else None
+
+    def may_reverse(self, u):
+        """Only who stands: not in the middle of a drive, and not once more where there was no room."""
+        return u.kind != "stairs" and u.v < 0.3 and self.clock > u.forward and u.born + 4 < self.clock
 
     # ------------------------------------------------ tick
     def tick(self, ac, dt):
@@ -593,7 +638,7 @@ class Engine:
                 u.hidden = False
             if u.later and u.path and not u.hidden and self.plans > 0:
                 goal, hdg, lead, strict = u.later
-                self.send(u, goal, hdg, u.label, u.done, lead, u.vmax, strict)
+                self.send(u, goal, hdg, u.label, u.done, lead, u.vmax, strict, u.give)
             if not u.hidden and not (u.later and u.path):
                 self.move(u, dt)
         self.run_hoses(dt)
@@ -604,6 +649,8 @@ class Engine:
         self.fires.tick(dt)
         self.evac.tick(dt)
         self.rescue.tick(dt)
+        self.news.tick(dt)
+        self.chatter.tick(dt)
         for p in list(self.people):
             p.tick(dt)
         self.people = [p for p in self.people if not p.obj.dead]
@@ -633,6 +680,8 @@ class Engine:
             return
         if u.path is None:
             o.speed = u.spin = 0.0
+            return
+        if u.pull and self.back_out(u, dt):
             return
         if u.back and self.make_room(u, dt):
             return
@@ -755,6 +804,39 @@ class Engine:
                     a.v = a.jam = a.blocked = 0.0
                     return True
         return False
+
+    def back_out(self, u, dt):
+        """Out of its place backwards, then off it goes. True while that is going on."""
+        way, done, waited = u.pull
+        o, whole = u.obj, (len(way) - 1) * 0.25
+        if done >= whole:
+            u.pull[2] = waited = waited + dt
+            u.v = o.speed = u.spin = 0.0
+            if waited > 0.7:                    # into first gear
+                u.pull = None
+            return waited <= 0.7
+        rear, half = lambda s: geo.step(*way[min(len(way) - 1, int(s * 4))], -u.spec["len"] / 2), u.spec["len"] / 2
+        now, then = rear(done), [rear(done + s) for s in (1.0, 2.5)]
+        if self.clock > u.through and any(min(geo.dist(q, x.pos), *(geo.dist(q, e) for e in x.body)) < min(3.6, geo.dist(now, x.pos)) for q in then for x in self.units if x is not u and not x.hidden and geo.dist(x.pos, u.pos) < 24) \
+                or any(geo.dist(p, q) < 2.6 for p in self.evac.runners(u.pos, half + 8) for q in then):
+            u.v, o.speed, u.pull[2] = 0.0, 0.0, waited + dt
+            if waited > 9:                      # they stay there: forwards, then
+                u.forward, u.pull = self.clock + 40, None
+                if u.follow:
+                    self.start_follow(u, u.follow["k"])
+                elif u.goal:
+                    self.send(u, u.goal, u.goal_hdg, u.label, u.done, u.lead, u.vmax)
+                elif u.leaving:
+                    self.leave(u, u.label, u.leaving == "away")
+            return True
+        u.v = min(2.4, u.v + 1.2 * dt, math.sqrt(2 * 1.5 * (whole - done)) + 0.2)
+        done = u.pull[1] = min(whole, done + u.v * dt)
+        i = min(len(way) - 2, int(done * 4))
+        (p, h), (q, k), t = way[i], way[i + 1], done * 4 - i
+        o.pos, o.hdg, o.speed = geo.lerp(p, q, t), (h + geo.turn(h, k) * t) % 360, -u.v
+        if done >= whole:
+            u.pull[2] = 0.0
+        return True
 
     def make_room(self, u, dt):
         """Reverse, then wait for the others to go by. True while that is going on."""
@@ -885,14 +967,14 @@ class Engine:
                         if any(geo.dist(p, x.pos) < min(6.5, geo.dist(u.pos, x.pos)) for x in self.units if x is not u and not x.hidden):
                             break
                         rest = min(self.swept(way, geo.step(p, h, s), tm) for s in (-half, half))
-                        score = min(rest, 12.0) * 4 + min(low, 4.0) * 6 - n * 0.25 - (8 if self.airport.on_runway(p, 10) else 0)
+                        score = min(rest, 12.0) * 4 + min(low, 4.0) * 6 + max(0.0, min(low, 8.0) - 4.0) * 3 - n * 0.25 - (8 if self.airport.on_runway(p, 10) else 0)
                         if best is None or score > best[0]:
                             best = (score, [sign, curve, n * 2.5])
             if best is None:
                 return False
             u.after_evade = u.after_evade or (("follow", u.follow["k"]) if u.follow else
                                               ("go", u.goal, getattr(u, "goal_hdg", u.hdg), u.label, u.done) if u.path and u.goal else ("stay", u.label))
-            u.evade, u.path, u.follow, u.v, u.side, u.spin = best[1], None, None, 0.0, 0.0, 0.0
+            u.evade, u.path, u.follow, u.v, u.side, u.spin, u.pull = best[1], None, None, 0.0, 0.0, 0.0, None
             u.label = "Letting the aircraft pass"
             self.recall(u)
         sign, curve, left = u.evade
@@ -1029,7 +1111,7 @@ class Engine:
             return
         t0 = max(0.0, t.length - self.gap(k))
         j = max(1, min(t.index(t0), len(t.pts) - 1))
-        goal, hdg = t.pts[j], geo.heading(t.pts[j - 1], t.pts[j])
+        goal, hdg, pull = t.pts[j], geo.heading(t.pts[j - 1], t.pts[j]), None
         if self.config["instant"] and u.hidden:         # appears in its place in the convoy, and drives from there
             u.put(t.at(t.length - self.gap(k)), hdg)
         on = min((geo.dist(u.pos, p), i) for i, p in enumerate(t.pts))
@@ -1038,8 +1120,9 @@ class Engine:
             if len(pts) < 2:
                 pts = [u.pos, geo.step(u.pos, u.hdg, 0.5)]
         else:
-            obs = self.obstacles(None)
-            obs.discs, obs.hot = [], self.front_zone(u.pos)
+            obs = self.obstacles(u)
+            obs.nose, obs.hot = u.spec["len"] * 0.42, self.front_zone(u.pos)
+            parked, obs.discs = obs.discs, []
             avoid = None
             if self.gs > 1:                     # not along the way the aircraft is about to take
                 way = [q for q in Route(self.taxi_ahead(400), 25.0).pts if self.l(q)[0] > 0]
@@ -1048,8 +1131,14 @@ class Engine:
                     y0, y1 = min(a[1] for a in way) - 30, max(a[1] for a in way) + 30
                     avoid = lambda q: 3.0 if x0 < q[0] < x1 and y0 < q[1] < y1 and any(abs(q[0] - a[0]) < 30 and abs(q[1] - a[1]) < 30 for a in way) else 0.0
             self.plans -= 1
-            pts = plan(self.airport, u.pos, u.hdg, goal, hdg, obs, lead=6.0, avoid=avoid, runway=1.4)     # the runway is closed for us
+            pts = plan(self.airport, u.pos, u.hdg, goal, hdg, obs, lead=6.0, avoid=avoid, runway=1.4, back=self.may_reverse(u))     # the runway is closed for us
+            if obs.back:
+                obs.discs = [d for d in parked if geo.dist(d, u.pos) > 1]
+                pull = [obs.back, 0.0, 0.0] if room_behind(obs.back, obs) else None
+                if pull is None:
+                    pts = plan(self.airport, u.pos, u.hdg, goal, hdg, obs, lead=6.0, avoid=avoid, runway=1.4)
         u.drive(pts, "Following the aircraft")
+        u.pull = pull
         u.follow = {"k": k, "trail": t, "n": len(t.pts), "t0": t.s[j], "s0": u.path.length, "at": self.clock}
         u.path.extend(t.pts[j + 1:])
         u.caps = caps(u.path)
@@ -1119,7 +1208,7 @@ class Engine:
         for k, n in want.items():
             if self.wild and k in AT_AIRPORTS:
                 continue
-            k = SWAP.get(k, k) if k in self.missing else k
+            k = SWAP.get(k, k) if k in self.missing or self.wild else k
             out[k] = min(MOST, out.get(k, 0) + n)
         return out
 
@@ -1130,7 +1219,7 @@ class Engine:
     def with_least(self, want, here):
         want, kinds = dict(want), {u.kind for u in here}
         if not any(want.get(k) or k in kinds for k in ("crash", "engine")):
-            want["engine" if "crash" in self.missing else "crash"] = 1
+            want["engine" if "crash" in self.missing or self.wild else "crash"] = 1
         ops = SWAP["ops"] if "ops" in self.missing else "ops"
         if not want.get(ops) and ops not in kinds and not self.wild:
             want[ops] = 1
@@ -1512,6 +1601,7 @@ class Engine:
                "engineer": [(n - 4 * k, 12 * k + 4, 250), (te - 14, half * 0.7 + 8, 320), (ahead, 13 * k, 240)],
                "ops": [(ahead + 4, 13, 215), (te - 12, half + 10, 315), (t - 22, 20, 340)]}
         own["engine"] = own["crash"]
+        own["tv"] = [(te - 10, half + 26, 0), (t - 24, half * 0.6 + 24, 0), (ahead + 8, 26 * k, 90)]
         own["hazmat"] = [(te - 16, half * 0.75 + 10, 318), (ahead + 4, 20 * k, 240), (t - 24, 16, 345)]
         out = own.get(kind, [(door - 12, w + 32, 0), (t - 30, 20, 0)]) + [(te - 8, half + 8, 300), (t - 16, 22, 330), (t - 26, 8, 0), (t - 26, 17, 0), (te - 22, half + 16, 300), (t - 40, 10, 0), (t - 40, 20, 0)]
         if self.at_stand():                     # the terminal is ahead of the nose, the jetway ahead of the left wing
@@ -1587,7 +1677,8 @@ class Engine:
             obs, to = self.obstacles(None), self.w(self.craft.tail - 30, 0)
             obs.discs, obs.hot = [], self.front_zone(u.pos)
             pts = geo.resample(plan(self.airport, u.pos, u.hdg, to, self.hdg, obs, avoid=lambda q: 2.5 if self.in_front(self.l(q), 400) else 0.0), 5.0)
-            self.came = {"key": key, "right": self.l(next((p for p in pts if geo.dist(p, self.pos) < near), to))[1]}
+            at = next((p for p in pts if geo.dist(p, self.pos) < near), to)
+            self.came = {"key": key, "at": at, "right": self.l(at)[1]}
         return self.came["right"]
 
     def share_sides(self, team):
@@ -1626,7 +1717,7 @@ class Engine:
         used = [self.place_of(x) for x in self.units if x is not u] + list(keep)
         spot = self.spot_for(u, 1 if self.l(u.pos)[1] >= 0 else -1, used, self.front_open() and self.l(u.pos)[0] > self.craft.nose - 2)
         if spot:
-            self.send(u, spot[0], spot[1], label, lambda: self.on_scene(u))
+            self.send(u, spot[0], spot[1], label, lambda: self.on_scene(u), give=180.0)
         return spot
 
     def ring_spot(self, used, s, first=90):
@@ -1699,10 +1790,7 @@ class Engine:
         team = [u for u in self.by_need() if u not in busy and (only is None or u in only)]
         used = [self.place_of(u) for u in (busy if only is None else [x for x in self.units if x not in team])] + [u.goal or u.pos for u in self.units if u.scene]
         sides = self.share_sides(team)
-        # out of the garage: first those who have to go round to the other side, so that nobody is in their way there
-        late = [u for u in team if u.hidden and u.born > self.clock - 0.5]
-        for t, u in zip(sorted(u.born for u in late), sorted(late, key=lambda u: self.approach(u) * sides[u] > 0)):
-            u.born = t
+        goals = {}
         for u in team:
             u.post = None
             # still in the garage: its way there is not known yet and may well come round from behind, so not in front either
@@ -1710,14 +1798,22 @@ class Engine:
             if spot is None:
                 continue
             used.append(spot[0])
-            self.send(u, spot[0], spot[1], "Taking position", lambda u=u: self.on_scene(u))
+            goals[u] = spot[0]
+            self.send(u, spot[0], spot[1], "Taking position", lambda u=u: self.on_scene(u), give=180.0)
+        # one after the other, and nobody has to pass those who are there already: first those who have to go round to the other side, then who has furthest to go
+        came = self.came.get("at") or self.w(self.craft.tail - 40, 0)
+        late = [u for u in goals if u.hidden and u.born > self.clock - 0.5]
+        for t, u in zip(sorted(u.born for u in late), sorted(late, key=lambda u: (self.approach(u) * sides[u] > 0, -geo.dist(came, goals[u])))):
+            u.born = t
 
     def on_scene(self, u):
         u.label = "In position"
         self.deploy_crew(u)
 
     def deploy_crew(self, u):
-        if not self.config["crew"] or u.crew or u.kind not in WALKERS and sum(not p.prop for x in self.units for p in x.crew) >= 8:
+        if u.kind == "tv":
+            return self.news.deploy(u)
+        if not self.config["crew"] or u.crew or u.kind not in WALKERS and sum(not p.prop for x in self.units for p in x.crew) >= 14:
             return
         who = {"crash": ("MX Firefighter",) * 2, "engine": ("MX Firefighter",) * 2, "police": ("MX Policeman",), "ambulance": ("MX Paramedic",),
                "engineer": ("MX Engineer", "MX Engineer 2"), "hazmat": ("MX Hazmat Specialist",) * 2}.get(u.kind)
@@ -1753,7 +1849,7 @@ class Engine:
         u.flag(CAB)
         self.after(1.0, lambda: u.crew and u.flag(OUTSIDE))
         self.after(4.0, lambda: u.flag(CAB, False))
-        if rear and u.kind in ("engine", "hazmat", "engineer", "ambulance"):
+        if rear and u.kind in ("engine", "hazmat", "engineer", "ambulance", "tv"):
             self.after(2.5, lambda: u.crew and not u.moving and u.flag(REAR))
 
     def near_hull(self, p, side):
@@ -1950,7 +2046,7 @@ class Engine:
             used = [x.goal if x.moving and x.goal else x.pos for x in self.units if x is not u and not x.hidden] + [x.goal for x in self.fleet if x.scene is scene and x is not u and x.goal]
             p = self.round_spot(at, 17 if fire and u.spec.get("fire") else 15 if fire else 11, used)
             if p:
-                self.send(u, p, geo.heading(p, at), "On the way: " + what, lambda u=u: self.at_scene(u), lead=6)
+                self.send(u, p, geo.heading(p, at), "On the way: " + what, lambda u=u: self.at_scene(u), lead=6, give=50.0)
                 u.goal = p
         if not self.mission or self.mission["phase"] == "leaving":
             self.mission = {"where": "spot", "phase": "ready", "want": {}, "label": what, "event": event, "least": False}
@@ -2004,6 +2100,8 @@ class Engine:
         self.lines.drop()
         self.evac.clear()
         self.rescue.clear()
+        self.news.reset()
+        self.chatter.reset()
         self.units, self.people, self.extra, self.onward = [], [], [], None
         self.later, self.hoses, self.salute, self.jobs, self.queue, self.mission, self.parked_at, self.over = [], {}, None, [], [], None, None, {}
         self.standby = None
@@ -2013,7 +2111,7 @@ class Engine:
         return [u for u in self.around if u.spec.get("fire")]
 
     def sounds(self):
-        """[(key, sound, kind, position, speed (east, north), pitch)] of everything that can be heard."""
+        """[(key, sound, kind, position, speed (east, north), pitch)] of everything that can be heard; behind that, for some, how loud it is (1: as usual)."""
         out = []
         american = bool(self.airport and self.airport.icao[:1] in "KCPM" and len(self.airport.icao) == 4)
         calling = self.config["sirens"] and self.mission and self.mission["phase"] != "leaving"
@@ -2034,7 +2132,16 @@ class Engine:
         for o in self.extra:
             if o.title.startswith("MX Water") and not o.dead:
                 out.append((f"w{o.id}", "water", "water", o.pos, (0.0, 0.0), 1 + ((o.id * 37) % 11 - 5) / 120))
-        return out + self.fires.sounds() + self.evac.sounds() + self.rescue.sounds()
+        return out + self.fires.sounds() + self.evac.sounds() + self.rescue.sounds() + self.chatter.sounds()
+
+    def ear(self):
+        """(metres east, north, above the ground under the aircraft, heading, whether that is the camera): from where things are heard."""
+        at, ac = self.ears and self.ears.now(), self.ac
+        if at and self.frame and ac.get("height") is not None:
+            p = self.frame.xy(at[0], at[1])
+            if geo.dist(p, self.pos) < 4000:
+                return (*p, at[2] - (ac["alt"] * 0.3048 - ac["height"]), at[3], True)
+        return (*self.pos, 0.0, self.hdg, False)
 
     def stop_water(self, target=None):
         for t, u in list(self.hoses.items()):
@@ -2070,7 +2177,7 @@ class Engine:
             new = self.ensure_units({"crash": 1}, False)
             team = self.fire_units()
             self.parked_at = self.pos
-            self.note("Sending an airport fire truck")
+            self.note("Sending a fire truck")
             self.after(0.1, lambda: self.station([u for u in new if u not in self.hoses.values()]))
         idle = [u for u in team if u not in self.hoses.values()]
         if not idle:                            # nobody free: the one that has sprayed longest moves over
@@ -2116,7 +2223,7 @@ class Engine:
             if self.clock < limit and any(not x.obj.dead and geo.dist(x.pos, p) < 14 for x in away):      # let them out first
                 self.after(0.5, go)
                 return
-            self.arrive(u, p, h, f"Moving to {the(self.craft.targets()[target][0])}", lambda: self.spray(u, target), lead=7, missed=lambda: self.respot(u, target, p))
+            self.arrive(u, p, h, f"Moving to {the(self.craft.targets()[target][0])}", lambda: self.spray(u, target), lead=7, missed=lambda: self.respot(u, target, p), give=45.0)
         go()
 
     def respot(self, u, target, tried):
@@ -2125,7 +2232,7 @@ class Engine:
             return
         s = self.hose_spot(u, target, True)
         if s and geo.dist(s[0], tried) > 3 and geo.dist(s[0], u.pos) > 6:
-            self.arrive(u, s[0], s[1], f"Moving to {the(self.craft.targets()[target][0])}", lambda: self.spray(u, target), lead=7)
+            self.arrive(u, s[0], s[1], f"Moving to {the(self.craft.targets()[target][0])}", lambda: self.spray(u, target), lead=7, give=45.0)
         else:
             self.spray(u, target)
 
@@ -2174,6 +2281,8 @@ class Engine:
                 if any(geo.dist(p, q) < 9 for q in used) or any(geo.dist(p, q) < r + 5 for q, r in keep):
                     continue
                 cost = geo.dist(u.pos, p) * 0.35 + abs(d - want) * 1.2 + (10 if apu and f > tf else 0) + (0 if brake else abs(off - 40) * 0.25) + ((40 if f < tf and not gate and not running else 0) if nose else 8 if f > tf and brake else 0) + (12 if not free and self.in_way((f, r)) else 0)
+                if geo.dist(u.pos, p) < 10 and abs(geo.turn(u.hdg, geo.heading(p, self.w(tf, tr)))) > 60:        # no room to turn round there
+                    cost += 45
                 if running:
                     cost += self.spray_risk((f, r), target) + 60 * (not self.behind((f, r), target))
                 if best is None or cost < best[0]:
@@ -2537,9 +2646,6 @@ class Engine:
         who = who if who in ESCORT else "medic"
         title, crew, kind, vehicle, away = ESCORT[who]
         inside = who == "board"
-        if who not in ("medic", "board") and not self.gsx:
-            self.note("Walking passengers need GSX, which was not found", "warn")
-            return False
         how = how if who == "medic" else "walk"
         if how == "ground":
             return self.injured_start()
@@ -2554,9 +2660,6 @@ class Engine:
                 self.queue.append((count, how, who, exit_, cuffs))
                 self.note(f"{crew}: every door they could use is taken, they come as soon as one is free")
             return True
-        if how == "walk" and not self.gsx and not inside:
-            how = "stretcher"
-            self.note("GSX passengers were not found, using the stretcher crew", "warn")
         self.mission = self.mission or {"where": "now", "want": {}, "label": "", "phase": "onscene"}
         self.mission["phase"], self.parked_at = "onscene", self.pos
         taken = self.teams()
@@ -2724,6 +2827,10 @@ class Engine:
         if m not in self.jobs:
             return
         m[who + "_in"] = True
+        if who == "stairs" and not self.measure_stairs(m):
+            self.jobs.remove(m)
+            self.end_job(m, "The ground is too far below that door here for stairs")
+            return
         if who == "stairs":
             m["step"], m["stage"] = 1, "Raising the stairs"
             m["stairs"].label = "Raising"
@@ -2733,6 +2840,24 @@ class Engine:
                 self.med_docked(m)
         else:
             m["amb"].label = "With the injured person" if m["how"] == "ground" else "Waiting by the " + ("stairs" if m["stairs"] else m["name"])
+
+    def measure_stairs(self, m):
+        """They stand in front of the door: how high is it really above the ground here? False: too high for them."""
+        (f, r, sill), s, o = m["door"], m["side"], m["stairs"].obj
+        level = self.over_sea(f, r, sill)
+        if level is None or o.ground is None:
+            return True
+        high = (level - o.ground) / 3.28084
+        if abs(high - sill) < 0.12:
+            return True
+        if not 1.4 < high < self.stairs_rows[-1][1] + 0.45:
+            return False
+        t = self.tune()
+        state, _, reach = self.stairs_for(high + t["h"])
+        origin = r + s * (0.12 + reach + t["d"])
+        m["nearer"], m["foot"] = (m["origin"] - origin) * s, m["foot"] + origin - m["origin"]
+        m["door"], m["state"], m["origin"], m["high"] = (f, r, high), state, origin, high
+        return True
 
     def run_medical(self, dt):
         for m in list(self.jobs):
@@ -2766,7 +2891,7 @@ class Engine:
             o.state = min(m["state"], o.state + 22 * dt)
             if o.state >= m["state"]:
                 m["step"], m["stage"] = 2, "Docking the stairs"
-                st.creep, st.done = (5.0, 0.6), lambda: self.med_docked(m)
+                st.creep, st.done = (5.0 + m.get("nearer", 0.0), 0.6), lambda: self.med_docked(m)
         elif m["step"] == 3 and m.get("amb_in") and m["how"] == "ground":
             self.injured_treat(m)
         elif m["step"] == 3 and m.get("amb_in"):
@@ -2774,11 +2899,7 @@ class Engine:
             self.med_crew(m)
         elif m["step"] == 5 and (m["hold"] == "go" or self.clock > m["door_by"] or self.door_is_open(m)):
             m["step"] = 6
-            if m["how"] == "walk":
-                self.med_board(m)
-            else:
-                m["stage"] = "Bringing the passengers down"
-                self.med_next(m)
+            self.med_board(m)
 
     def unstick(self, m):
         """Nothing has moved for a long time: whatever they wait for, they carry on without it."""
@@ -2801,6 +2922,9 @@ class Engine:
 
     def med_board(self, m):
         """Like GSX: the crew step in through the door, and come back out with the passengers a little later."""
+        if m["how"] == "stretcher":
+            self.med_carry(m)
+            return
         f, r, sill = m["door"]
         crew, s = list(m["people"]), m["side"]
         out, deep = (*self.w(f, r + 0.2 * s), sill), [(*self.w(f, r - 1.0 * s), sill)]
@@ -2818,7 +2942,7 @@ class Engine:
             m["inside"] += 1
             if m["inside"] == len(crew):
                 m["stage"] = "In the cabin with the passenger" + ("s" if m["count"] > 1 else "") if m["count"] else "In the cabin with the extinguishers"
-                long = self.rng.uniform(15, 30) if m["count"] else self.rng.uniform(25, 45)
+                long = self.rng.uniform(15, 30) if m["count"] else self.rng.uniform(40, 65)
                 if not m["count"]:
                     self.after(long * 0.6, lambda: m in self.jobs and self.fires.fought())
                 self.after(long, back)
@@ -2837,6 +2961,41 @@ class Engine:
                 self.med_next(m)
         for i, p in enumerate(crew):
             self.after(1.6 * i, lambda p=p: m in self.jobs and p.go([out] + deep + [inner[id(p)]], lambda: gone(p)))
+
+    def med_carry(self, m):
+        """Into the cabin, the doctor first; the stretcher comes back out with a passenger, and as often as there are more. The doctor stays in there until the last one."""
+        s, d, p = m["side"], m.get("doctor"), m["people"][0]
+        doors = self.med_inside(m)
+        m["stage"] = "The doctor and the paramedic are going on board"
+
+        def gone(q):
+            if m not in self.jobs:
+                return
+            q.obj.dead = True                   # in the cabin: out of sight
+            if q is p:
+                m["stage"] = "In the cabin with the passenger" + ("s" if m["left"] > 1 else "")
+                self.after(self.rng.uniform(15, 30), out)
+
+        def out():
+            if m not in self.jobs:
+                return
+            m["stage"] = "Bringing the passengers down" if m["count"] > 1 else "Bringing the passenger down"
+            p.load = 2
+            self.reappear(p, doors[-1], doors[-2::-1] + self.stair_way(m)[1:], lambda: self.med_loaded(m, p, True), s)
+            if m["left"] == 1 and d in m["people"]:         # close behind the last one
+                self.after(4.5, lambda: m in self.jobs and d in m["people"] and self.reappear(d, doors[-1], doors[-2::-1] + self.stair_way(m)[1:], lambda: self.med_loaded(m, d, False), s))
+        m["into"] = lambda: p.go(doors, lambda: gone(p))
+        if d in m["people"]:
+            d.go(doors, lambda: gone(d))
+        self.after(2.5, lambda: m in self.jobs and m["into"]())
+
+    def med_inside(self, m):
+        """The last steps, from the platform to where nobody is seen any more."""
+        f, r, sill = m["door"]
+        s = m["side"]
+        if m["exit"] == "jetway":               # up its steps
+            return [(*self.w(f - 3.0, m["foot"]), 0.0)]
+        return [(*self.w(f, r + 0.2 * s), sill), (*self.w(f, r - 2.4 * s), sill)]
 
     def reappear(self, p, at, way, done, side):
         o = p.obj
@@ -2876,8 +3035,7 @@ class Engine:
         return z, (*self.w(m["door"][0] + side, m["origin"] - m["side"] * z), h)
 
     def med_crew(self, m):
-        """The crew walk from their vehicle up to the platform and wait there, beside the way. A doctor comes with the paramedics: up with them, or, when
-        somebody is carried down, as far as the foot of the stairs, where there is room."""
+        """The crew walk from their vehicle up to the platform and wait there, beside the way. A doctor comes with the paramedics."""
         title = ESCORT[m["who"]][0]
         ramp = bool(m["stairs"])
 
@@ -2897,13 +3055,11 @@ class Engine:
         if m["how"] == "stretcher":
             p = Person("MX Medics", start, van.hdg, speed=1.2)
             p.tilt = True
-            p.go(climb(p, 1.2, 0.0), lambda: self.med_at_door(m))
-            d = m["doctor"] = Person(self.somebody("MX Doctor"), (*geo.step(start[:2], van.hdg + 90, 0.9), 0.0), van.hdg, speed=1.3)
-            f, foot = m["door"][0], m["foot"]
-            at = self.w(f - 2.6 * m["lean"], foot + 0.8 * m["side"])
-            d.face = geo.heading(at, self.w(f, foot - 3.0 * m["side"]))
-            self.after(4, lambda: m in self.jobs and d.go([at]))
-            m["people"].append(d)
+            way = climb(p, 1.35, -0.2)
+            self.after(5.0, lambda: m in self.jobs and p.go(way, lambda: self.med_at_door(m)))
+            d = m["doctor"] = Person(self.somebody("MX Doctor"), (*geo.step(start[:2], van.hdg + 90, 0.9), 0.0), van.hdg, speed=1.35)      # goes ahead
+            d.go(climb(d, 0.5, 0.55))
+            d.face = (self.hdg - 90 * m["side"]) % 360
         else:
             p = Person(self.somebody(title), start, van.hdg, speed=1.4)
             p.go(climb(p, 0.75, 0.5), lambda: self.med_at_door(m))
@@ -2928,18 +3084,13 @@ class Engine:
         if m not in self.jobs or m["step"] != 6:
             return
         way = self.stair_way(m)
-        if m["how"] == "stretcher":
-            p = m["people"][0]
-            p.load = 2
-            p.go(way[1:], lambda: self.med_loaded(m, p, True))
-            return
         crew = m["people"][0]
         if not m["count"]:                      # firefighters: the one nearer to the steps first
             down = lambda p, w: p.go(w, lambda: self.med_loaded(m, p, False))
             down(m["last"], self.stair_way(m, self.platform(m, 1.9, 0)[0] - 0.4) if m["stairs"] else way[2:])
             self.after(3.0, lambda: m in self.jobs and down(crew, way[1:] if m["stairs"] else way[2:]))
             return
-        choice = self.cuffed if m.get("cuffs") and self.cuffed else self.gsx
+        choice = self.cuffed if m.get("cuffs") and self.cuffed else self.gsx or self.cast.folk
         t = choice[self.rng.randrange(len(choice))]
         p = Person(t["title"], way[0], (self.hdg + 90 * m["side"]) % 360, speed=1.0, frames=t["walk"], idle=t.get("idle"))
         self.people.append(p)
@@ -2964,13 +3115,9 @@ class Engine:
             m["left"] -= 1
             p.load = 0
             if m["left"] > 0:
-                way = self.stair_way(m)[::-1]
                 m["stage"] = f"Going back for passenger {m['count'] - m['left'] + 1} of {m['count']}"
-                p.go(way[1:-2] if m["stairs"] else way[1:-1], lambda: self.after(4, lambda: self.med_next(m)))
+                p.go(self.stair_way(m)[::-1][1:-1], lambda: m in self.jobs and m["into"]())
                 return
-            d = m.get("doctor")
-            if d and d in m["people"]:          # the last one is in: the doctor gets in too
-                d.go([self.stair_way(m)[-1]], lambda: self.med_loaded(m, d, False))
         p.obj.dead = True
         m["people"].remove(p)
         if not m["people"]:
@@ -3048,7 +3195,7 @@ class Engine:
             self.send(u, *u.home, "Back to its place", parked, lead=5)
         else:
             base = base or self.base(self.pos)
-            self.send(u, base[0], geo.heading(u.pos, base[0]), label, gone, lead=0.5)
+            self.send(u, base[0], geo.heading(u.pos, base[0]), label, gone, lead=0.5, give=180.0)
         u.goal = None
 
     def end_medical(self, why=None, id_=None):
@@ -3092,6 +3239,7 @@ class Engine:
                 continue
             s = m["side"]
             fw, r, sill = self.craft.way_out(m["exit"])[:3]
+            sill = m.get("high", sill)
             state, _, reach = self.stairs_for(sill + t["h"])
             m["door"], m["state"] = (fw + t["f"], r, sill), state
             m["origin"] = r + s * (0.12 + reach + t["d"])
@@ -3125,5 +3273,5 @@ class Engine:
             "salute": None if not self.salute else ("on" if self.salute["on"] else "ready" if self.salute["ready"] >= 2 else "moving"),
             "medical": next((q for q in crews if q["door"]), crews[0] if crews else None), "jobs": crews, "queue": [q[2] for q in self.queue],
             "stairs": self.tune(), "gsx": len(self.gsx), "cuffs": len(self.cuffed), "water": self.afloat, "notices": self.notices[-4:],
-            "config": {k: self.config[k] for k in ("livery", "crew", "autoform", "theme", "gap", "sirens", "volume", "runway_entry", "instant", "flames", "air", "rescue")},
+            "config": {k: self.config[k] for k in ("livery", "crew", "autoform", "gap", "sirens", "volume", "runway_entry", "instant", "flames", "air", "rescue", "news", "talk")},
         }

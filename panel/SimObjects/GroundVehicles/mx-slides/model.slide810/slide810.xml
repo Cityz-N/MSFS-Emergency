@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{7d2a4859-5b0e-553b-bde8-5a65e084cf75}">
+	<LODS>
+		<LOD minSize="22" ModelFile="slide810_LOD0.gltf"></LOD>
+		<LOD minSize="6" ModelFile="slide810_LOD1.gltf"></LOD>
+		<LOD minSize="0.4" ModelFile="slide810_LOD2.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_Deploy"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Deploy</ANIM_NAME><ANIM_LENGTH>300</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 300 min 0 max</ANIM_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

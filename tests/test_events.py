@@ -134,6 +134,51 @@ check(longest < 30 and shown <= 5, f"on average {sum(steps) / len(steps):.1f} de
 check(not few, f"at least two fitting answers at the start of every story {few[:8]}")
 print(f"       ({time.time() - t0:.1f} s)")
 
+print("Around the aircraft after an evacuation, and above the sea")
+here = {k: ex for k, ex in extra.items() if ex["role"] == "scene"}
+check({n for ex in here.values() for n in ex["needs"]} == {"tv", "boats", "heli", "out"}, f"somebody has something to say for everyone who can be there: {sorted(here)}")
+ends, wild = {}, 0
+for seed in range(60):
+    for k, ex in here.items():
+        d = events.Director(seed=seed)
+        wet = "boats" in ex["needs"]
+        now = ac(ground=not wet, water=wet, gs=1.5 if wet else 0)
+        d.phase.flown = True
+        d.tick(now, 1)
+        d.scene({"evac"} | ex["needs"])
+        for _ in range(4000):
+            d.tick(now, 1)
+            d.scene({"evac"} | ex["needs"])
+            a = d.s["active"]
+            if a and a["end"]:
+                break
+            if d.answers():
+                d.answer(d.rng.choice(d.answers())[0])
+        a = d.s["active"]
+        wild += not a or a["tree"] != k or a["from"] != ex["by"] or len(a["talk"]) < 2
+        ends[a and a["end"]] = ends.get(a and a["end"], 0) + 1
+        for _ in range(1300):
+            d.tick(now, 1)
+            d.scene({"evac"} | ex["needs"])
+        wild += bool(d.s["active"] or d.s["later"])
+check(not wild and set(ends) <= {"It ended well", "It is settled"}, f"each comes once, says who they are, and goes in peace: {ends}")
+d = events.Director(seed=1)
+d.tick(ac(), 1)
+d.scene({"evac", "tv"})
+check(len(d.s["later"]) == 1, "the television wants something")
+d.scene({"evac"})
+check(not d.s["later"], "and does not ask any more once they have left")
+d.s["flight"] = "cargo"
+d.scene(set())
+d.scene({"evac", "tv", "out"})
+check([x["tree"] for x in d.s["later"]] == ["f_tv"], "no purser on a cargo flight")
+d = events.Director(seed=2)
+d.phase.flown = True
+for sea in (False, True):
+    d.ac = ac(ground=False, gs=450, agl=35000, sea=sea)
+    got = {d.choose("haz", "r")["tree"] for _ in range(1500)}
+    check(("seek" in got) == sea, f"{'above water: the coast guard may ask' if sea else 'above land: no coast guard'}")
+
 print("Your example: restrain and keep on board")
 d = events.Director(seed=4)
 cruise = ac(ground=False, gs=450, agl=35000)

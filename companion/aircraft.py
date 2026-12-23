@@ -537,6 +537,20 @@ class Aircraft:
             self._engine_heights()
         return before != [round(self.line[0], 2), round(self.sill, 2)]
 
+    def rise(self, f, r, h, nose_up, bank):
+        """How much higher than the simulator's reference point a door sill is right now, however the aircraft is tilted; None: not known.
+        h: its height over level ground, on the wheels."""
+        s, b = math.sin(math.radians(nose_up)), math.sin(math.radians(-bank))              # the simulator counts left side down as positive
+        up = next((q[2] for q in self.raw if abs(q[0] - f) < 0.3 and q[1] * r > 0), None)
+        if up is None and self.raw:             # not one of the doors it names: the floor between or behind those
+            n, mf, mu = len(self.raw), sum(q[0] for q in self.raw) / len(self.raw), sum(q[2] for q in self.raw) / len(self.raw)
+            wide = max(q[0] for q in self.raw) - min(q[0] for q in self.raw) > 8
+            k = sum((q[0] - mf) * (q[2] - mu) for q in self.raw) / sum((q[0] - mf) ** 2 for q in self.raw) if n > 1 and wide else 0.0
+            up = mu + (k if abs(k) < 0.05 else 0.0) * (f - mf)
+        if up is None and self.stand and not self.down:
+            up = h - self.stand[0] - f * math.sin(math.radians(self.stand[1]))
+        return None if up is None else up * math.cos(math.radians(nose_up)) * math.cos(math.radians(bank)) + f * s - r * b
+
     def lying(self, height, nose_up, bank, gear):
         """How the aircraft lies when it is not on all its wheels: (metres higher at the reference point, degrees nose up, degrees right side down,
         words), all compared to how it stands; or None. gear: how far the nose, left and right wheels are out, 0 to 1; None: they are fixed."""

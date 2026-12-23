@@ -14,6 +14,7 @@
 # [x_...] aside: categories ; places ; needs              somebody else calls while the story waits. Starts at :open
 # [f_...] after: categories or * ; places ; minutes ; needs ; severity ; title ; text      comes back later, on its own
 #    needs: land continue called hurt better worse serious, all of them
+# [f_...] scene: who is there ; minutes ; severity ; title ; speaker ; text      somebody at the aircraft during an evacuation: tv, boats, heli, out (= everybody is out)
 # If nobody answers, the crew takes the first answer that fits.
 
 [ill] for: med, inj, crw
@@ -1442,6 +1443,94 @@
 :ok 0 Ground control (end): Copied. We send the others around you.
 :around 1-3 Ground control (end): Understood. We are turning everybody around. They love you.
 
+[x_tv] aside: fir avi tec haz sec med ; rd ; land
+:open 0 Company press office: A television team is setting up at the airport where you are going to land. How close may they come?
+- Behind the fence, please > fence
+- As close as they like, but no passengers > faces
+- You decide, we are busy > busy
+:fence 0 Company press office (end): Behind the fence it is. They have a long lens anyway.
+:faces 1-3 Company press office (end better): They have agreed, and they will only show the aircraft. It looks good from the left.
+:busy 0 Company press office (end): Of course. You fly, and we do the rest.
+
+[x_coast] aside: fir avi tec haz ; crd ; sea serious
+:open 0 Coast guard: We have been told about you. Boats and a helicopter are ready along the coast, in case you need them.
+- Good to know, thank you > thanks
+- What do you need from us? > need
+- We do not plan to swim > swim
+:thanks 0 Coast guard (end better): We keep you on our screen until you have landed.
+:need 0 Coast guard (end better): Only how many you are, and a call when your plans change.
+:swim 0 Coast guard (end better): That is the answer we like most. Have a dry landing.
+
+# ================================================================ after an evacuation: who stands beside the aircraft
+[f_tv] scene: tv ; 1-2 ; 1 ; Television at the aircraft ; Reporter ; We are the television team beside your aircraft. May we ask the captain about the evacuation?
+:start
+- Two sentences, then we have work to do > two
+- {P} Ask the purser, that was their work > purser
+- Do not ask anybody who does not want to > gently
+- Stay behind the cones, please > cones +call:police=1
+:two 0-1 Reporter: We are on air. Captain, how is everybody?
+- They are out, and people look after them > good
+- The crew did what they train for > crew
+- We will tell you when we know it ourselves > honest
+:good 1-2 Reporter (end better): That is what the families wanted to hear. Thank you, captain.
+:crew 1-2 Reporter (end better): Then we will show the crew. Thank you, captain.
+:honest 1-2 Reporter (end): That is a fair answer. We will wait over there.
+:purser 1-3 Purser (end better): I told them that the passengers helped each other. It is true, and they liked it.
+:gently 0 Reporter (end better): Of course. We only ask, and we stop when somebody says no.
+:cones 0-1 Reporter (end): No problem. We have a long lens.
+
+[f_boats] scene: boats ; 1-2 ; 2 ; Coast guard on the radio ; Coast guard ; We are at your aircraft and take people on board now. What should we know?
+:start
+- Some of us are in the water > water
+- Somebody needs a doctor first > doctor
+- {P} Take the children first > children
+- How long can the aircraft float? > float
+:water 0 Coast guard: Copied. We get them out of the water first, then the rafts, then the wings.
+> count
+:doctor 0 Coast guard: Copied. There is a paramedic on the first boat.
+> count
+:children 0 Coast guard: We always do. Stay on the rafts, nobody has to swim.
+> count
+:float 0 Coast guard: Nobody can tell you that. Leave everything behind and stay together.
+> count
+:count 3-6 Coast guard: The boats go back and forth. Do you miss anybody?
+- No, we have counted everybody > all
+- We count once more > again
+:again 1-2 Coast guard (end better): We counted as well, and the numbers are the same. Well done, all of you.
+:all 1-3 Coast guard (end better): Then we bring you all home. There are blankets and hot tea on the shore.
+
+[f_heli] scene: heli ; 0-1 ; 2 ; Rescue helicopter overhead ; Helicopter crew ; We are above you and will lower a paramedic with a stretcher. Is the place beside the aircraft clear?
+:start
+- It is clear, come in > clear
+- Give us a minute to move the people > move
+- Look out for smoke > smoke
+- We have nobody who needs you > none
+:clear 0 Helicopter crew: Thank you. Tell everybody to hold on to their hats.
+> up
+:smoke 0 Helicopter crew: We see it. We stay on the side where the wind comes from.
+> up
+:move 1-2 First officer: Everybody has moved back, and they are holding hands.
+> up
+:none 0 Helicopter crew (end better): Good to hear. We stay close, in case somebody feels worse later.
+:up 3-6 Helicopter crew (end better): The patient is awake and comes with us. Next stop is the hospital.
+
+[f_count] scene: out ; 0-1 ; 2 ; Is everybody out? ; Purser ; We went through the cabin row by row. It is empty, and the crew is outside as well.
+:start
+- How are the passengers? > how
+- Count them once more > count
+- Keep them together, away from the aircraft > together
+- Thank you, that was excellent work > thanks
+:how 0-1 Purser: Some scraped knees, many cold feet, and one person who wants to go back for a bag.
+- Nobody goes back > noback
+- Ask the paramedics to look at everybody > medics
+:count 1-3 Purser: The number is right. One of them stood behind a truck to call home.
+- Good. Keep them together > together
+- Thank you, that was excellent work > thanks
+:noback 0 Purser (end): I told them so. The bag will survive.
+:medics 1-3 Doctor (end better): We have seen them all. Nothing that a plaster and a blanket cannot repair.
+:together 0 Purser (end better): They stand in one group, and somebody has started to sing.
+:thanks 0 Purser (end better): Thank you, captain. I will pass it on, and then I would like to sit down.
+
 # ================================================================ what comes back later
 [f_call] after: * ; p ; 1-4 ; - ; 1 ; Call from the duty manager ; Dispatch asks you to report about "{what}" now that you are parked. The duty manager is on the line.
 :start
@@ -2397,3 +2486,100 @@
 - We divert now > divert +course:land
 :divert 0 Dispatch (end): Understood. I tell everybody, and arrange the rest.
 :opened 0 Dispatch (end better): Good news: it is open again. Watch your braking, and enjoy the landing.
+
+# ================================================================ television, the coast guard and the rescue helicopter
+[tv] for:
+~better Company press office: They have filmed enough clouds, and are in a good mood.
+~same Company press office: They are still standing there, and the camera is still running.
+~worse Company press office: They have found the catering truck, and the driver tells them everything.
+:start
+- Yes, with yellow vests on > vests
+- Three questions, no more > first
+- The first officer would love to do it > fo
+- Not today, please > no
+:vests 1-4 Reporter: We are all in yellow now. Where may we stand?
+- In front of the left wing, behind the cones > cones
+- Nowhere near the engines > wheels
+:cones 2-5 Reporter (end better): What a beautiful picture. You will see it on Sunday evening, right after the weather.
+:wheels 1-3 Reporter: Then we film the wheels. What do you look at first when you come to an aircraft?
+- The wheels, as you do > perfect
+- The weather > cloud
+- The coffee machine > truth
+:first 0-1 Reporter: First question. Are you ever afraid up there?
+- No, we train for everything > hard
+- Respect is the better word > hard
+- Only of the crew meals > title
+:hard 0 Reporter: And what is the hardest part of your day?
+- Getting up > nod
+- Explaining a delay > delay
+:perfect 0 Reporter (end better): Perfect. That was the last sentence we needed.
+:cloud 0 Reporter (end better): Lovely. We will put a cloud behind you.
+:truth 0 Reporter (end better): Finally somebody who tells the truth!
+:title 0 Reporter (end better): That will be the title of the film. Thank you, captain!
+:nod 0 Reporter (end better): My camera operator nods. Thank you, captain, that was all.
+:delay 0 Reporter (end better): You did that very well. I was almost happy to wait.
+:no 0 Reporter (end): What a pity. We will ask your colleagues at the next stand.
+:fo 1-4 First officer (end better): Three questions, and I answered five. I also said hello to my grandmother.
+
+[seek] for:
+~better Coast guard: Our helicopter is on its way to that place already. | A ferry close by has turned round and is helping.
+~same Coast guard: Nothing new. Two boats and a helicopter are looking. | We are still searching, one square after the other.
+~worse Coast guard: The wind is picking up down there. We would like to find them soon.
+~settled busy buoy found lost
+:start
+- We look outside and tell you > look
+- Ask the passengers at the windows > windows
+- Ask ATC for a lower level to see better > lower
+- We cannot help, we are busy > busy
+:look 1-3 First officer: I see something. A small red light, left of the nose, and it is blinking. | There is a light down there, all by itself. It does not move.
+- Give the position to the coast guard > given
+- Look once more, to be certain > again:2, notboat
+:again 1-2 First officer (better): It is still there. Red, then dark, then red again.
+- Give the position to the coast guard > given
+- Circle above it if ATC agrees > circle
+:notboat 1-2 First officer: It was only a buoy. I have waved at it anyway.
+- Tell the coast guard > buoy
+- Keep looking > again
+:buoy 0 Coast guard (end): Thank you for looking. That is one square less for us to search.
+:windows 1-3 First officer: Half the cabin looks outside. Somebody says there is a light behind the wing.
+- Have a look yourself > look
+- Give the position to the coast guard > given
+:lower 0 ATC: Approved, two thousand feet lower. The coast guard says thank you.
+> look
+:circle 1-2 ATC: One circle is approved. Keep your level.
+> above
+:above 2-5 Coast guard (better): We can see your lights from the boat. Stay two minutes more, please.
+- We stay > found
+- We have to go on, the fuel is not for circles > given
+:given 3-8 Coast guard: Position copied. Our helicopter will be there in ten minutes.
+> found:4, lost
+:found 3-8 Coast guard (end better): We have them! Three people, cold and hungry, and very happy. That was the light you saw. Thank you!
+:lost 3-8 Coast guard (end): It was a buoy that has come loose, with a broken lamp. Better to look once too often. Thank you.
+:busy 0 Coast guard (end): Understood. Have a safe flight.
+
+[heli] for:
+~better Helicopter crew: The patient is awake, so we are in no hurry.
+~same Helicopter crew: No change here. We are still waiting for the ambulance.
+~worse Helicopter crew: We are in a hurry now. Please leave the way free.
+~settled passed round
+:start
+- {ohi} Hold position and let them pass > hold
+- {gp} Close the doors and keep everybody inside > inside
+- {ohi} Ask if we can go first > first
+- Is there anything we can do? > help
+:hold 1-3 Helicopter crew: We have you in sight. Thank you for standing still.
+> passed:4, again
+:again 2-4 Ground control (worse): The ambulance is not there yet. They need another two minutes.
+- We wait > passed
+- Can we go round them? > round
+:round 0 Ground control (end): Yes, by the next taxiway. Slowly, please, and stay away from the rotor.
+:inside 0 Ground crew: The doors are closed, and the cones are in the truck. It will be windy.
+> passed
+:first 0 Ground control: I am sorry, they have a patient on board. They go first.
+- Of course, we hold > hold
+- How long will it take? > long
+:long 0 Ground control: Four minutes, if nobody drops a cone.
+> hold
+:help 0 Helicopter crew: Leave your lights on, please. They show us where your wing ends.
+> passed
+:passed 2-5 Helicopter crew (end better): We are down, and the patient is on the way to the hospital. Thank you for your patience.

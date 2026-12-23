@@ -1,7 +1,7 @@
 # One scenario per line:  category ; phases ; severity ; title ; message        (category/tree names its conversation in dialogues.txt)
 # phases: g at the gate before departure, o taxiing out, c climb, r cruise, d descent, i taxiing in, p parked after the flight; A = c r d
 # After the category: @place = it happens there, and the services go there instead of to the aircraft: grass nextstand taxiway runway terminal behind
-#                     *weather = only in that weather, here (for the destination: there): ice snow rain wind fog storm warm. One of several is enough
+#                     *weather = only in that weather, here (for the destination: there): ice snow rain wind fog storm warm, sea = above water. One of several is enough
 # h = on the runway or lined up, before departure
 # F before the places: cargo flights only. P: passenger flights only (most are found from their words without it)
 # severity: 1 minor, 2 urgent, 3 emergency
@@ -1054,6 +1054,14 @@ dis;r;2;Pick up another crew;Operations asks if you would stop on the way to pic
 dis;r;2;Cheaper fuel on the way;Dispatch would save a lot of money if you landed somewhere else for fuel.
 dis;r;2;Passenger list was wrong;The authorities at {dest} have received the wrong list of passengers. Operations asks you to have them counted.
 dis;r;2;Save as much fuel as possible;Fuel is short at {dest}. Operations asks you to fly as slowly as you can.
+dis/tv;gp;1;Television team at the gate;A television team is making a film about your work. The press office asks if they may film the walk around the aircraft.
+dis/tv;gp;1;Reporter has three questions;A reporter and a camera operator are waiting at the foot of the stairs. They have three short questions for the captain.
+dis/tv;gp;1;Television wants a nice picture;The evening news needs ten seconds of an aircraft at a gate, and yours is the cleanest one today. Is that all right?
+haz/seek*sea;crd;2;Flares over the sea;Red flares were seen on the water close to your route. The coast guard asks if you can look for them from up there.
+haz/seek*sea;crd;1;Fishing boat is late;A fishing boat has not come home. The coast guard asks every crew near you to look for lights on the water.
+haz/seek*sea;crd;2;Sailing boat without a mast;A sailing boat has lost its mast, and its radio is very weak. The coast guard asks you to look for it.
+gnd/heli;goi;1;Rescue helicopter crosses;A rescue helicopter with a patient on board is coming in low over the taxiways. Everybody is asked to stand still for a few minutes.
+gnd/heli;gp;1;Rescue helicopter at the next stand;A rescue helicopter will land right beside you to pick up a patient. Loose things will fly, and so will hats.
 dis;r;2;Journalist on board;Operations has found out that {seat} writes for a newspaper. They ask you to be charming.
 dis;r;2;Please do not land before the hour;The parking fee at {dest} drops at the full hour. Accounting asks you to come a little later.
 dis;r;2;Lost contact with another flight;Operations cannot reach another of your aircraft, and asks if you would try on the radio.

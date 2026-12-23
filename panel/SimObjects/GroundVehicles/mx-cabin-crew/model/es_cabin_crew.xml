@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{55cee5e0-ea6e-5403-a6f7-e2d5d0c65e5e}">
+	<LODS>
+		<LOD minSize="14" ModelFile="es_cabin_crew_LOD0.gltf"></LOD>
+		<LOD minSize="5" ModelFile="es_cabin_crew_LOD1.gltf"></LOD>
+		<LOD minSize="1.5" ModelFile="es_cabin_crew_LOD2.gltf"></LOD>
+		<LOD minSize="0.3" ModelFile="es_cabin_crew_LOD3.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_ACT_CABIN_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_ACT_CABIN</ANIM_NAME><ANIM_LENGTH>391</ANIM_LENGTH><ANIM_CODE>(A:VELOCITY BODY Y,m/s)</ANIM_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

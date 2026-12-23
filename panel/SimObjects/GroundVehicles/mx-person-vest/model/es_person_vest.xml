@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{b449bec8-f90f-5ad5-baa7-c1b5a14fa49c}">
+	<LODS>
+		<LOD minSize="14" ModelFile="es_person_vest_LOD0.gltf"></LOD>
+		<LOD minSize="5" ModelFile="es_person_vest_LOD1.gltf"></LOD>
+		<LOD minSize="1.5" ModelFile="es_person_vest_LOD2.gltf"></LOD>
+		<LOD minSize="0.3" ModelFile="es_person_vest_LOD3.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_ACT_CIVIL_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_ACT_CIVIL</ANIM_NAME><ANIM_LENGTH>976</ANIM_LENGTH><ANIM_CODE>(A:VELOCITY BODY Y,m/s)</ANIM_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

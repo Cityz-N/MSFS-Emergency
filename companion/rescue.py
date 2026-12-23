@@ -1,28 +1,67 @@
-"""Help that does not come by road. On the water: up to three boats and a helicopter with a searchlight. On land away from an airport: that helicopter,
-and another one that lowers a paramedic with a stretcher on its cable and winches injured people up. The models come from the generator of all the others.
+"""Help that does not come by road. On the water: up to three boats and two helicopters with a searchlight. On land away from an airport: those helicopters,
+and up to two others that lower a paramedic with a stretcher on their cable and winch injured people up. The models come from the generator of all the others.
 
 Boats are kept in the aircraft's own plane, as points (metres to the right, metres ahead), so that geo's headings count from its nose; they drift
-with it like the rafts do. The search helicopter is kept as a distance from the aircraft, the medical one in the world: it only works on land."""
+with it like the rafts do. The search helicopters are kept as a distance from the aircraft, the medical ones in the world: they only work on land."""
 from __future__ import annotations
 
+import heapq
 import math
 
 import geo
-from ditching import FAST, Afloat
+from ditching import FAST, ON_RAFT, WET
 from geo import Path as Route
 from people import Obj, Person
 
 BOAT, SEARCH, MEDICAL = "MX Rescue Boat", "MX Helicopter Search", "MX Helicopter Medical"
-MOST = 3                                # boats
+MOST, PAIR = 3, 2                       # boats; helicopters of each sort
 OFF, WAIT = 34.0, 900.0                 # metres off the wing tips where they wait, and how many seconds, if nobody gets out
 WIDE, BOW = 1.8, 5.3                    # half the width and half the length of a boat
-REACH, FLOOR = 2.5, 0.62                # its after deck: metres behind its middle, and how high above the water
+REACH, FLOOR, STEP = 3.6, 0.62, 0.40    # its after deck, where people come aboard: metres behind its middle, how high above the water, and how far from its side they are when they start
+CREW = ((-3.15, -0.55, -160.0), (-3.95, 0.50, -200.0))          # its two sailors, as in the model: metres ahead of its middle, to the right, turned to the right
 LOW, HOOK = 18.0, (0.25, 1.46)          # as in the models: skids above the ground while it winches; the cable: ahead and right of its middle
-OUT_THERE = {"crash": 1, "engine": 2, "ambulance": 2, "police": 2, "command": 1, "hazmat": 1}         # who comes by road to an evacuation in open country
+OUT_THERE = {"engine": 6, "ambulance": 6, "police": 2, "command": 1, "hazmat": 1}         # who comes by road to an evacuation in open country: no airport is near, so everybody comes from town
 
 
 def approach(value, goal, step):
     return min(goal, value + step) if value < goal else max(goal, value - step)
+
+
+class Sailor:
+    """One of a boat's crew while it lies there: goes to whoever climbs aboard and pulls, and calls out to those who still wait."""
+
+    def __init__(self, boat, k):
+        self.b, self.k, self.kind = boat, k, boat.t.e.cast.sailor
+        self.at, self.dir = CREW[k][:2], CREW[k][2]
+        self.obj, self.born = Obj(self.kind["title"], boat.obj.pos, 0.0, FLOOR), boat.t.e.clock
+        self.obj.frame, self.does = float(self.kind["idle"][0]), "idle"
+
+    @property
+    def ready(self):
+        e = self.b.t.e
+        return self.obj.sim_id is not None or e.clock - self.born > (3.0 if e.live else 0.2)
+
+    def tick(self, dt, climbing, waiting):
+        """climbing: where people come aboard, seen from the boat (ahead, right); waiting: where somebody else is, or None."""
+        (z, r, d), does = CREW[self.k], "idle"
+        if climbing:
+            f, side = climbing[self.k % len(climbing)]
+            s = 1 if side > 0 else -1
+            z, r, d, does = max(-4.15, min(-2.95, f + (0.55 if self.k == 0 else -0.55))), 0.66 * s, 90.0 * s, "pull"
+        elif waiting:
+            d = geo.heading((self.at[1], self.at[0]), (waiting[1], waiting[0]))
+            does = ("call", "talk", "idle")[int(self.b.t.e.clock / 6 + self.k) % 3]
+        gap, go = geo.dist(self.at, (z, r)), 1.3 * dt
+        if gap > go:
+            self.at, does = geo.lerp(self.at, (z, r), go / gap), "walk" if gap > 0.25 else does
+            d = geo.heading((self.at[1], self.at[0]), (r, z)) if gap > 0.25 else d
+        self.dir += max(-240 * dt, min(240 * dt, geo.turn(self.dir, d)))
+        a, e = self.kind[does]
+        self.does = does
+        f = self.obj.frame if a <= self.obj.frame <= e else a
+        self.obj.frame = a + (f + 30 * dt - a) % (e - a)
+        o = self.b.obj
+        self.obj.pos, self.obj.hdg = geo.to_world(o.pos, o.hdg, *self.at), (o.hdg + self.dir) % 360
 
 
 class Boat:
@@ -36,6 +75,8 @@ class Boat:
         self.look = None
         self.astern, self.then, self.since = False, None, 0.0
         self.held, self.plan = 0.0, None                    # seconds it has been giving way; the search for a place that is going on
+        self.later = None                                   # (the place it goes to next, not before, not after): another boat is on its way there
+        self.men, self.gate = [], {}                        # its crew, while they move; when the places at its side are free again
 
     @property
     def label(self):
@@ -53,6 +94,8 @@ class Boat:
 
     def tick(self, dt):
         t, e = self.t, self.t.e
+        if self.obj and self.obj.dead:                      # called off just now
+            return
         if self.phase == "waiting":
             self.wait -= dt
             if self.wait > 0:
@@ -113,6 +156,10 @@ class Boat:
                     self.phase = "ready"
                     self.leave()
                 return
+            if self.later:
+                if self.out and e.clock > self.later[1]:
+                    t.move(self, self.later[0])
+                return
             if self.plan and self.out:
                 goal = t.think(self)
                 if goal and geo.dist(goal["at"], self.at) > 6:
@@ -124,7 +171,24 @@ class Boat:
                 self.idle = 0.0 if t.fetch(self) else self.idle + t.gap
         o = self.obj
         o.pos, o.hdg, o.speed = e.w(self.at[1], self.at[0]), (e.hdg + self.dir) % 360, self.v
-        o.state = float(sum(self.got >= n for n in (1, 5, 9)))
+        self.crew(dt)
+        o.state = float(sum(self.got >= n for n in (2, 5, 8)) + 10 * bool(self.men and all(m.ready for m in self.men)))
+
+    def crew(self, dt):
+        """While it lies there, its two sailors are people of their own."""
+        sea = self.t.e.evac.sea
+        if self.phase != "there" or not sea.on:
+            for m in self.men:
+                m.obj.dead = True
+            self.men = []
+            return
+        self.men = self.men or [Sailor(self, k) for k in range(len(CREW))]
+        mine = [p for p in self.t.e.evac.folk if p.boat is self]
+        see = lambda p: geo.to_local(self.at, self.dir, (p.loc[1], p.loc[0]))
+        climbing = [see(p) for p in mine if p.phase == "climb"]
+        near = min((p for p in self.t.e.evac.folk if p.phase in ("swim", "sit", "stand", "crawl")), key=lambda p: geo.dist(p.loc, (self.at[1], self.at[0])), default=None)
+        for m in self.men:
+            m.tick(dt, climbing, near and see(near))
 
     def leave(self, wait=0.0):
         if self.phase == "leaving" or self.away and self.phase != "ready":
@@ -142,12 +206,20 @@ class Boat:
         far = self.t.way_out(self)
         self.sail([*far, geo.step(far[-1], geo.heading(far[-2], far[-1]), 420)], "leaving")
 
-    def deck(self, f, inside):
-        """Points at its edge and on its after deck near f metres ahead: (ahead, right, height)."""
-        s = (1 if self.at[0] > 0 else -1) * (-1 if inside else 1)           # which of its sides
-        a, back = self.goal["dir"], self.at[1] - math.cos(math.radians(self.goal["dir"])) * REACH
-        f = max(back - 1.7, min(back + 1.7, f))
-        return (f, self.at[0] + s * 1.5, 1.0), (f, self.at[0] + s * 0.4, FLOOR)
+    def beside(self, x):
+        """How far out on raft x people have to be to crawl over the side of this boat, in metres from the raft's inner end. None: it is too far away for that."""
+        a = math.radians(self.goal["dir"])
+        z = abs(self.at[0]) - WIDE - STEP - x.now
+        return z if abs(math.sin(a)) < 0.05 and -0.5 < z - x.size < 0.65 and abs(self.at[1] - math.cos(a) * REACH - x.f) < 0.9 else None
+
+    def ladders(self):
+        """Where swimmers are pulled aboard: [((ahead, right), which way they face, which one)]."""
+        out = []
+        for s in (-1, 1):
+            for k in (-1, 0, 1):
+                r, f = geo.step(geo.step(self.at, self.dir, -REACH + 0.6 * k), self.dir + 90, s * (WIDE + STEP))
+                out.append(((f, r), self.dir - 90 * s, (s, k)))
+        return out
 
     def take(self, n=1):
         self.got += n
@@ -158,10 +230,10 @@ class Search:
     """Flies left-hand circles around the aircraft, its searchlight on it."""
     FAST, SLOW = 38.0, 14.0
 
-    def __init__(self, team, wait):
-        self.t, self.wait, self.obj, self.phase = team, wait, None, "waiting"
+    def __init__(self, team, wait, second=False):
+        self.t, self.wait, self.obj, self.phase, self.second = team, wait, None, "waiting", second
         c = team.e.craft
-        self.r = max(78.0, c.length * 0.55 + 52)
+        self.r = max(78.0, c.length * 0.55 + 52) + 24 * second          # the second one further out, and so 19 m higher: they never meet
         self.h = self.r * 0.81                              # so that the light, 25 degrees below its own floor, meets the aircraft
         self.v, self.bank, self.aim, self.gone, self.b, self.on = self.FAST, 0.0, 0.0, 0.0, 0.0, 0.0
 
@@ -175,7 +247,7 @@ class Search:
             self.wait -= dt
             if self.wait > 0:
                 return
-            self.b = e.hdg                                  # reaches the circle ahead of the nose, from the right: the pilots see it come
+            self.b = (e.hdg + 180 * self.second) % 360      # reaches the circle ahead of the nose, from the right: the pilots see it come. The second one comes from the other side
             self.left, self.phase = 0.0 if e.config["instant"] else 1300.0, "coming"
             self.obj = Obj(SEARCH, e.pos, 0.0, self.h)
             self.obj.fly = "round"
@@ -216,6 +288,8 @@ class Medical:
         self.t, self.wait, self.obj, self.phase = team, wait, None, "waiting"
         self.crew, self.who, self.pct, self.load, self.got, self.v = None, None, 0.0, 0, 0, self.FAST
         self.h, self.at, self.hdg, self.time = self.HIGH, (0.0, 0.0), 0.0, 0.0
+        self.hurt = []                                      # those it is here for, see Rescue.medical_people
+        self.goal = self.course = None
 
     @property
     def label(self):
@@ -233,7 +307,7 @@ class Medical:
             self.wait -= dt
             if self.wait > 0:
                 return
-            self.goal, self.hdg = t.hover()
+            self.hdg = self.course
             self.left, self.phase = 0.0 if e.config["instant"] else self.FAR, "coming"
             self.obj = Obj(MEDICAL, self.goal, self.hdg, self.h)
             self.obj.fly = "own"
@@ -269,7 +343,7 @@ class Medical:
             if self.pct <= 0:
                 self.got += self.load == 2
                 self.load, self.who = 0, None
-                if t.hurt and self.got:
+                if self.hurt and self.got:
                     self.go("lower", 1)
                 else:
                     self.phase = "leaving"
@@ -298,7 +372,7 @@ class Medical:
         """On foot to the next one who is hurt, and back with them."""
         self.go("fetch", 0)
         t, crew = self.t, self.crew
-        self.who = t.hurt.pop(0) if t.hurt else None
+        self.who = self.hurt.pop(0) if self.hurt else None
         if not self.who:
             crew.face = self.hdg
             self.go("back", 0)
@@ -319,6 +393,9 @@ class Medical:
         crew.go([geo.lerp(at, home, min(1.0, 1.7 / max(0.1, geo.dist(at, home))))], there)
 
     def leave(self):
+        for p in self.hurt:
+            p.obj.dead = True
+        self.hurt = []
         if not self.obj:
             self.obj = Obj(MEDICAL, (0.0, 0.0), 0.0)
             self.obj.dead = True
@@ -337,7 +414,7 @@ class Rescue:
         self.reset()
 
     def reset(self):
-        self.boats, self.search, self.medical, self.hurt = [], None, None, []
+        self.boats, self.search, self.medical = [], [], []
         self.saved = self.total = 0
         self.gap, self.since, self.until, self.over, self.event = 2.5, None, None, None, None
         self.called = False                 # for this evacuation, by itself
@@ -353,14 +430,21 @@ class Rescue:
         n = self.e.evac.seats()
         return 1 if n < 30 else 2 if n < 120 else 3
 
+    def pair(self):
+        """How many helicopters of each sort."""
+        return PAIR if self.e.evac.seats() >= 120 else 1
+
     def call(self, q=None, event=None):
-        """q: boats (a number), search, medical (yes or no); what is not said comes as usual. More can be called, those who are here stay."""
+        """q: boats, search, medical: how many of each, or yes and no; what is not said comes as usual. More can be called, those who are here stay."""
         e, q = self.e, q or {}
         if not e.ac or not e.afloat and not e.wild:
             e.note("Boats and helicopters come when you are on the water or on land away from an airport", "warn")
             return False
-        n = q.get("boats")
-        n = max(0, min(MOST, int(n))) if isinstance(n, (int, float)) and not isinstance(n, bool) else self.usual()
+
+        def many(k, most, usual):
+            x = q.get(k)
+            return usual if x is None or x is True else 0 if x is False or not isinstance(x, (int, float)) else max(0, min(most, int(x)))
+        n = many("boats", MOST, self.usual())
         new = []
         have = [b for b in self.boats if b.phase != "leaving"]
         self.event = event if event is not None else self.event
@@ -370,33 +454,30 @@ class Rescue:
                 self.boats.append(Boat(self, 6.0 + 9.0 * k + e.rng.uniform(0, 4)))
             if n > len(have):
                 new.append(f"{n - len(have)} rescue boats" if n - len(have) > 1 else "a rescue boat")
-        if q.get("search", True) and (not self.search or self.search.phase == "leaving"):
-            if self.search and self.search.obj:
-                self.search.obj.dead = True
-            self.search = Search(self, 4.0)
-            new.append("a helicopter with a searchlight")
-        if q.get("medical", True) and not e.afloat and (not self.medical or self.medical.phase == "leaving"):
-            if self.medical and self.medical.obj:
-                self.medical.obj.dead = True
-            self.medical = Medical(self, 22.0)
-            self.medical_people()
-            new.append("a medical helicopter")
+        here = [x for x in self.search if x.phase != "leaving"]
+        more = many("search", PAIR, self.pair()) - len(here)
+        for k in range(more):
+            self.search.append(Search(self, 4.0 + 16.0 * k, any(not x.second for x in here)))
+            here.append(self.search[-1])
+        if more > 0:
+            new.append("two helicopters with searchlights" if more > 1 else "a helicopter with a searchlight")
+        more = 0 if e.afloat else many("medical", PAIR, self.pair()) - sum(x.phase != "leaving" for x in self.medical)
+        for k in range(more):
+            self.medical.append(Medical(self, 22.0 + 14.0 * k))
+            self.medical_people(self.medical[-1])
+        if more > 0:
+            new.append("two medical helicopters" if more > 1 else "a medical helicopter")
         dry = bool(q.get("medical")) and e.afloat               # asked for, but it cannot help there
-        e.note((("On the way: " + ", ".join(new)) if new else "" if dry else "They are all there already") + (". " if new and dry else "") + "The medical helicopter only comes on land: on the water the boats take the injured aboard" * dry, "warn" if dry else "info")
+        e.note((("On the way: " + ", ".join(new)) if new else "" if dry else "They are all there already") + (". " if new and dry else "") + "Medical helicopters only come on land: on the water the boats take the injured aboard" * dry, "warn" if dry else "info")
         return bool(new)
 
     def send_home(self, who, i=None):
-        """One of them: "search", "medical", "boat" (number i, else the one with the least to do) or "boats"."""
-        e = self.e
-        if who == "search" and self.search:
-            self.search.leave()
-            e.note("The helicopter with the searchlight goes home")
-        elif who == "medical" and self.medical:
-            self.medical.leave()
-            for p in self.hurt:
-                p.obj.dead = True
-            self.hurt = []
-            e.note("The medical helicopter goes home")
+        """One of them: "search", "medical" (number i, else the last one), "boat" (number i, else the one with the least to do) or "boats"."""
+        e, fly = self.e, [x for x in {"search": self.search, "medical": self.medical}.get(who, ()) if x.phase != "leaving"]
+        if fly:
+            x = next((x for x in fly if getattr(self, who).index(x) == i), fly[-1])
+            x.leave()
+            e.note(("A" if len(fly) > 1 else "The") + (" helicopter with a searchlight goes home" if who == "search" else " medical helicopter goes home"))
         elif who in ("boat", "boats"):
             here = sorted((b for b in self.boats if b.phase != "leaving" and not b.away), key=lambda b: (b.phase == "there", b.got, -self.boats.index(b)))
             if who == "boat":
@@ -414,12 +495,9 @@ class Rescue:
         """Everybody goes back."""
         for i, b in enumerate(sorted(self.boats, key=lambda b: -abs(b.at[0]))):
             b.leave(11.0 * i)
-        for x in (self.search, self.medical):
-            if x:
-                x.leave()
-        for p in self.hurt:
-            p.obj.dead = True
-        self.hurt, self.until = [], None
+        for x in [*self.search, *self.medical]:
+            x.leave()
+        self.until = None
 
     def clear(self):
         for o in self.objects():
@@ -442,12 +520,15 @@ class Rescue:
                 self.home()
         else:
             self.over = None
-        for x in [*self.boats, self.search, self.medical]:
-            if x:
+        for x in [*self.boats, *self.search, *self.medical]:
+            if not (x.obj and x.obj.dead):
                 x.tick(dt)
+        for b in self.boats:
+            if b.obj and b.obj.dead:
+                for m in b.men:
+                    m.obj.dead = True
         self.boats = [b for b in self.boats if not (b.obj and b.obj.dead)]
-        self.search = None if self.search and self.search.obj and self.search.obj.dead else self.search
-        self.medical = None if self.medical and self.medical.obj and self.medical.obj.dead else self.medical
+        self.search, self.medical = ([x for x in q if not (x.obj and x.obj.dead)] for q in (self.search, self.medical))
         self.swimmers()
         self.finish()
 
@@ -470,7 +551,7 @@ class Rescue:
         """Who has nothing left to do goes home."""
         e, sea = self.e, self.e.evac.sea
         people = e.afloat and (e.evac.wait or self.waiting())           # nobody leaves as long as somebody is still aboard who wants to get out
-        if self.until and e.clock > self.until and not people and (not self.medical or self.medical.phase in ("waiting", "leaving")):
+        if self.until and e.clock > self.until and not people and all(x.phase in ("waiting", "leaving") for x in self.medical):
             self.home()
         here = [b for b in self.boats if b.phase == "there"]
         if e.afloat and here and self.boats and not any(b.phase == "leaving" or b.away for b in self.boats) and all(b.idle > (14 if self.saved else WAIT) for b in here) and len(here) == len(self.boats) and not people:
@@ -478,8 +559,10 @@ class Rescue:
                 e.note(f"Everybody has been rescued: {self.saved} people")
                 e.after(20.0, lambda: sea.on and not sea.packing and not self.waiting() and e.evac.pack())
             self.home()
-        elif not e.afloat and self.search and self.search.phase == "circling" and self.search.on > (90 if not self.medical else 600):
-            self.search.leave()
+        elif not e.afloat:
+            for x in self.search:
+                if x.phase == "circling" and x.on > (90 if not self.medical else 600) + 20 * x.second:
+                    x.leave()
 
     # ------------------------------------------------ people on the water
     def waiting(self):
@@ -487,15 +570,15 @@ class Rescue:
         ev, sea = self.e.evac, self.e.evac.sea
         if not sea.on or sea.packing:
             return 0
-        return sea.left + len([p for p in ev.folk if not p.obj.dead]) + sum(x.people for x in sea.rafts)
+        return sea.left + sum(p.count for p in ev.folk if not p.obj.dead) + sum(x.people for x in sea.rafts)
 
     def there(self, x):
-        """How many are on raft x and in the water beside it."""
-        return x.people + sum(p.exit is x and p.role == "raft" and not p.boat and not p.obj.dead for p in self.e.evac.folk)
+        """How many are on raft x."""
+        return x.people + sum(p.count for p in self.e.evac.folk if p.exit is x and p.phase in ON_RAFT and not p.boat and not p.obj.dead)
 
     def on_side(self, side):
         """Those in the water and on the wing there."""
-        return [p for p in self.e.evac.folk if not p.boat and not p.obj.dead and (p.phase in ("swim", "leap", "plunge") or p.role == "wing") and (p.loc[1] if p.phase in ("swim", "leap", "plunge") else p.exit.side) * side > 0]
+        return [p for p in self.e.evac.folk if not p.boat and not p.obj.dead and (p.phase in WET or p.role == "wing") and (p.loc[1] if p.phase in WET else p.exit.side) * side > 0]
 
     def fetch(self, b):
         """The next one for this boat. False: nobody."""
@@ -520,66 +603,25 @@ class Rescue:
         for p in sorted((p for p in folk if p.phase == "swim" and p.wet > 2), key=off)[:3]:
             way = self.swim(b, p.loc)
             if way:
-                if p.spot in sea.swimmers:
-                    sea.swimmers.remove(p.spot)
-                p.boat, p.pace, p.spot, p.via = b, 1.0, way[0], way[1:]
+                p.boat, p.ladder = b, way[2]
+                p.act(p.to_boat(way))
                 return True
         if x and self.there(x):
-            kinds, much = sea.kinds[0], sum(p.boat is b for p in e.evac.folk) > 4
-
-            def somebody(role, kind):
-                p = Afloat(sea, x, 0, kind, role)
-                e.evac.folk.append(p)
-                e.people.append(p)
-                return p
-            if x.wet and not x.sink and x.free:                     # one of the groups in the water: from now on each of them swims
-                n, k = min(3, x.wet), min(len(x.groups), -(-x.wet // 3)) - 1
-                x.wet -= n
-                swim = [q for q in kinds if q.get("swim")]
-                for q in x.groups[k][:n] if k >= 0 else []:
-                    if swim:
-                        if q in sea.swimmers:
-                            sea.swimmers.remove(q)
-                        somebody("water", swim[e.rng.randrange(len(swim))]).drift(q)
-                if not swim or k < 0:
-                    b.take(n)
-                return True
-            sits = [p for p in e.evac.folk if p.exit is x and p.role == "raft" and p.phase == "sit" and not p.boat and not p.obj.dead]
-            over = [x.on(x.size - 0.2, 0.0), *b.deck(x.f, True)]
-            left = x.sat + x.hidden - x.took
-            if sits and not left:
-                p = max(sits, key=lambda p: abs(p.loc[1]))           # who sits furthest out goes first
+            p = sea.next_off(x)
+            if p:
                 p.boat = b
-                p.aboard(over, "saved")
-                return True
-            if left > 0:
-                full, gone = x.rows()
-                z, side = x.seats[min(len(x.seats) - 1, 3 * gone + x.took % 3)]
-                x.took += 1
-                if not kinds or much:                               # without GSX nobody is seen on the way
-                    b.take()
-                    return True
-                p = somebody("raft", kinds[e.rng.randrange(len(kinds))])
-                q = x.on(z, side)
-                p.obj.pos, p.obj.h, p.obj.hdg, p.boat = e.w(*q[:2]), q[2], (e.hdg + 90 * x.side) % 360, b
-                p.aboard(over, "saved")
-                return True
+                p.act(p.leave_raft())
+            return True
         out = [p for p in folk if p.role == "wing" and p.phase == "stand"]
         if out:
             p = min(out, key=off)
-            for _ in range(3 if p.kind.get("swim") else 0):           # off one edge of the wing or the other, and straight to the boat
+            for _ in range(3):                                      # off one edge of the wing or the other, and straight to the boat
                 swim = sea.swim_from(p.exit)
-                if swim:
-                    sea.swimmers.remove(swim[2])
-                    way = self.swim(b, swim[1])
-                    if way:
-                        p.role, p.splash, p.boat, p.pace, p.spot, p.via = "water", swim[1], b, 1.0, way[0], way[1:]
-                        p.aboard(swim[0], "leap")
-                        return True
-            if not p.kind.get("swim"):
-                p.obj.dead = True
-                b.take()
-                return True
+                way = swim and self.swim(b, swim[1])
+                if way:
+                    p.role, p.boat, p.ladder = "water", b, way[2]
+                    p.act(p.off_wing(*swim[:2], way))
+                    return True
         if any(p.boat is b for p in e.evac.folk) or self.busy(b):
             return True
         if not sea.left and not any(p.exit is x and p.phase != "swim" for p in e.evac.folk):
@@ -588,54 +630,72 @@ class Rescue:
                 return True
         if sea.left > 0:
             return True
-        far = [p for p in e.evac.folk if not p.boat and not p.obj.dead and p.phase in ("swim", "stand")]
+        far = [p for p in e.evac.folk if not p.boat and not p.obj.dead and p.phase in ("swim", "stand") and not any(geo.dist(p.loc, o.goal["at"][::-1]) < 32 for o in self.others(b))]          # another boat is closer, or will be
         if far and b.idle > 8:                                      # out of reach from here: go to them
             p = min(far, key=lambda p: geo.dist(p.loc, (b.at[1], b.at[0])))
             if b.idle > 45:                                         # it cannot get there either: nobody is left behind
                 p.obj.dead = True
-                b.take()
+                b.take(p.count)
                 return True
             if b.after is not p:
                 b.after, b.plan = p, self.place(None, 1 if p.loc[1] > 0 else -1, self.others(b), p.loc)
         return False
 
     def swim(self, b, q):
-        """The way through the water from q (ahead, right) to boat b, with at most one bend. None: there is none."""
-        rafts, x, side = self.e.evac.sea.rafts, b.goal["raft"], b.goal["side"]
-        inner = q[1] * side < abs(b.at[0])
-        f = x.f + math.copysign(x.half + 0.7, q[0] - x.f) if x and inner else q[0]          # on this side of the raft
-        to = (b.deck(f, inner)[0][0], b.at[0] + (-side if inner else side) * (WIDE + 0.4))
+        """The way through the water from q (ahead, right) to the side of boat b, around rafts, boats and the aircraft: (points, which way to face there, which place it is). None: there is none."""
+        e, c = self.e, self.e.craft
+        rafts = [x for x in e.evac.sea.rafts if x.side * b.at[0] > 0]
+        hulls = [o for o in self.boats if o.obj and o.phase in ("there", "ready")]
+        taken = [p.ladder for p in e.evac.folk if p.boat is b and p.ladder]
+        ends = [(p, d, key, 2.5 * taken.count(key)) for p, d, key in b.ladders()]
 
-        def free(a, z):
+        def open_(p):
+            if c.within(p, 0.45) or any(abs(p[0] - r.f) < r.half + 0.25 and r.out < p[1] * r.side < r.now + r.size + 0.35 for r in rafts):
+                return False
+            for o in hulls:
+                z, w = geo.to_local(o.at, o.dir, (p[1], p[0]))
+                if abs(z) < BOW + 0.3 and abs(w) < WIDE + 0.25:
+                    return False
+            return True
+
+        def free(a, z, first):
             n = max(1, int(geo.dist(a, z) * 2))
-            return not any(self.e.craft.within(p, 0.45) or any(abs(p[0] - r.f) < r.half and r.out < p[1] * r.side < r.base + r.size for r in rafts) for i in range(1, n + 1) for p in [geo.lerp(a, z, i / n)])
-        if free(q, to):
-            return [to]
-        far = self.e.craft.span / 2 + 3
-        bends = [(q[0] + k, side * r) for k in (0, 2.5, -2.5, 5, -5, 9, -9, 14, -14) for r in (abs(q[1]) + 1, abs(q[1]) + 4, abs(q[1]) + 8, (abs(to[1]) + abs(q[1])) / 2, abs(to[1]), far)]
-        for w in sorted(bends, key=lambda w: geo.dist(q, w) + geo.dist(w, to)):
-            if free(q, w) and free(w, to):
-                return [w, to]
+            return all(open_(p) for i in range(1, n + 1) for p in [geo.lerp(a, z, i / n)] if not first or geo.dist(a, p) > 0.8)
+        side = 1 if b.at[0] > 0 else -1
+        bends = [(f, r) for o in hulls for z in (-BOW - 0.9, BOW + 0.9) for s in (-1, 1) for r, f in [geo.step(geo.step(o.at, o.dir, z), o.dir + 90, s * (WIDE + 0.9))]]
+        bends += [x.on(x.size + 1.0, s * (x.half + 0.9))[:2] for x in rafts if abs(x.f - q[0]) < 30 for s in (-1, 1)]
+        bends += [(q[0] + k, side * r) for k in (0, 4, -4, 9, -9, 14, -14) for r in (abs(q[1]) + 4, (abs(q[1]) + abs(b.at[0])) / 2, c.span / 2 + 3)]
+        far = lambda p: min(geo.dist(p, z[0]) + z[3] for z in ends)
+        heap, done, n = [(far(q), 0, 0.0, q, None, [])], set(), 0
+        while heap and n < 260:                                     # a way is only looked at once it is the most promising one
+            _, _, long, p, end, way = heapq.heappop(heap)
+            if (p, end is not None) in done or way and not free(way[-1], p, len(way) == 1):
+                continue
+            done.add((p, end is not None))
+            if end:
+                return [*way[1:], p], end[1], end[2]
+            for z in ends:
+                n += 1
+                d = long + geo.dist(p, z[0]) + z[3]
+                heapq.heappush(heap, (d, n, d, z[0], z, [*way, p]))
+            if len(way) < 4:
+                for w in bends:
+                    if (w, False) not in done:
+                        n += 1
+                        d = long + geo.dist(p, w) + 0.3
+                        heapq.heappush(heap, (d + far(w), n, d, w, None, [*way, p]))
         return None
 
     def busy(self, b):
         """Is another boat looking for its place? One after the other, so that they never choose the same."""
-        return any(o.plan for o in self.boats if o is not b)
+        return any(o.plan or o.later for o in self.boats if o is not b)
 
     def swimmers(self):
-        """Those who have reached the boat climb aboard. A boat that has gone without them: another one comes."""
+        """A boat has gone without those who were on their way to it: another one comes."""
         for p in self.e.evac.folk:
             b = getattr(p, "boat", None)
-            if not b or p.obj.dead:
-                continue
-            if b not in self.boats or b.phase == "leaving" or b.away:
-                p.boat = None
-                p.pace, p.via = 0.4, []
-            elif p.phase == "swim" and p.via and geo.dist(p.loc, p.spot) < 0.4:
-                p.spot = p.via.pop(0)
-            elif p.phase == "swim" and geo.dist(p.loc, p.spot) < 0.4 and b.phase == "there":
-                p.pull_in(b.deck(p.loc[0], p.loc[1] * b.goal["side"] < abs(b.at[0])))
-                p.role = "raft"
+            if b and p.phase not in ("climb", "deck") and (b not in self.boats or b.phase == "leaving" or b.away):
+                p.boat = p.ladder = None
 
     # ------------------------------------------------ where boats go
     def next_place(self, b, more=False):
@@ -693,7 +753,7 @@ class Rescue:
         c, rafts = self.e.craft, self.e.evac.sea.rafts
         for z in (-BOW, -2.6, 0.0, 2.6, BOW):
             r, f = p = geo.step(q, d, z)
-            if c.within((f, r), WIDE + 0.8) or any(abs(f - x.f) < x.half + WIDE + 0.2 and x.out - 1 < r * x.side < x.base + x.size + WIDE + 0.2 for x in rafts):
+            if c.within((f, r), WIDE + 0.8) or any(abs(f - x.f) < x.half + WIDE + 0.2 and x.out - 1 < r * x.side < x.rest + x.size + WIDE + 0.2 for x in rafts):
                 return True
             if any(geo.seg_point(p, *(geo.step(o.goal["at"], o.goal["dir"], k) for k in (-BOW, BOW)))[0] < 2 * WIDE + 1.0 for o in others):
                 return True
@@ -703,7 +763,7 @@ class Rescue:
         """Beside the outer end of raft x, with the after deck there. Without a raft: beside somebody in the water, or beside the front of the aircraft.
         A generator, so that no frame takes long: see think()."""
         c, sea, can = self.e.craft, self.e.evac.sea, []
-        f0, r0 = (x.f, x.base + x.size) if x else (near[0], abs(near[1]) + 1.0) if near else (c.nose - 8, c.width / 2 + 4)
+        f0, r0 = (x.f, x.rest + x.size) if x else (near[0], abs(near[1]) + 1.0) if near else (c.nose - 8, c.width / 2 + 4)
         for k in range(0, 70):
             for d in (0.0, 180.0):
                 for shift in (REACH, REACH + 0.8, REACH - 0.8):
@@ -720,7 +780,7 @@ class Rescue:
             if g["way"]:
                 return g
         k = 0
-        while any(geo.dist((side * (c.span / 2 + 20), f0 + k), o.goal["at"]) < 15 for o in others):           # no room at all: off the wing tip, pointing at the aircraft
+        while any(geo.dist((side * (c.span / 2 + 20), f0 + k), q) < 15 for q in [*(o.goal["at"] for o in others), *ways * (abs(k) < 90)]):           # no room at all: off the wing tip, pointing at the aircraft
             k = -k if k > 0 else 5 - k
         q = side * (c.span / 2 + 20), f0 + k
         return {"raft": x, "at": q, "dir": -90.0 * side % 360, "side": side, "way": [geo.step(q, 90 * side, 30), q]}
@@ -772,17 +832,24 @@ class Rescue:
             way = Route(pts)
             if not any(self.hits(*way.pose(s, 6.0), others) for s in range(0, int(way.length), 4)):
                 break
-        b.sail([*out[:-1], *pts, *into[1:]], "coming")
+        pts = [*out[:-1], *pts, *into[1:]]
+        end = b.later[2] if b.later else self.e.clock + 80
+        for o in self.boats:                                        # two ways that cross: this one goes when the other boat is through
+            if o is not b and o.way and self.e.clock < end:
+                left = [*o.way.pts[int(o.way.index(o.s))::4], *(o.then or [])[::4]]
+                if any(geo.dist(p, q) < 2 * BOW + 2 for p in pts[::4] for q in left):
+                    b.later = goal, self.e.clock + 2.0, end
+                    return
+        b.later = None
+        b.sail(pts, "coming")
         b.goal = goal
 
     # ------------------------------------------------ the medical helicopter
-    def hover(self):
-        """Where it hovers, and its heading: against the wind if the way there is free. The injured lie between it and the aircraft."""
-        return self.spot
-
-    def medical_people(self):
-        """Chooses the place and puts the injured there."""
+    def medical_people(self, m):
+        """Chooses where helicopter m hovers, and its heading: against the wind if the way there is free. The injured lie between it and the aircraft."""
         e, c, ev = self.e, self.e.craft, self.e.evac
+        others = [x for x in self.medical if x is not m and x.goal]
+        apart = lambda p, h: all(geo.dist(geo.step(p, h, k), x.goal) > 27 and geo.dist(p, geo.step(x.goal, x.course, k)) > 27 for x in others for k in range(-180, 181, 9))        # out of each other's way
         wind, best = (e.wind_to + 180) % 360 if (e.ac.get("wind") or (0, 0))[1] > 3 else e.hdg, None
         cars = [u.goal if u.moving and u.goal else u.pos for u in e.units if not u.hidden]
         folk = [g["at"] for g in ev.spots.values()]
@@ -797,33 +864,35 @@ class Rescue:
                 lie = next((geo.step(p, to, k) for k in (15, 12, 9) if c.clearance(e.l(geo.step(p, to, k))) > 7), None)
                 if not lie or any(geo.dist(lie, q) < 8 for q in cars) or e.engine_zone(e.l(lie)):
                     continue
+                if any(geo.dist(lie, x.goal) < 20 or any(geo.dist(p, q.obj.pos) < 20 for q in x.hurt) for x in others):
+                    continue
                 for off in (0, 30, -30, 60, -60, 90, -90, 135, -135, 180):
                     h = (wind + off) % 360
-                    if all(not c.within(e.l(geo.step(p, h, -k)), 24) for k in range(0, 170, 12)) and all(not c.within(e.l(geo.step(p, h, k)), 20) for k in range(0, 90, 12)):
+                    if apart(p, h) and all(not c.within(e.l(geo.step(p, h, -k)), 24) for k in range(0, 170, 12)) and all(not c.within(e.l(geo.step(p, h, k)), 20) for k in range(0, 90, 12)):
                         cost = abs(gap - 32) + abs(off) * 0.15 + (12 if e.l(p)[0] > c.nose else 0)
                         if best is None or cost < best[0]:
                             best = (cost, p, h, lie, to)
                         break
         if best is None:                                    # nothing fits: well off to one side
-            p = e.w(0, -(c.span / 2 + 40))
+            p = e.w(0, (c.span / 2 + 40) * (1 if others and e.l(others[0].goal)[1] < 0 else -1))
             best = (0, p, e.hdg, geo.step(p, geo.heading(p, e.pos), 12), geo.heading(p, e.pos))
         _, p, h, lie, to = best
-        self.spot = p, h
+        m.goal, m.course = p, h
         n = 1 if ev.seats() < 20 else e.rng.choice((1, 1, 2, 2, 3))
         for k in range(n):
             at = geo.step(lie, to + 90, (0, 3.6, -3.6)[k])
             who = Person("MX Injured", at, e.rng.uniform(0, 360), stand=e.rng.choice((0.0, 2.0)))
-            self.hurt.append(who)
+            m.hurt.append(who)
             e.people.append(who)
 
     # ------------------------------------------------ for the others
     def objects(self):
-        return [x.obj for x in [*self.boats, self.search, self.medical] if x and x.obj and not x.obj.dead]
+        return [x.obj for x in [*self.boats, *(m for b in self.boats for m in b.men), *self.search, *self.medical] if x.obj and not x.obj.dead]
 
     def sounds(self):
         out = []
-        for x in [*self.boats, self.search, self.medical]:
-            if not x or not x.obj or x.obj.dead:
+        for x in [*self.boats, *self.search, *self.medical]:
+            if not x.obj or x.obj.dead:
                 continue
             o, a, boat = x.obj, math.radians(x.obj.hdg), isinstance(x, Boat)
             out.append((f"r{o.id}", "truck" if boat else "rotor", "truck" if boat else "rotor", o.pos, (math.sin(a) * o.speed, math.cos(a) * o.speed), 0.62 + 0.03 * o.speed if boat else 1.0 + ((o.id * 37) % 11 - 5) / 200))
@@ -833,6 +902,6 @@ class Rescue:
         e = self.e
         ll = lambda x: {"x": round(x.obj.pos[0]), "y": round(x.obj.pos[1]), "hdg": round(x.obj.hdg)} if x.obj else {}
         n = self.waiting() if self.boats else 0
-        row = lambda x: x and {"label": x.label, "leaving": x.phase == "leaving" or bool(getattr(x, "away", False)), **ll(x)}
-        return {"boats": [row(b) for b in self.boats], "search": row(self.search), "medical": row(self.medical),
-                "saved": self.saved, "left": n, "usual": self.usual() if e.craft else MOST, "hurt": len(self.hurt)}
+        row = lambda x: {"label": x.label, "leaving": x.phase == "leaving" or bool(getattr(x, "away", False)), **ll(x)}
+        return {"boats": [row(b) for b in self.boats], "search": [row(x) for x in self.search], "medical": [row(x) for x in self.medical], "pair": self.pair() if e.craft else 1,
+                "saved": self.saved, "left": n, "usual": self.usual() if e.craft else MOST, "hurt": sum(len(x.hurt) for x in self.medical)}

@@ -1,5 +1,5 @@
 """What is made on the user's own PC, once, with one button: MSFS's own crash tender, stairs and airport truck with our movements (a cannon
-that turns, stairs that reach the door), and GSX's passengers in handcuffs or with life vests, for who has GSX. Those files are only read;
+that turns, stairs that reach the door), and GSX's passengers in handcuffs, for who has GSX. Those files are only read;
 what comes out holds their content: it is for this PC only, never to be shared. Everything else, our own vehicles, people, hoses, water,
 fire and slides (build/fleet.py, crew.py, hoses.py, fire.py, spill.py, slides.py), is part of the download.
 
@@ -455,9 +455,9 @@ class Garage:
         return next((s["made"] for s in self.sims if s["made"] and s["made"].get("content", 1) >= CONTENT and year in (None, s["year"])), None)
 
     def dressed(self, year=None):
-        """{"cuffed": [...], "vest": [...]}: the passengers made for this simulator."""
+        """{"cuffed": [...]}: the passengers made for this simulator."""
         s = next((s for s in self.sims if s["made"] and year in (None, s["year"])), None)
-        return dressed.known(community(s["root"]) / self.NAME / "SimObjects" / "GroundVehicles") if s else {"cuffed": [], "vest": []}
+        return dressed.known(community(s["root"]) / self.NAME / "SimObjects" / "GroundVehicles") if s else {"cuffed": []}
 
     def ready(self):
         """Where there is something to make them from."""
@@ -513,7 +513,7 @@ class Garage:
         (new / MARK).write_text(json.dumps({**r, "version": self.version, "content": CONTENT}, indent=1), encoding="utf-8")
 
     def dress(self, new, s):
-        """Passengers in handcuffs and with life vests, from the ones of GSX. Without them the mod uses GSX's as they are. Finishes the package."""
+        """Passengers in handcuffs, from the ones of GSX. Without them the mod uses GSX's as they are. Finishes the package."""
         out = new / "SimObjects" / "GroundVehicles"
         self.part = 60
         shutil.rmtree(out / dressed.FOLDER, ignore_errors=True)

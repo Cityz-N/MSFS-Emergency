@@ -43,7 +43,7 @@ CATS = {
 CARGO_TREES = {"engine", "apufire", "gear", "flaps", "radio", "systems", "spill", "fo_minor", "newroute", "deice", "company", "reroute", "cg_ill", "cg_smoke", "cg_load", "cg_dgr",
                "cg_live", "cg_cool", "cg_door", "cg_paper"}
 PAX_ONLY = re.compile(r"(?i)\{(who|seat|row)\}|passenger|cabin|purser|boarding|galley|aisle|meal|toilet|lavator|overhead|\bbins?\b|trolley|jetway|baby|child|infant|business class|economy")
-PAX_TALK = {"x_windows", "x_connect", "x_family", "x_details", "f_call", "f_patient", "f_police", "f_hours", "f_crewtalk", "f_bill", "f_thanks"}
+PAX_TALK = {"x_windows", "x_connect", "x_family", "x_details", "f_call", "f_patient", "f_police", "f_hours", "f_crewtalk", "f_bill", "f_thanks", "f_count"}
 ROUGH = re.compile(r"(?i)aggressive|attack|punch|fight|hitting|spitting|threaten|headbutt|chok|restrain|\bbit\b|broken bottle|kicked|hit a ground|pepper spray|slipped past|wanted person|stolen jewels|smuggler")
 FLIGHTS = ("auto", "pax", "cargo")
 PATIENCE = {1: 600.0, 2: 420.0, 3: 210.0}       # seconds until the crew decides without you
@@ -69,7 +69,7 @@ RATES = {"off": 0, **{k: 100 / v for k, v in PCT.items()}}                  # me
 PHASES = {"g": "At the gate", "o": "Taxiing out", "h": "On the runway", "c": "Climb", "r": "Cruise", "d": "Descent", "i": "Taxiing in", "p": "Parked after the flight"}
 AIR, GROUND = "crd", "gohip"
 SPOTS = {"grass", "nextstand", "taxiway", "runway", "terminal", "behind"}
-WEATHER = {"ice", "snow", "rain", "wind", "fog", "storm", "warm"}
+WEATHER = {"ice", "snow", "rain", "wind", "fog", "storm", "warm", "sea"}
 HAZMAT = re.compile(r"(?i)^(fuel (seems to be leaking|leaking|trail)|dangerous goods|chemical|mercury|corrosive|undeclared|dripping from the door|solvent|gas leak at|fumes make|smell of (fuel|paint))")      # the hazmat truck comes too
 BURNING = re.compile(r"(?i)\b(fire|burn\w*|smoke|flames?)\b")
 
@@ -112,7 +112,7 @@ def read_talk(path=TALK):
             continue
         try:
             if line.startswith("["):
-                name, role, rest = re.fullmatch(r"\[(\w+)\] (for|aside|after):(.*)", line).groups()
+                name, role, rest = re.fullmatch(r"\[(\w+)\] (for|aside|after|scene):(.*)", line).groups()
                 tree, ex = trees.setdefault(name, {}), extra.setdefault(name, {"role": role, "better": [], "same": [], "worse": [], "crisis": "", "settled": set()})
                 if role == "for":
                     first, *more = rest.split(";")
@@ -123,6 +123,10 @@ def read_talk(path=TALK):
                         titles[t.strip()] = name
                     continue
                 f = [x.strip() for x in rest.split(";")]
+                if role == "scene":             # who is there comes by, see scene()
+                    lo, hi = f[1].split("-")
+                    ex.update(cats=["fol"], ph=places("AG"), needs=set(f[0].split()), delay=(60 * float(lo), 60 * float(hi)), sev=int(f[2]), title=f[3], text=f[5], by=f[4])
+                    continue
                 ex["cats"] = [c for c in CATS if c != "fol"] if f[0] == "*" else f[0].split()
                 ex["ph"] = places(f[1])
                 ex["needs"] = set(f[-1 if role == "aside" else 3].split()) - {"-"}
@@ -197,7 +201,7 @@ class Phase:
 
     def tick(self, ac, dt, place=""):
         """place: "stand", "runway", "apron" (parked somewhere else), or "" for taxiways and unknown airports."""
-        if ac["ground"]:
+        if ac["ground"] or ac.get("water"):
             parked = ac["gs"] < 1 and (place == "stand" and (ac["brake"] or not ac["engines"]) or place != "runway" and not ac["engines"])
             if ac["gs"] > 45:
                 new = None
@@ -231,6 +235,7 @@ class Director:
         self.trees, self.by_cat, self.by_title, self.extra = read_talk()
         self.rng = random.Random(seed)
         self.phase = Phase()
+        self.met = set()                        # who came by already during this evacuation
         self.aboard = None                      # firefighters in the aircraft: "busy", "done", or nobody is seen
         self.s = {"hours": 0.0, "since": 0.0, "dice": None, "count": 0, "seen": {}, "rate": "normal", "pct": 12, "flight": "auto", "planned": None, "active": None, "calm": None, "max3": 1, "grave": {"n": 0, "flown": False, "at": 0.0}, "later": [], "off_phases": "", "off_cats": [], "born": time.time()}
         old = []
@@ -367,7 +372,7 @@ class Director:
                 s["later"].remove(x)
             x["flown"] = x["flown"] or self.phase.flown
         a = s["active"]
-        x = next((x for x in s["later"] if x["left"] <= 0 and ph and ph in self.extra[x["tree"]]["ph"] and (not calm or ph not in AIR or x["n"] == calm["n"])), None) if not a or a["end"] and not a["off"]["who"] and a.get("done", 0) > 45 else None
+        x = next((x for x in s["later"] if x["left"] <= 0 and ph and (x.get("scene") or ph in self.extra[x["tree"]]["ph"] and (not calm or ph not in AIR or x["n"] == calm["n"]))), None) if not a or a["end"] and not a["off"]["who"] and a.get("done", 0) > 45 else None
         if x:
             s["later"].remove(x)
             self.come_back(x)
@@ -397,7 +402,7 @@ class Director:
     def suits(self, x):
         """Does the weather go with this story? A story that needs some is only told when it is known."""
         now = self.weather["there" if x.get("there") else "here"]
-        return not x.get("wx") or bool(now and x["wx"] & now)
+        return not x.get("wx") or bool(now and x["wx"] & now) or "sea" in x["wx"] and bool((self.ac or {}).get("sea"))
 
     def set_off(self, phases=None, cats=None):
         """Parts of the flight, and kinds of events, that the pilot does not want by chance. What they start themself always works."""
@@ -492,6 +497,7 @@ class Director:
         if s["active"]:
             self.close()
         name, sender, units, who, _ = CATS[x["cat"]]
+        sender = x.get("by") or sender
         if self.cargo and sender == "Cabin crew":
             sender = "First officer"
         w = {**self.words(), **(words or {}), "what": (words or {}).get("what") or x["title"]}
@@ -753,7 +759,8 @@ class Director:
 
     def fits(self, ex, a, ph):
         marks = {a["course"], "called" if a["asked"] else "", "hurt" if a["hurt"] else "", "serious" if a["worst"] == 3 else "",
-                 "worse" if a["turns"][1] > a["turns"][0] else "better" if a["turns"][0] > a["turns"][1] else "", "still" if a["still"] > 480 else ""}
+                 "worse" if a["turns"][1] > a["turns"][0] else "better" if a["turns"][0] > a["turns"][1] else "", "still" if a["still"] > 480 else "",
+                 "sea" if (self.ac or {}).get("sea") else ""}
         return a["cat"] in ex["cats"] and (not ph or ph in ex["ph"]) and ex["needs"] <= marks
 
     def talk_fits(self, k):
@@ -782,6 +789,17 @@ class Director:
         s["later"].append({"tree": tree, "n": a["n"], "left": self.rng.uniform(*ex["delay"]), "flown": self.phase.flown, "dest": (self.plan or {}).get("dest_pos"),
                            "words": {**a["words"], "what": a["words"].get("what", a["title"])}})
 
+    def scene(self, now):
+        """now: who can be seen around the aircraft during an evacuation (tv, boats, heli, out). Each wants a word once, and not any more when they have left."""
+        s = self.s
+        s["later"] = [x for x in s["later"] if x.get("scene") in (None, *now)]
+        if not now:
+            self.met = set()
+        for k, ex in self.extra.items():
+            if ex["role"] == "scene" and k not in self.met and ex["needs"] <= now and self.talk_fits(k):
+                self.met.add(k)
+                s["later"].append({"tree": k, "n": None, "left": self.rng.uniform(*ex["delay"]), "flown": self.phase.flown, "dest": None, "scene": min(ex["needs"]), "words": {"what": "The evacuation"}})
+
     def consequences(self, a):
         """At the end of a story: who will want to talk about it?"""
         if a["cat"] == "fol" or len(self.s["later"]) > 3:
@@ -797,7 +815,7 @@ class Director:
             there = math.hypot(*geo.Frame(*x["dest"]).xy(self.ac["lat"], self.ac["lon"])) < 12000
             if there == (x["tree"] == "f_whydivert"):
                 return
-        self.fire({"id": x["tree"], "cat": "fol", "ph": "".join(PHASES), "sev": ex["sev"], "title": ex["title"], "text": ex["text"], "tree": x["tree"]}, x["words"])
+        self.fire({"id": x["tree"], "cat": "fol", "ph": "".join(PHASES), "sev": ex["sev"], "title": ex["title"], "text": ex["text"], "tree": x["tree"], "by": ex.get("by")}, x["words"])
 
     def no_more(self):
         """The pilot does not want to hear about it again."""

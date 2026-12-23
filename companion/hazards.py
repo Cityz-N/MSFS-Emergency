@@ -12,7 +12,9 @@ import re
 
 import geo
 
-GROWS, DROWNS = 18.0, 30.0          # seconds from the first flame to the full fire, and of water until it is out
+GROWS = 18.0                        # seconds from the first flame to the full fire
+# and of water until it is out, by where it burns: fuel and oil feed an engine, a wing and the APU for long, a brake is soon cooled down
+DROWNS = {"eng": 120.0, "wing": 130.0, "apu": 95.0, "gnd": 70.0, "body": 45.0, "gear": 27.0, "brake": 24.0}
 SPREADS, COVERS = 70.0, 35.0        # seconds until a puddle of fuel is as big as it gets, and of foam until it is covered
 CLOSES, DRIES = 45.0, (75.0, 105.0) # seconds until a covered leak is closed; and after that until puddle and foam begin to go, and are gone
 TITLES = {"flames": "MX Flames", "smoke": "MX Smoke", "steam": "MX Steam", "grey": "MX Smoke Grey"}
@@ -44,10 +46,16 @@ def hot(key):
     return key.startswith(("brake", "gear", "body"))
 
 
+def drowns(f):
+    """Seconds of water until fire f is out. Only smoke, or a smaller fire, is out sooner; one beside the aircraft by its size."""
+    long = 18.0 * f.size if f.at else next((s for k, s in DROWNS.items() if f.key.startswith(k)), 45.0)
+    return max(12.0, long * (0.6 if f.kind == "smoke" else 1.0) * f.share)
+
+
 class Fire:
     def __init__(self, key, name, size, kind="flames", at=None, event=None):
         self.key, self.name, self.size, self.kind, self.at, self.event = key, name, size, kind, at, event
-        self.level, self.wet, self.steam = 0.10, False, 0.0
+        self.level, self.wet, self.steam, self.share = 0.10, False, 0.0, 1.0           # share: of the size it would have when that part is fully on fire
         self.out = None                 # seconds since the last flame; None: still burning
         self.fades = False              # goes out by itself: the story is over
         self.soaked = 0.0               # seconds the water still runs after that
@@ -107,6 +115,7 @@ class Fires:
         if key.startswith("gnd"):
             e.craft.spots[key] = self.free_ground(key, size)
         self.all[key] = Fire(key, t[0], size, kind, None, event)
+        self.all[key].share = 0.5 + 0.5 * min(1.0, share)
         if key.startswith(("gnd", "leak")) and e.ac["ground"]:
             self.make_room(self.place(self.all[key])[0], size)
         return True
@@ -302,7 +311,7 @@ class Fires:
                 self.leak(f, where, dt)
                 continue
             if f.wet and (f.at and f.kind == "flames" or self.foams(f.key) and f.key.startswith("gnd")):
-                f.foam = min(1.0, f.foam + dt / DROWNS)
+                f.foam = min(1.0, f.foam + dt / 30.0)
             if f.out is not None:
                 f.out += dt
                 f.steam = max(0.0, min(f.steam, (28.0 - f.out) / 14.0))
@@ -322,7 +331,7 @@ class Fires:
             elif f.fades:
                 f.level -= dt / 9.0
             elif f.wet:                             # a hose from close by helps
-                f.level -= dt / DROWNS * (1.25 if e.hoses.get(f.key) and e.lines.on(e.hoses[f.key]) else 1.0)
+                f.level -= dt / drowns(f) * (0.6 + 0.9 * (1 - f.level)) * (1.25 if e.hoses.get(f.key) and e.lines.on(e.hoses[f.key]) else 1.0)            # it holds on at first and gives in at the end
                 f.steam = min(1.0, f.steam + dt / 6.0)
             else:
                 f.level = min(1.0, f.level + dt / GROWS)

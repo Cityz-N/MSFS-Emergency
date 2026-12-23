@@ -127,8 +127,8 @@ def fillet(pts, radius):
     return out
 
 
-def dubins(p0, h0, p1, h1, r):
-    """Shortest forward-only curves between two poses, best first. Each is a list of points."""
+def dubins_words(p0, h0, p1, h1, r):
+    """The forward-only curves between two poses as (turn, how much of it), in units of the radius."""
     th = math.radians(90 - h0), math.radians(90 - h1)
     dx, dy = p1[0] - p0[0], p1[1] - p0[1]
     d, phi = math.hypot(dx, dy) / r, math.atan2(dy, dx)
@@ -154,9 +154,19 @@ def dubins(p0, h0, p1, h1, r):
         p = math.sqrt(q)
         t = math.atan2(ca + cb, d - sa - sb) - math.atan2(2.0, p)
         words.append(("RSL", m(a - t), p, m(b - t)))
+    return words
+
+
+def dubins_length(p0, h0, p1, h1, r):
+    """Metres of the shortest one. Much faster than the curve itself."""
+    return min((t + p + q for _, t, p, q in dubins_words(p0, h0, p1, h1, r)), default=1e9) * r
+
+
+def dubins(p0, h0, p1, h1, r):
+    """Shortest forward-only curves between two poses, best first. Each is a list of points."""
     out = []
-    for w, t, p, q in sorted(words, key=lambda z: z[1] + z[2] + z[3]):
-        x, y, ang = p0[0], p0[1], th[0]
+    for w, t, p, q in sorted(dubins_words(p0, h0, p1, h1, r), key=lambda z: z[1] + z[2] + z[3]):
+        x, y, ang = p0[0], p0[1], math.radians(90 - h0)
         pts = [(x, y)]
         for kind, ln in zip(w, (t, p, q)):
             n = max(1, int(ln * r / 1.0))

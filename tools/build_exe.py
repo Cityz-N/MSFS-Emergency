@@ -5,6 +5,7 @@
 
 Needs SimConnect.dll, which is not in this repository: it comes with the free MSFS SDK (2020 or 2024). It is looked for in the
 SDK's usual folder, next to companion/run.py, and at the path in the environment variable SIMCONNECT_DLL.
+If the SDK of MSFS 2024 is there, its library comes along as SimConnect2024.dll: only that one can ask where the camera is, so that people are heard from there.
 A folder and not a single self-extracting file, with proper file details: antivirus programs distrust the other kind.
 """
 import importlib.util
@@ -19,7 +20,8 @@ ROOT = Path(__file__).resolve().parent.parent
 COMPANION, WORK, OUT = ROOT / "companion", ROOT / "build", ROOT / "dist" / "MSFS Emergency"
 NAME, TITLE = "MSFS Emergency", "MSFS Emergency"
 VERSION = re.search(r'^VERSION = "([^"]+)"', (COMPANION / "run.py").read_text(encoding="utf-8"), re.M).group(1)
-DLLS = [Path(os.environ.get("SIMCONNECT_DLL") or "-"), COMPANION / "SimConnect.dll", Path(r"C:\MSFS SDK\SimConnect SDK\lib\SimConnect.dll"), Path(r"C:\MSFS 2024 SDK\SimConnect SDK\lib\SimConnect.dll")]
+CAMERA = Path(r"C:\MSFS 2024 SDK\SimConnect SDK\lib\SimConnect.dll")
+DLLS = [Path(os.environ.get("SIMCONNECT_DLL") or "-"), COMPANION / "SimConnect.dll", Path(r"C:\MSFS SDK\SimConnect SDK\lib\SimConnect.dll"), CAMERA]
 
 
 def details(path):
@@ -41,6 +43,11 @@ def main():
     details(WORK / "version.txt")
     cmd = [sys.executable, "-B", "-m", "PyInstaller", "--onedir", "--noupx", "--noconsole", "--noconfirm", "--clean", "--log-level", "WARN", "--name", NAME,
            "--icon", str(COMPANION / "web" / "app.ico"), "--version-file", str(WORK / "version.txt"), "--paths", str(COMPANION), "--add-binary", f"{dll};."]
+    if CAMERA.is_file():
+        shutil.copy2(CAMERA, WORK / "SimConnect2024.dll")
+        cmd += ["--add-binary", f"{WORK / 'SimConnect2024.dll'};."]
+    else:
+        print("no SDK of MSFS 2024: people are heard from the aircraft instead of from the camera")
     for f in ("web", "data", "sounds"):
         cmd += ["--add-data", f"{COMPANION / f};{f}"]
     cmd += ["--add-data", f"{ROOT / 'panel' / 'html_ui' / 'InGamePanels'};panel/html_ui/InGamePanels",

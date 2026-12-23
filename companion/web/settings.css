@@ -1,4 +1,4 @@
-/* The settings page, in the style of Clearway's. */
+/* The settings page. */
 :root { --bg: #050e17; --surface: #0b1826; --surface-2: #142336; --line: #1e3045; --text: #e6e9f0; --muted: #8a92a6; --accent: #7d97ff; --on-accent: #0b1020;
   --mint: #4fd1a1; --rose: #ff7d7d; --amber: #f5b14c; --track: #27405a; color-scheme: dark; }
 :root[data-theme="black"] { --bg: #000; --surface: #0e0e0e; --surface-2: #1a1a1a; --line: #262626; --track: #333; }
@@ -69,6 +69,8 @@ input[type=color]::-webkit-color-swatch { border: 0; border-radius: 5px; }
 .prev { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 12px; background: linear-gradient(#86b4e0 0 45%, #6d7279 45%); }
 .p-icon { width: 46px; height: 46px; border-radius: 50%; border: 2px solid; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
 .p-icon svg { width: 24px; }
+.p-icon.idle { background: #3d3d3d; border-color: #5e5e5e; }
+.p-icon.idle svg { fill: #c8c8c8; }
 .p-card { flex: 1; max-width: 300px; border-radius: 14px; overflow: hidden; border: 1px solid; font-size: 13px; }
 .p-card.glass { border-color: rgba(255, 255, 255, .6) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7); }
 .p-head { padding: 8px 12px; }

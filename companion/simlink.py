@@ -302,7 +302,7 @@ class SimLink(threading.Thread):
             elif req >= R_GROUND and req < R_REMOVE:
                 r = self.live.get(req - R_GROUND)
                 if r:
-                    r["ground"] = struct.unpack_from("<d", body)[0]
+                    r["ground"] = r["obj"].ground = struct.unpack_from("<d", body)[0]
                     self.diag["ground"] = round(r["ground"], 2)
             elif req == R_CHECK:
                 self.diag["state"] = round(struct.unpack_from("<d", body)[0], 2)
@@ -564,8 +564,9 @@ class SimLink(threading.Thread):
             ac = {"lat": lat, "lon": lon, "hdg": hdg, "gs": gs, "ground": bool(ground), "brake": bool(brake),
                          "engines": any((e1, e2, e3, e4)), "door": bool(self.door_open), "doors": self.doors, "agl": agl, "vs": vs, "cam": int(cam), "wind": (wind_from, wind),
                          "height": (alt - gnd) * 0.3048, "alt": alt, "pitch": -pitch, "bank": bank, "gear": tuple(legs) if folds else None, "water": int(under) == 2 and (bool(ground) or agl < 16 and gs < 4 and abs(vs) < 120)}        # it may float without counting as on the ground
+            ac["sea"] = int(under) == 2
             ac["weather"] = weather.words(temp, wind, vis, rain=bool(int(precip) & 4), snow=bool(int(precip) & 8) or bool(ground) and int(surface) == 3, icy=bool(ground) and int(surface) == 2)
-            ac["nowhere"] = self.nowhere
+            ac["nowhere"], ac["night"] = self.nowhere, self.night
             self.e.tick(ac, dt)
             self.hook(ac, dt)
             self.user_ground = gnd

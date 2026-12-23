@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.3.0
+
+- Nothing to make again if you come from 3.1.0 or later
+- **People talk.** Cabin crew, pilots, passengers, paramedics, doctors, firefighters, police, engineers, rescuers and reporters give orders, ask, answer and call out, and a crowd murmurs when many people are outside. Each voice comes from where that person stands: from your camera in MSFS 2024, from the aircraft in MSFS 2020. Own volume slider, 0 switches it off
+- The cabin crew and pilots leave the aircraft too, after everybody else. One of the cabin crew on each side goes early to show the way
+- A television team comes one or two minutes after you order an evacuation, films from a distance and interviews passengers. Not on the water. Can be switched off, or called in the Dispatch tab
+- New stories and conversations with reporters, the coast guard and helicopter crews, also around the aircraft after an evacuation
+- Arms and legs of all people bend the way they should
+- Vehicles take the shortest way to their place and back, still in order: those that come from behind stay behind
+- Fires last according to where they are: long on engines, wings and the APU, short on brakes
+- The doctor goes into the cabin with the paramedics
+- Doors whose slide would not reach the ground, for example when the aircraft leans, stay closed
+- On the water: people sit, lean and lie on the rafts in no particular order, swimmers keep themselves afloat with their arms, nobody floats above the wings, the boat crews help people aboard, and nobody walks off a boat
+- Up to two helicopters with searchlights and two medical ones, with a soft beam of light at night. The paramedic hangs on the cable right above the stretcher
+- Away from an airport: three times as many fire engines and ambulances, and nothing that belongs to an airport
+- The icon is colourless and almost transparent while nobody is out
+- The light theme is the default for new installations, and the Clearway theme is gone. Your own look stays as it is
+
 ## 3.2.0
 
 - **Coming from 3.0.0 or older: make the extras again** with MSFS closed, if you use GSX: press Make them again in the bar at the top of the settings. Coming from 3.1.0, there is nothing to make again

@@ -1,4 +1,4 @@
-"""Plays sirens, engines and water from where they are, through Windows' own XAudio2. Nothing to install."""
+"""Plays sirens, engines, water and what people say from where they are, through Windows' own XAudio2. Nothing to install."""
 from __future__ import annotations
 
 import ctypes as C
@@ -10,6 +10,8 @@ import time
 import wave
 from pathlib import Path
 
+import geo
+
 log = logging.getLogger("audio")
 SOUNDS = Path(__file__).resolve().parent / "sounds"
 HR, VP, U32, F = C.c_long, C.c_void_p, C.c_uint32, C.c_float
@@ -18,6 +20,12 @@ HR, VP, U32, F = C.c_long, C.c_void_p, C.c_uint32, C.c_float
 class WAVEFORMAT(C.Structure):
     _pack_ = 1
     _fields_ = [("tag", C.c_uint16), ("channels", C.c_uint16), ("rate", U32), ("bytes", U32), ("align", C.c_uint16), ("bits", C.c_uint16), ("extra", C.c_uint16)]
+
+
+class ADPCM(C.Structure):
+    """Packed sound, see build/build_chatter.py: Windows unpacks it while it plays."""
+    _pack_ = 1
+    _fields_ = [("base", WAVEFORMAT), ("samples", C.c_uint16), ("many", C.c_uint16), ("coef", C.c_int16 * 14)]
 
 
 class BUFFER(C.Structure):
@@ -39,18 +47,23 @@ class Voice:
 
     def __init__(self, mixer, name, loop):
         raw, rate = mixer.sounds[name]
-        self.obj, self.mixer, self.name = VP(), mixer, name
         fmt = WAVEFORMAT(1, 1, rate, rate * 2, 2, 16, 0)
+        self.open(mixer, name, fmt, rate)
+        start = random.randrange(len(raw) // 2) if loop else 0       # two trucks with the same recording are never in step
+        self.play(BUFFER(0x40, len(raw), C.cast(mixer.memory[name], VP), start, 0, 0, 0, 255 if loop else 0, None), len(raw) / 2 / rate)
+
+    def open(self, mixer, name, fmt, rate):
+        self.obj, self.mixer, self.name, self.rate = VP(), mixer, name, rate
         hr = method(mixer.engine, 5, VP, VP, U32, F, VP, VP, VP)(C.byref(self.obj), C.byref(fmt), 8, 2.0, None, None, None)
         if hr < 0:
             raise OSError(f"voice {hr & 0xFFFFFFFF:08x}")
-        self.rate = rate
-        start = random.randrange(len(raw) // 2) if loop else 0       # two trucks with the same recording are never in step
-        self.buf = BUFFER(0x40, len(raw), C.cast(mixer.memory[name], VP), start, 0, 0, 0, 255 if loop else 0, None)
+
+    def play(self, buf, seconds):
+        self.buf = buf
         self.set(0.0)
         method(self.obj, 21, VP, VP)(C.byref(self.buf), None)
         method(self.obj, 19, U32, U32)(0, 0)
-        self.until = time.monotonic() + len(raw) / 2 / rate + 0.3
+        self.until = time.monotonic() + seconds + 0.3
 
     def set(self, volume, pan=0.0, pitch=1.0, cutoff=7000.0):
         method(self.obj, 12, F, U32)(volume, 0)
@@ -69,12 +82,23 @@ class Voice:
         C.WINFUNCTYPE(None, VP)(table[18])(self.obj)
 
 
+class Clip(Voice):
+    """Something that is said once."""
+    COEF = (256, 0, 512, -256, 0, 0, 192, 64, 240, 0, 460, -208, 392, -232)
+
+    def __init__(self, mixer, raw, book):
+        rate, self.raw = book.rate, C.create_string_buffer(raw, len(raw))
+        fmt = ADPCM(WAVEFORMAT(2, 1, rate, rate * book.block // book.samples, book.block, 4, 32), book.samples, 7, (C.c_int16 * 14)(*self.COEF))
+        self.open(mixer, "", fmt, rate)
+        self.play(BUFFER(0x40, len(raw), C.cast(self.raw, VP), 0, 0, 0, 0, 0, None), len(raw) / book.block * book.samples / rate)
+
+
 class Mixer:
     def __init__(self):
         C.windll.ole32.CoInitializeEx(None, 0)
         dll = C.WinDLL("xaudio2_9.dll")
         self.engine, self.master, self.voices, self.shots = VP(), VP(), {}, []
-        self.voices_said = None
+        self.voices_said, self.talk = None, {}
         if dll.XAudio2Create(C.byref(self.engine), 0, 1) < 0:
             raise OSError("XAudio2")
         self.sounds, self.memory = {}, {}
@@ -106,6 +130,25 @@ class Mixer:
             v = self.voices_said = Voice(self, "~", False)
             v.set(volume, cutoff=1e9)
 
+    def chat(self, want, book):
+        """want: {number: (clip, volume, pan, pitch, cutoff)} of those who are talking now. Whoever is not in it is silent at once."""
+        for k, (clip, *p) in want.items():
+            v = self.talk.get(k)
+            if k not in self.talk:
+                v = self.talk[k] = Clip(self, book.sound(clip), book)
+                v.last = p
+                v.set(*p)
+            elif v and time.monotonic() > v.until:
+                v.stop()
+                self.talk[k] = None
+            elif v:
+                v.last = [a + (b - a) * 0.25 for a, b in zip(v.last, p)]
+                v.set(*v.last)
+        for k in [k for k in self.talk if k not in want]:
+            v = self.talk.pop(k)
+            if v:
+                v.stop()
+
     def update(self, want):
         """want: {key: (sound, volume, pan, pitch, cutoff)}. Everything else fades out."""
         for k, (name, *p) in want.items():
@@ -132,13 +175,16 @@ class Mixer:
                 v.set(v.vol, *v.last[1:])
 
 
-LEVEL = {"siren": (0.9, 45.0, 1500.0), "truck": (0.5, 14.0, 140.0), "car": (0.22, 8.0, 80.0), "water": (0.6, 20.0, 260.0), "flames": (0.6, 14.0, 220.0), "rotor": (0.75, 45.0, 1500.0)}      # loudness, full volume up to, silent beyond (m)
+LEVEL = {"siren": (0.9, 45.0, 1500.0), "truck": (0.5, 14.0, 140.0), "car": (0.22, 8.0, 80.0), "water": (0.6, 20.0, 260.0), "flames": (0.6, 14.0, 220.0), "rotor": (0.75, 45.0, 1500.0),
+         "talk": (0.9, 6.0, 75.0), "shout": (1.0, 14.0, 170.0), "crowd": (0.5, 14.0, 230.0)}      # loudness, full volume up to, silent beyond (m)
 
 
-def heard(kind, f, r, closing, inside):
-    """Volume, pan, pitch and dullness of a sound at (forward, right) metres from the aircraft."""
+def heard(kind, f, r, closing, inside, up=0.0, seen=False):
+    """Volume, pan, pitch and dullness of a sound at (forward, right, up) metres from the camera, or, not seen, from the aircraft."""
     loud, ref, reach = LEVEL[kind]
-    d = max(1.0, math.hypot(f, r))
+    d = max(1.0, math.hypot(f, r, up))
+    if not seen and not inside and kind in ("talk", "shout", "crowd"):          # nobody knows how close the camera is to them
+        d *= 0.5
     v = loud * min(1.0, ref / d) * max(0.0, 1 - d / reach)
     return v * (0.4 if inside else 1.0), 0.8 * r / max(d, 12.0), 1 / max(0.6, 1 - closing / 343), 1100.0 if inside else max(1800.0, 7000.0 - d * 5)
 
@@ -161,35 +207,42 @@ class Player(threading.Thread):
         while broken < 5:
             time.sleep(0.05)
             with self.lock:
-                now, want, shot = time.monotonic(), {}, self.d.sound
+                now, want, talk, shot = time.monotonic(), {}, {}, self.d.sound
                 self.d.sound = None
                 said, self.speech = self.speech, None
                 if self.e.clock != clock:
                     clock, moved = self.e.clock, now
-                vol = self.e.config["volume"] / 100
-                if now - moved < 0.4 and vol > 0:           # silent while the sim is paused or gone
-                    inside = self.e.ac and self.e.ac.get("cam", 2) == 2
+                vol, spoken = self.e.config["volume"] / 100, self.e.config["talk"] / 100
+                if now - moved < 0.4 and (vol > 0 or spoken > 0) and self.e.ac:           # silent while the sim is paused or gone
+                    inside = self.e.ac.get("cam", 2) == 2
+                    x, y, z, turned, seen = self.e.ear()
                     a, sp = math.radians(self.e.hdg), self.e.gs
                     own = (math.sin(a) * sp, math.cos(a) * sp)
-                    for key, name, kind, p, speed, pitch in self.e.sounds():
-                        f, r = self.e.l(p)
-                        dx, dy = self.e.pos[0] - p[0], self.e.pos[1] - p[1]
+                    for key, name, kind, p, speed, pitch, *gain in self.e.sounds():
+                        f, r = geo.to_local((x, y), turned, p)
+                        dx, dy = x - p[0], y - p[1]
                         d = max(8.0, math.hypot(dx, dy))
                         # from the speeds, not from positions: those move once per frame and made the pitch wobble
                         close = ((speed[0] - own[0]) * dx + (speed[1] - own[1]) * dy) / d
-                        v = heard(kind, f, r, max(-40.0, min(40.0, close)), inside)
-                        if v[0] > 0.002:
-                            want[key] = (name, v[0] * vol, v[1], v[2] * pitch, v[3])
+                        v = heard(kind, f, r, max(-40.0, min(40.0, close)), inside, z, seen)
+                        loud = v[0] * (spoken if kind == "crowd" else vol) * (gain[0] if gain else 1.0)
+                        if loud > 0.002:
+                            want[key] = (name, loud, v[1], v[2] * pitch, v[3])
+                    for t in self.e.chatter.now if spoken > 0 else ():
+                        p, h = self.e.chatter.spot(t)
+                        v = heard(t.kind, *geo.to_local((x, y), turned, p), 0.0, inside, h - z, seen)
+                        talk[t.id] = (t.clip, v[0] * spoken, v[1], 1.0, v[3])
             try:
                 if said:
                     mixer.speak(*said)
                 if shot:
                     mixer.play(shot, vol * 0.7)
                 want = dict(sorted(want.items(), key=lambda x: -x[1][1])[:12])
-                loud = sum(x[1] for x in want.values())
-                if loud > 1.0:                          # several sirens at once would overload the sound card
-                    want = {k: (x[0], x[1] / loud, *x[2:]) for k, x in want.items()}
+                loud, room = sum(x[1] for x in want.values()), 1.0 - 0.5 * min(1.0, sum(x[1] for x in talk.values()))
+                if loud > room:                         # several sirens at once would overload the sound card, and nobody could be understood
+                    want = {k: (x[0], x[1] * room / loud, *x[2:]) for k, x in want.items()}
                 mixer.update(want)
+                mixer.chat(talk, self.e.chatter.clips)
             except OSError as ex:
                 broken += 1
                 self.error = str(ex)

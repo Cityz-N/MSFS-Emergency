@@ -11,8 +11,9 @@
 		<Component ID="ES_FLASH_A" Node="ES_FLASH_A"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:SIMULATION TIME, second) 3.3 * 0 + 1 % 0.5 &lt; if{ 40 } els{ 0.1 }</EMISSIVE_CODE></UseTemplate></Component>
 		<Component ID="ES_FLASH_B" Node="ES_FLASH_B"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:SIMULATION TIME, second) 3.3 * 0.5 + 1 % 0.5 &lt; if{ 40 } els{ 0.1 }</EMISSIVE_CODE></UseTemplate></Component>
 		<Component ID="ES_WAKE" Node="ES_WAKE"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:VELOCITY BODY Z,meters per second) 2.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
-		<Component ID="ES_ABOARD_0" Node="ES_ABOARD_0"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
-		<Component ID="ES_ABOARD_1" Node="ES_ABOARD_1"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 1.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
-		<Component ID="ES_ABOARD_2" Node="ES_ABOARD_2"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 2.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_ABOARD_0" Node="ES_ABOARD_0"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 % 0.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_ABOARD_1" Node="ES_ABOARD_1"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 % 1.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_ABOARD_2" Node="ES_ABOARD_2"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 % 2.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_SAILORS" Node="ES_SAILORS"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 9 &lt;</VISIBILITY_CODE></UseTemplate></Component>
 	</Behaviors>
 </ModelInfo>

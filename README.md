@@ -8,13 +8,14 @@ A free mod for MSFS 2020 and 2024 that adds emergencies and unexpected events to
 
 ## Features
 
-- 1149 stories: medical, technical, security, weather, cabin, cargo and more
+- 1157 stories: medical, technical, security, weather, cabin, cargo and more
 - Events match your phase of flight, and passenger or cargo operation
 - Random events at the rate you choose, or planned by you. Any event can be cancelled
 - Diversion suggestions with bearing, distance and suitable runways
 - Optional voices for your crew, the services and you as the captain
 - Fire trucks, ambulances, police, a hazmat truck and their crews on the airport. No other add-on needed
 - Flames, smoke and fuel leaks on your aircraft, and evacuation slides
+- Crews, passengers and rescuers talk to each other, and you hear each of them from where they stand
 - Floating slides, rescue boats and helicopters if you come down on the water or away from an airport
 - Optional SimBrief import
 - In-sim toolbar panel with themes and event history
@@ -38,15 +39,15 @@ Some pictures are illustrations of a scenario; the panels are the real ones.
 
 ## Vehicles and crews
 
-Fire trucks, ambulances, police, a hazmat truck, engineers and buses drive on the airport's taxiways, meet you on arrival, put out fires with water and foam, give water salutes and take passengers off by stairs or evacuation slides. If you ditch, rescue boats and a helicopter come. If you land away from an airport, the vehicles come to you, with two helicopters.
+Fire trucks, ambulances, police, a hazmat truck, engineers and buses drive on the airport's taxiways, meet you on arrival, put out fires with water and foam, give water salutes and take passengers off by stairs or evacuation slides. If you ditch, rescue boats and helicopters come. If you land away from an airport, the vehicles come to you, with up to four helicopters.
 
 They are part of the download: no other add-on is needed. Only the airport operations car is the simulator's own.
 
 **Extras, if you want them.** One button makes them on your PC, from what you already have:
 - **From MSFS:** passenger stairs that reach your door, and an airport fire truck with a turning cannon
-- **From GSX by FSDreamTeam:** passengers in handcuffs and with life vests
+- **From GSX by FSDreamTeam:** passengers in handcuffs
 
-Walking passengers also come from GSX. Without GSX, everything else works.
+If you have GSX, its passengers are used where people walk to or from the aircraft. Without GSX, the mod uses its own.
 
 No files from MSFS or GSX are included. Please don't share the extras made on your PC.
 
@@ -124,16 +125,18 @@ You can cancel an event at any time, or report it as unrealistic and say what is
 
 - **Vehicles:** fire trucks, ambulances, police cars, a command car, a hazmat truck, airport operations, engineers' trucks, buses and passenger stairs. Up to 32 at once, in any mix
 - **When:** send them now, or have them wait at your arrival runway or gate
-- **Fire:** flames and smoke on an engine, a wing, the brakes, the APU or the ground. Events start them, or you do; fire trucks put them out, and firefighters on foot roll out hoses
+- **Fire:** flames and smoke on an engine, a wing, the brakes, the APU or the ground. Events start them, or you do; fire trucks put them out, and firefighters on foot roll out hoses. An engine, a wing or the APU takes longer than hot brakes
 - **Fuel leaks:** fuel runs out of a wing and spreads on the ground. Fire trucks cover it with foam, and the hazmat crew in protective suits closes the leak
 - **Smoke on board:** it comes out of the doors when they open. Firefighters with extinguishers go in
-- **Evacuation:** slides at the safe doors, with passengers who slide down and take a safe way to a meeting point. A bus picks them up if you call one. Also works after a landing on the belly or with one gear missing
-- **On the water:** slides open at the doors above the water. Once everybody is out, they come off and float as rafts, with passengers in life vests on them, on the wings and in the water. Up to three rescue boats wait nearby, take everybody aboard and stay until nobody is left, while a helicopter circles with its searchlight on you
-- **Away from an airport:** all vehicles except airport operations and engineers come across the fields. One helicopter circles with a searchlight, another one lowers a paramedic with a stretcher and winches injured people up
+- **Evacuation:** slides at the safe doors, with passengers who slide down and take a safe way to a meeting point. The cabin crew and pilots leave last. A bus picks everybody up if you call one. A door whose slide would not reach the ground stays closed. Also works after a landing on the belly or with one gear missing
+- **On the water:** slides open at the doors above the water. Once everybody is out, they come off and float as rafts, with passengers in life vests on them, on the wings and in the water. Up to three rescue boats wait nearby, take everybody aboard and stay until nobody is left, while one or two helicopters circle with their searchlights on you
+- **Away from an airport:** six fire engines, six ambulances, police, a command car and a hazmat truck come across the fields. Airport vehicles stay at their airport. One or two helicopters circle with a searchlight, and one or two others lower a paramedic with a stretcher and winch injured people up
 - **Water:** cool the brakes or engines, or give a water salute
 - **Your way stays free:** nothing stands in front of the aircraft unless the parking brake is set and the engines are off
 - **Passengers:** taken off by the rear stairs, or by police at the front doors or through the jetway, in handcuffs if they were violent. Whoever has fainted, or worse, is carried on a stretcher. Several crews can work at once, each at its own door
 - **Crews:** firefighters, police, paramedics, doctors, engineers and hazmat specialists, in different outfits. They open the doors, get out, walk around, use the stairs and enter the cabin. At night they carry torches and wear helmet lamps
+- **People talk:** crews give orders and ask how people feel, passengers and rescuers answer, and a crowd murmurs. In MSFS 2024 you hear everybody from where your camera is, in MSFS 2020 from the aircraft. Computer voices in English, included in the download, with their own volume slider
+- **Television:** a van with one or two reporters and a camera operator arrives a minute or two after you order an evacuation, films from a distance and interviews passengers. Can be switched off
 - **Leaving:** they leave after the event. You can also send each vehicle, boat or helicopter home on its own
 - **Instant mode:** vehicles appear and disappear at once instead of driving
 
@@ -142,7 +145,7 @@ You can cancel an event at any time, or report it as unrealistic and say what is
 <details>
 <summary><b>Making the extras</b></summary>
 
-Everything works without them. They bring stairs that reach your door, an airport fire truck with a turning cannon and, if you have GSX, passengers in handcuffs and with life vests.
+Everything works without them. They bring stairs that reach your door, an airport fire truck with a turning cannon and, if you have GSX, passengers in handcuffs.
 
 1. Close MSFS and start `MSFS Emergency.exe`.
 2. Open **Settings > Setup** and press **Make the extras**.
@@ -172,10 +175,9 @@ English only. The voices can be removed again with one button.
 <details>
 <summary><b>Customization</b></summary>
 
-- Dark, black, light or custom colours
+- Light, dark, black or custom colours
 - Glass look, panel size and sound volume
 - An icon you can drag anywhere: click it to open the panel, right-click it for a quick look
-- Can follow the colours of Clearway, if you use it
 - Start and close together with MSFS
 - Standard, 21:9 and 32:9 versions
 
@@ -201,9 +203,9 @@ English only. The voices can be removed again with one button.
 <details>
 <summary><b>Credits</b></summary>
 
-- Voices: Kokoro-82M by hexgrad (Apache License 2.0), with ONNX Runtime and NumPy
-- Police car, command car, ambulance, fire engine, hazmat truck and service truck: based on [Generic civil service vehicles pack](https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465) by [Comrade1280](https://sketchfab.com/comrade1280), licensed under [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Changed: size, doors that open, interiors, crews, lights, water cannon, colours and lettering
-- Crews: made from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatars, Copyright (c) 2020 Microsoft (MIT License)
+- Voices, also of the people outside: Kokoro-82M by hexgrad (Apache License 2.0), with ONNX Runtime and NumPy
+- Police car, command car, ambulance, fire engine, hazmat truck, service truck and television van: based on [Generic civil service vehicles pack](https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465) by [Comrade1280](https://sketchfab.com/comrade1280), licensed under [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Changed: size, doors that open, interiors, crews, lights, water cannon, colours and lettering
+- Crews, reporters and passengers: made from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatars, Copyright (c) 2020 Microsoft (MIT License)
 - Not affiliated with Microsoft, Asobo, FSDreamTeam, SimBrief, VATSIM or IVAO
 
 </details>
@@ -225,13 +227,12 @@ Windows, Python 3.12 or newer. The companion itself needs nothing but Python.
 
 ```
 python companion/run.py --sim --airport TEST         try the panel in a browser, without the simulator: http://127.0.0.1:8802
-python companion/run.py --sim --airport TEST --full  the same, with vehicles and people
 python companion/run.py                              with the simulator
 python tools/build_exe.py            dist/MSFS Emergency/MSFS Emergency.exe   (pip install pyinstaller==6.11.1)
 python tools/make_release_zip.py     the three downloads, in dist/
 ```
 
-`SimConnect.dll` is not in this repository. It comes with the free MSFS SDK; `tools/build_exe.py` finds it there. `panel/compiled` has the compiled toolbar definitions, one per screen shape. The vehicles, people, boats, helicopters, water, fire and slides in `panel/SimObjects` are written by the author's own generator; six of the vehicles are based on the vehicle pack by Comrade1280, the people on the Microsoft Rocketbox avatars (see Credits).
+`SimConnect.dll` is not in this repository. It comes with the free MSFS SDK; `tools/build_exe.py` finds it there, and also takes the one of the MSFS 2024 SDK along if you have it: only that one can tell where the camera is. `panel/compiled` has the compiled toolbar definitions, one per screen shape. The vehicles, people, boats, helicopters, water, fire and slides in `panel/SimObjects` are written by the author's own generator; seven of the vehicles are based on the vehicle pack by Comrade1280, the people on the Microsoft Rocketbox avatars (see Credits).
 
 Tests: `test_app.py`, `test_voices.py`, `test_events.py`, `test_simbrief.py`, `test_look.py` and `test_simstart.py` in `tests/`.
 
@@ -239,8 +240,10 @@ Tests: `test_app.py`, `test_voices.py`, `test_events.py`, `test_simbrief.py`, `t
 
 `tools/voices` holds the voice program, the tool that works out the pronunciations (run `make_speech.py` again after changing stories), and the build of the voice download.
 
+`companion/data/chatter.txt` is what the people outside say to each other. After a change, `tools/build_chatter.py` speaks it again with the voice program and packs it.
+
 ## License
 
-[MIT](LICENSE). The font is [Selawik](https://github.com/microsoft/Selawik) by Microsoft, SIL Open Font License (its licence is next to the font). Siren, engine, water and radio recordings by Joseph Sardin, [BigSoundBank](https://bigsoundbank.com), CC0 (see `companion/sounds/CREDITS.txt`). The crews are made from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatars, Copyright (c) 2020 Microsoft, MIT License (see `panel/LICENSE-Microsoft-Rocketbox.txt`). Six vehicles are based on [Generic civil service vehicles pack](https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465) by [Comrade1280](https://sketchfab.com/comrade1280) and stay under [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), not MIT (see `panel/LICENSE-Vehicles-CC-BY-4.0.txt`).
+[MIT](LICENSE). The font is [Selawik](https://github.com/microsoft/Selawik) by Microsoft, SIL Open Font License (its licence is next to the font). Siren, engine, water and radio recordings by Joseph Sardin, [BigSoundBank](https://bigsoundbank.com), CC0 (see `companion/sounds/CREDITS.txt`). The crews are made from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatars, Copyright (c) 2020 Microsoft, MIT License (see `panel/LICENSE-Microsoft-Rocketbox.txt`). Seven vehicles are based on [Generic civil service vehicles pack](https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465) by [Comrade1280](https://sketchfab.com/comrade1280) and stay under [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), not MIT (see `panel/LICENSE-Vehicles-CC-BY-4.0.txt`).
 
 Not affiliated with Microsoft, Asobo, FSDreamTeam, SimBrief, VATSIM or IVAO. For flight simulation only.

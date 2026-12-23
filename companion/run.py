@@ -31,6 +31,7 @@ import geo  # noqa: E402
 from aircraft import Aircraft  # noqa: E402
 from engine import Engine  # noqa: E402
 from audio import Player  # noqa: E402
+from ears import Ears  # noqa: E402
 import events  # noqa: E402
 import gatefinder  # noqa: E402
 import simbrief  # noqa: E402
@@ -43,7 +44,7 @@ from diversions import Book  # noqa: E402
 from look import Look  # noqa: E402
 
 PORT = 8802
-VERSION = "3.2.0"
+VERSION = "3.3.0"
 PANEL = (HERE if getattr(sys, "frozen", False) else HERE.parent) / "panel" / "html_ui" / "InGamePanels" / "MEPanel"      # the exe carries its own copy
 WEB = HERE / "web"
 PAGES = {"/settings": "settings.html", "/settings.js": "settings.js", "/settings.css": "settings.css", "/app.ico": "app.ico", "/app.png": "app.png"}
@@ -66,7 +67,6 @@ class FakeSim(threading.Thread):
         self.book, self.year = None if lnm and args.airport != "TEST" else Book(known=testfield.NEAR), None
         engine.gsx = [{"title": "FSDT_Passenger_CASUAL_F_0027", "walk": (176, 274), "idle": (0, 100), "stoop": 526}]
         engine.cuffed = [{"title": "MX Cuffed CASUAL_M_0026", "walk": (155, 260), "idle": (0, 140), "stoop": None}]
-        engine.vests = [{"title": "MX Vest CASUAL_M_0027", "walk": (155, 260), "idle": (0, 140), "stoop": None, "swim": (606, 665), "sit": (667, 682, 0.82), "float": 1.4}]
         ap = engine.airport
         s = ap.stand(args.stand) or next((s for s in ap.stands if s.type in (8, 9, 10)), ap.stands[0])
         self.p, self.h, self.gs, self.path, self.s, self.target = s.pos, s.heading, 0.0, None, 0.0, 0.0
@@ -187,7 +187,9 @@ class App:
             self.link.start()
         self.sim.hook = self.hook
         self.player = Player(self.engine, self.director, self.lock)
+        self.engine.ears = Ears(self.sim)
         if not args.mute:
+            self.engine.ears.start()
             self.player.start()
         vp = getattr(args, "voice_program", "")
         program = [sys.executable, "-X", "utf8", vp] if vp.endswith(".py") else [vp] if vp else None
@@ -205,14 +207,14 @@ class App:
         e = self.engine
         e.gsx = vehicles.passengers(self.sim.root)
         extra = self.garage.dressed(self.sim.year) if self.garage and e.gsx else {}
-        e.cuffed, e.vests = extra.get("cuffed", []), extra.get("vest", [])
+        e.cuffed = extra.get("cuffed", [])
         made = self.garage and self.garage.made(self.sim.year)
         lack = {"crash", "stairs", "ops"} - set(made["made"] if made else ()) if self.garage else set()
         files = bool(self.garage and any(s["base"] for s in self.garage.sims))
         e.native = lack - ({"stairs"} if files or self.sim.year != 2024 else set())      # the simulator's own ones, as they are; its stairs do not reach a door by themselves
         e.missing = lack - e.native
         e.lacking = "Press Make the extras in the settings, with the simulator closed" if files else "The ones of MSFS were not found on this PC"
-        log.info("%d GSX passengers found, %d in handcuffs, %d with vests%s", len(e.gsx), len(e.cuffed), len(e.vests), ", no " + " ".join(sorted(e.missing)) if e.missing else "")
+        log.info("%d GSX passengers found, %d in handcuffs%s", len(e.gsx), len(e.cuffed), ", no " + " ".join(sorted(e.missing)) if e.missing else "")
 
     def hook(self, ac, dt):
         """After every engine tick, on the simulator thread with the lock held."""
@@ -301,6 +303,16 @@ class App:
             d.handed_over()
         self.board()
         self.follow_event()
+        d.scene(self.around() if self.full else set())
+
+    def around(self):
+        """Who is there during an evacuation and may want a word with the captain."""
+        e, ev = self.engine, self.engine.evac
+        if not ev.on or ev.packing:
+            return set()
+        wet = bool(ev.sea.on)
+        there = {"tv": bool(e.news.teams), "boats": wet and e.rescue.saved > 0, "heli": not wet and any(x.obj and x.phase != "leaving" for x in e.rescue.medical), "out": not wet and ev.done and ev.count > 0}
+        return {"evac", *(k for k, v in there.items() if v)}
 
     def board(self):
         """An answer sends firefighters on board: they go as soon as the aircraft stands. Where that cannot be seen, the story goes on by its own clock."""
@@ -505,7 +517,7 @@ class App:
             row(False if stale else True if m else None, f"{y}: extras",
                 "from an older version, not used any more. To have the stairs and the airport fire truck back, " + how + "Make them again" if stale else
                 "made" if m else "not made yet: they are optional. For stairs that reach your door, " + how + "Make the extras" if s["base"] or s["gsx"] else "nothing to make them from: MSFS's own vehicles are not on this PC")
-            row(True if s["gsx"] else None, f"{y}: GSX", "found, its passengers walk" if s["gsx"] else "not found. It is optional: without it no passengers walk or slide, all vehicles and crews are there")
+            row(True if s["gsx"] else None, f"{y}: GSX", "found, its passengers are used too" if s["gsx"] else "not found. It is optional: without it all passengers are our own")
         on = bool(self.engine.config.get("cars", True))
         row(True if on else None, "Use the vehicles and people", "on" if on else "off. Turn on its switch on this page")
         lost = [u for u in list(self.engine.units) if u.obj.failed]
@@ -654,7 +666,7 @@ class App:
             d.save()
 
     def config(self, q):
-        for k, kind in (("sirens", bool), ("volume", int), ("runway_entry", bool), ("flames", bool), ("air", bool), ("rescue", bool), ("livery", str), ("crew", bool), ("autoform", bool), ("gap", int)):
+        for k, kind in (("sirens", bool), ("volume", int), ("runway_entry", bool), ("flames", bool), ("air", bool), ("rescue", bool), ("news", bool), ("talk", int), ("livery", str), ("crew", bool), ("autoform", bool), ("gap", int)):
             if k in q:
                 self.engine.config[k] = kind(q[k])
         if isinstance(q.get("instant"), bool):
@@ -663,7 +675,8 @@ class App:
             self.engine.config["metar"] = q["metar"]
             self.reports.on = q["metar"] and not self.args.sim
         self.engine.config["gap"] = max(20, min(120, self.engine.config["gap"]))
-        self.engine.config["volume"] = max(0, min(100, self.engine.config["volume"]))
+        for k in ("volume", "talk"):
+            self.engine.config[k] = max(0, min(100, self.engine.config[k]))
         if self.engine.config["livery"] not in ("", "Yellow", "Blue"):
             self.engine.config["livery"] = ""
         self.engine.save()

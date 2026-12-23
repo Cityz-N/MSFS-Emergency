@@ -48,6 +48,9 @@ ROLES = {
     "Vet": ({"af_bella": 1.0}, US, "phone", "outside", 0, "services"),
     "Customs": ({"bm_daniel": 0.5, "bm_george": 0.5}, GB, "phone", "outside", 0, "services"),
     "Health authority": ({"af_bella": 0.5, "bf_emma": 0.5}, GB, "phone", "outside", 0, "services"),
+    "Reporter": ({"af_sarah": 0.5, "af_bella": 0.5}, US, "phone", "outside", 0, "services"),
+    "Coast guard": ({"am_onyx": 0.6, "bm_fable": 0.4}, GB, "radio", "radio", 0, "services"),
+    "Helicopter crew": ({"am_liam": 0.5, "am_fenrir": 0.5}, US, "radio", "radio", 0, "services"),
     "Dispatch": OFFICE,
     "Maintenance": ({"am_michael": 0.5, "am_eric": 0.5}, US, "sat", "phone", 3.0, "company"),
     "Operations": ({"bf_emma": 0.6, "af_bella": 0.4}, GB, "sat", "phone", 3.0, "company"),
@@ -92,7 +95,7 @@ def clean(text):
     """The words as somebody says them: 14C is fourteen Charlie, LFPG is Lima Foxtrot Papa Golf."""
     letters = lambda s: " ".join(NATO[ord(c) - 65] if c.isalpha() else ONES[int(c)] for c in s)
     text = text.replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"').replace('"', "").replace(" - ", ", ").replace("%", " percent")
-    text = re.sub(r"\b([1-4])([LR])\b", lambda m: number(m[1]) + (" left" if m[2] == "L" else " right"), text)
+    text = re.sub(r"\b(\d{1,2})([LR])\b", lambda m: number(m[1]) + (" left" if m[2] == "L" else " right"), text)
     text = re.sub(r"\b(\d{1,2})([A-K])\b", lambda m: number(m[1]) + " " + NATO[ord(m[2]) - 65], text)
     text = re.sub(r"\b[A-Z]{2,3}\d{1,4}[A-Z]{0,2}\b", lambda m: letters(m[0]), text)
     text = re.sub(r"\b[A-Z]{4}\b", lambda m: letters(m[0]), text)

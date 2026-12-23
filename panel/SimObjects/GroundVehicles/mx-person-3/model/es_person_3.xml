@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{bfd8b7ec-519a-5988-baab-507fd1e9a432}">
+	<LODS>
+		<LOD minSize="14" ModelFile="es_person_3_LOD0.gltf"></LOD>
+		<LOD minSize="5" ModelFile="es_person_3_LOD1.gltf"></LOD>
+		<LOD minSize="1.5" ModelFile="es_person_3_LOD2.gltf"></LOD>
+		<LOD minSize="0.3" ModelFile="es_person_3_LOD3.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_ACT_GENT_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_ACT_GENT</ANIM_NAME><ANIM_LENGTH>390</ANIM_LENGTH><ANIM_CODE>(A:VELOCITY BODY Y,m/s)</ANIM_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

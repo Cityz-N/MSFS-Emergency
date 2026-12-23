@@ -6,3 +6,4 @@ Recordings by Joseph SARDIN, BigSoundBank.com, licence CC0 (public domain):
   water.wav     0507  small cascade                  https://bigsoundbank.com/UPLOAD/bwf-en/0507.wav
   radio.wav     0589  walkie-talkie                  https://bigsoundbank.com/UPLOAD/bwf-en/0589.wav
 Cut to seamless loops by build/build_sounds.py. Generated there: wail, yelp, pinpon, hilo, chime, urgent, message, flames.
+crowd and crowd_loud: a murmur of people, mixed by build_chatter.py from the same computer voices as the lines in data/chatter.txt (Kokoro-82M by hexgrad, Apache License 2.0). No real person was recorded.

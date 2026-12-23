@@ -61,7 +61,7 @@ searchlight come. If you land away from an airport, the vehicles come there, wit
 
 Extras, made on your PC with one button (Settings > Setup > "Make the extras", with MSFS closed):
   - from MSFS itself: passenger stairs that reach your door, and an airport fire truck with a turning cannon
-  - from GSX by FSDreamTeam, only if you have it: passengers in handcuffs and with life vests
+  - from GSX by FSDreamTeam, only if you have it: passengers in handcuffs
 They go into the Community folder of each simulator, as "msfs-emergency-vehicles". If you keep your
 add-ons in another folder and link them one by one into Community, link that folder too.
 What is made there is for your own PC only: please do not share it.
@@ -78,9 +78,9 @@ REMOVING: first turn off "Start with MSFS" in Settings > Setup if you turned it 
 
 Not affiliated with Microsoft, Asobo, FSDreamTeam, SimBrief, VATSIM or IVAO.
 For flight simulation only. MIT License. Sounds: see companion/sounds/CREDITS.txt (CC0).
-The crews are made from the Microsoft Rocketbox avatars, Copyright (c) 2020 Microsoft (MIT License, see
+The people are made from the Microsoft Rocketbox avatars, Copyright (c) 2020 Microsoft (MIT License, see
 "LICENSE-Microsoft-Rocketbox.txt" in the companion's folder).
-The police car, command car, ambulance, fire engine, hazmat truck and service truck are based on
+The police car, command car, ambulance, fire engine, hazmat truck, service truck and television van are based on
 "Generic civil service vehicles pack" (https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465)
 by Comrade1280 (https://sketchfab.com/comrade1280), licensed under CC BY 4.0
 (http://creativecommons.org/licenses/by/4.0/), and were changed: see "LICENSE-Vehicles-CC-BY-4.0.txt" there.

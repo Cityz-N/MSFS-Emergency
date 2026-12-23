@@ -20,8 +20,8 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 }
 #em-root.black { --bg: rgba(0, 0, 0, 0.94); --surface: #0e0e0e; --surface-2: #1c1c1c; --line: #2a2a2a; --bubble: #0e0e0e; --bubble-line: #333333; }
 #em-root.light {
-  --bg: rgba(236, 239, 245, 0.97); --surface: #ffffff; --surface-2: #e2e6ef; --line: #d3d9e6; --text: #151a26; --muted: #5d667a;
-  --accent: #3553d4; --accent-soft: #dfe6ff; --on-accent: #ffffff; --mint: #1f8a62; --rose: #c04545; --rose-soft: #fbe3e3;
+  --bg: #eceff5; --surface: #ffffff; --surface-2: #e2e6ef; --line: #d3d9e6; --text: #151a26; --muted: #5d667a;
+  --accent: #d43535; --accent-soft: rgba(212, 53, 53, 0.18); --on-accent: #ffffff; --glyph: #d43535; --mint: #1f8a62; --rose: #c04545; --rose-soft: #fbe3e3;
   --amber: #a5660a; --amber-soft: #fff0d2; --water: #1479b0; --water-soft: #d5eefb; --bubble: #ffffff; --bubble-line: #d3d9e6; --rim: rgba(30, 40, 70, 0.14);
 }
 #em-root .hidden { display: none !important; }
@@ -37,9 +37,11 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 }
 .em-glyph { width: 1.8em; height: 1.8em; fill: var(--glyph); }
 #em-bubble.error .em-glyph { fill: var(--muted); }
-/* the icon keeps the theme's colours in every state: vehicles out shows as the count, nothing going on only as the chosen opacity */
-#em-bubble.idle { opacity: 0.12; }
-#em-bubble.idle:hover { opacity: 1; }
+/* nobody is out: faint and colourless. The theme's colours come back with the first vehicle, and under the mouse */
+#em-bubble.idle { opacity: 0.12; background-color: #3d3d3d; border-color: #5e5e5e; }
+#em-bubble.idle .em-glyph { fill: #c8c8c8; }
+#em-bubble.idle:hover { opacity: 1; background-color: var(--bubble); border-color: var(--bubble-line); }
+#em-bubble.idle:hover .em-glyph { fill: var(--glyph); }
 .em-count { position: absolute; right: -0.35em; top: -0.3em; min-width: 1.5em; height: 1.5em; line-height: 1.5em; border-radius: 0.75em; font-size: 0.8em; text-align: center; background-color: #ff8a8a; color: #2a0707; }
 
 /* card */
@@ -177,7 +179,7 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-answer, .em-answer:last-child { margin: 0 0 0.4em; text-align: left; }
 .em-first { margin-top: 0; }
 
-/* glass look, the same as Clearway's: light on top of any theme */
+/* glass look: light on top of any theme */
 #em-root.glass #em-card::before, #em-root.glass #em-peek::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; border-radius: inherit;
   background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.07) 30%, rgba(255, 255, 255, 0.02) 58%, rgba(255, 255, 255, 0.09) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 0 2.2em rgba(255, 255, 255, 0.06); }

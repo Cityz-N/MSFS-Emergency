@@ -14,6 +14,7 @@ class Obj:
         Obj.n += 1
         self.id, self.title, self.pos, self.hdg = Obj.n, title, pos, hdg
         self.alt = None             # in the air: feet above the sea, instead of h metres above the ground
+        self.ground = None          # how high the ground is where it stands, in feet: from the simulator
         self.h, self.pitch, self.bank, self.state, self.frame, self.speed = h, 0.0, 0.0, state, None, 0.0
         self.sim_id = None          # set by the driver once the sim has created it
         self.failed = False

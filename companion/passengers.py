@@ -1,11 +1,7 @@
-"""Two more sorts of passengers, made on this PC from the ones GSX brings: in handcuffs, and with a life vest on.
+"""One more sort of passengers, made on this PC from the ones GSX brings: in handcuffs, for the police to lead away.
 
 GSX's files are only read. The people keep their look (the textures are not even copied: the new models point to GSX's own); what is ours
-are the arms' movement, the handcuffs and the vests. Like the vehicles, the result is for this PC only, never to be shared.
-
-    in handcuffs     every movement of the original, with the hands behind the back
-    with a vest      every movement of the original, then 60 frames afloat in the water, 15 of sitting down on the floor of a raft and 24 of going under and
-                     coming up again. The depth is in the movement: the simulator does not let anything be below the water's surface.
+are the arms, held behind the back in every movement of the original, and the handcuffs. The result is for this PC only, never to be shared.
 """
 from __future__ import annotations
 
@@ -18,13 +14,9 @@ from pathlib import Path
 
 FOLDER = "mx-passengers"
 CUFFED = ("CASUAL_M_0026", "CASUAL_M_0028", "CASUAL_M_0031", "CASUAL_M_0016", "CASUAL_M_0020", "CASUAL_M_0030", "CASUAL_F_0027")
-VESTED = ("CASUAL_M_0027", "CASUAL_M_0028", "CASUAL_M_0031", "CASUAL_M_0016", "CASUAL_F_0027", "CASUAL_F_0028", "CASUAL_F_0036", "CASUAL_F_0039", "BUSINESS_M_0027", "BUSINESS_F_0008")
-DOWN = 15                                       # frames of sitting down
-SWIM = 60                                       # frames of the movement in the water; the last one is like the first
-PLUNGE, DIP = 24, 8                             # frames of going into the water, and how many of them go down; then up to where they float
 ARM = ("Clavicle", "Upperarm", "Forearm", "Hand")
 LEG = ("Thigh", "Calf", "Foot")
-YELLOW, DARK, STEEL = (0.95, 0.62, 0.02), (0.03, 0.03, 0.035), (0.55, 0.56, 0.58)
+STEEL = (0.55, 0.56, 0.58)
 
 
 # ---------------------------------------------------------------- turning things
@@ -262,48 +254,6 @@ def behind_the_back(b, body):
             b.limb(s + "_Upperarm", s + "_Forearm", s + "_Hand", k, rest, add(u, rot(uq, goal)), rot(mul(uq, inv(sq)), pole), memo)
 
 
-def afloat(b):
-    """After the original movement: SWIM frames upright in the water, the arms spread on it; then DOWN frames of sitting down on the floor, the knees up.
-    Returns the metres from the feet's level to the seat of the one who sits, and to the water line of the one who floats."""
-    rest = b.rest([f"{s}_{n}" for s in "LR" for n in ARM + LEG], b.last)
-    m = {}
-    hips = b.world(b.bone("Pelvis"), b.last, m)[1]
-    for k in range(SWIM + 1):
-        f, t = b.last + 1 + k, 2 * math.pi * k / SWIM
-        memo = {}
-        for s in "LR":
-            q = b.world(b.bone(s + "_Upperarm"), f, memo)[1]
-            out, late = math.copysign(1, q[0] - hips[0]), 0.0 if s == "L" else 0.6
-            sway = math.sin(t + late)
-            b.limb(s + "_Upperarm", s + "_Forearm", s + "_Hand", f, rest, (q[0] + out * (0.30 + 0.05 * sway), q[1] - 0.10 + 0.03 * math.cos(t + late), q[2] + 0.30 - 0.05 * sway), (out, -0.6, -0.3), memo)
-            h = b.world(b.bone(s + "_Thigh"), f, memo)[1]
-            b.limb(s + "_Thigh", s + "_Calf", s + "_Foot", f, rest, (h[0] + out * 0.06, h[1] - 0.74, h[2] + 0.10 * math.sin(t + (0 if s == "L" else math.pi))), (out * 0.2, 0.0, 1.0), memo)
-    f, memo = b.last + SWIM + 2 + DOWN, {}
-    for s in "LR":
-        h = b.world(b.bone(s + "_Thigh"), f, memo)[1]
-        out = math.copysign(1, h[0] - hips[0])
-        b.limb(s + "_Thigh", s + "_Calf", s + "_Foot", f, rest, (h[0] + out * 0.05, h[1] + 0.03, h[2] + 0.66), (out * 0.15, 1.0, 0.0), memo)
-        knee = b.world(b.bone(s + "_Calf"), f, memo)[1]
-        b.limb(s + "_Upperarm", s + "_Forearm", s + "_Hand", f, rest, add(knee, (-out * 0.02, 0.06, -0.10)), (out, -0.5, -0.4), memo)
-    for i, q in [(i, q) for (i, k), q in b.set.items() if k == f]:
-        a = norm4(b.value(i, "rotation", b.end))
-        q = q if sum(x * y for x, y in zip(a, q)) > 0 else tuple(-x for x in q)
-        for k in range(DOWN):
-            t = k / DOWN
-            t = t * t * (3 - 2 * t)
-            b.set[i, f - DOWN + k] = norm4(tuple(x + (y - x) * t for x, y in zip(a, q)))
-    seat, line = hips[1] - 0.15, b.world(b.bone("L_Upperarm"), b.last + 1, {})[1][1] - 0.04
-    under = b.last + SWIM + 2 + DOWN + 2
-    for (i, k), q in [q for q in b.set.items() if q[0][1] == b.last + 1]:
-        for n in range(PLUNGE + 1):
-            b.set[i, under + n] = q
-    smooth = lambda t: t * t * (3 - 2 * t)
-    b.low = {b.last + 1 + k: line + 0.04 * math.sin(2 * math.pi * k / SWIM) for k in range(SWIM + 1)}
-    b.low |= {f - DOWN + k: seat * smooth(k / DOWN) for k in range(DOWN + 1)}
-    b.low |= {under + n: (line + 0.25) * n / DIP if n <= DIP else line + 0.25 * (1 - smooth((n - DIP) / (PLUNGE - DIP))) for n in range(PLUNGE + 1)}
-    return seat, line
-
-
 # ---------------------------------------------------------------- what they wear
 class Cloth:
     """A mesh that moves with the bones."""
@@ -331,47 +281,6 @@ class Cloth:
             a = first + k * around
             for j in range(1, around - 1):
                 self.i += [a, a + j + 1, a + j][::turn]
-
-
-def vest(b, body, joints):
-    """(yellow, dark): the inflated vest around the neck and down the chest, and its strap."""
-    trunk = [x for x in body if re.search("Waist|Spine|Ribs|Neck|Breast|Clavicle|Pelvis|Hip$", x[1])]
-    # the places of the bones as the body was modelled
-    neck, waist, m = b.bind["NeckTwist01"], b.bind["Waist"], (0.0, 0.0, 0.0)
-    top, low = neck[1] - 0.045, waist[1] + 0.03
-
-    def front(x, y, sign=1):
-        near = [q[2] * sign for q, _, _, _ in trunk if abs(q[0] - x) < 0.065 and abs(q[1] - y) < 0.055]
-        return max(near) * sign if near else neck[2] + sign * 0.09
-
-    def like(q):
-        x = min(trunk, key=lambda v: (v[0][0] - q[0]) ** 2 + (v[0][1] - q[1]) ** 2 + (v[0][2] - q[2]) ** 2)
-        return x[2], x[3]
-    half, cx = [], neck[0]
-    for k in range(6):                          # up the chest
-        y = low + (top - low) * k / 5
-        half.append(((0.088 - 0.008 * (k == 5), y, None), (0.074 - 0.004 * k, 0.050 + 0.008 * math.sin(math.pi * k / 5)), (0.0, 0.0, 1.0)))
-    pts = [((cx + x, y, max(front(cx + x, y), front(cx - x, y)) + r[1] * 0.75), r, f) for (x, y, _), r, f in half]
-    depth = [p[0][2] for p in pts]              # no dents where the body has them
-    pts = [((p[0], p[1], (depth[max(0, k - 1)] + 2 * z + depth[min(5, k + 1)]) / 4 if 0 < k < 5 else z), r, f) for k, ((p, r, f), z) in enumerate(zip(pts, depth))]
-    back = front(cx, neck[1] + 0.05, -1)
-    pts += [((cx + 0.105, neck[1] + 0.035, neck[2] + 0.055), (0.052, 0.050), (0.5, 0.8, 0.3)), ((cx + 0.105, neck[1] + 0.075, neck[2] - 0.015), (0.050, 0.046), (0.8, 0.6, 0.0)),
-            ((cx + 0.062, neck[1] + 0.085, min(neck[2] - 0.05, back - 0.012)), (0.052, 0.042), (0.4, 0.4, -0.8))]
-    pts += [((cx, neck[1] + 0.085, back - 0.035), (0.052, 0.042), (0.0, 0.4, -0.9))]
-    line = pts + [((2 * cx - p[0], p[1], p[2]), r, (-f[0], f[1], f[2])) for p, r, f in pts[-2::-1]]
-    air = Cloth()
-    end = lambda p, r, f, up: ((p[0], p[1] + up, p[2] - 0.004), (r[0] * 0.55, r[1] * 0.5), f)          # rounded ends
-    line = [end(*line[0], -0.035), *line, end(*line[-1], -0.035)]
-    air.tube([x[0] for x in line], [x[1] for x in line], [like(x[0]) for x in line], 9, [x[2] for x in line])
-    strap, y = Cloth(), low + 0.055
-    ring = []
-    for k in range(17):
-        a = 2 * math.pi * k / 16
-        d = (math.sin(a), math.cos(a))
-        far = max((q[0] - cx) * d[0] + (q[2] - waist[2]) * d[1] for q, _, _, _ in trunk if abs(q[1] - y) < 0.05)
-        ring.append((cx + d[0] * (far + 0.006), y, waist[2] + d[1] * (far + 0.006)))
-    strap.tube(ring, [(0.017, 0.006)] * 17, [like(q) for q in ring], 6, [unit((q[0] - cx, 0.0, q[2] - waist[2])) for q in ring])
-    return [(air, "ES_VEST", YELLOW, 0.0, 0.55), (strap, "ES_STRAP", DARK, 0.0, 0.8)]
 
 
 def cuffs(b, joints):
@@ -466,8 +375,8 @@ def turned(m):
     return tuple(q)
 
 
-def dress(src, out, who, kind, strip):
-    """Writes the model and the movement of one of them. kind: "cuffed" or "vest". Returns its frames."""
+def dress(src, out, who, strip):
+    """Writes the model and the movement of one of them. Returns its frames."""
     find = lambda name: next((d for d in src.iterdir() if d.name.lower() == name.lower()), None)
     model, move = find("model." + who), find("animation." + who)
     xml = next(model.glob("*.xml")).read_text(encoding="utf-8", errors="replace")
@@ -489,15 +398,10 @@ def dress(src, out, who, kind, strip):
         name = g["nodes"][j].get("name", "").replace("CC_Base_", "")
         b.bind[name], b.turned[name] = rot(inv(q), tuple(-x for x in m[12:15])), (inv(q), rot(inv(q), tuple(-x for x in m[12:15])))
     body = shape(g, data, joints)
-    seat = line = 0.0
-    if kind == "cuffed":
-        behind_the_back(b, body)
-        things, frames = cuffs(b, joints), b.last
-    else:
-        seat, line = afloat(b)
-        things, frames = vest(b, body, joints), b.last + SWIM + 2 + DOWN + 2 + PLUNGE
+    behind_the_back(b, body)
+    things, frames = cuffs(b, joints), b.last
     names = [g["nodes"][j].get("name") for j in joints]
-    to, tag = out / f"model.{kind}_{who}", f"es_{kind}_{who}".lower()
+    to, tag = out / f"model.cuffed_{who}", f"mx_cuffed_{who}".lower()
     to.mkdir(parents=True, exist_ok=True)
     row = []
     for i, (size, f) in enumerate(lods):
@@ -524,7 +428,7 @@ def dress(src, out, who, kind, strip):
     (to / f"{tag}_anim.gltf").write_text(json.dumps(anim, separators=(",", ":")), encoding="utf-8")
     (to / f"{tag}_anim.bin").write_bytes(adata)
     guid = re.search(r'<Animation name="FSDT_Passenger" guid="([^"]+)"', xml).group(1)
-    return {"last": b.last, "frames": frames, "seat": round(seat, 3), "line": round(line, 3), "lods": row, "tag": tag, "guid": guid}
+    return {"last": b.last, "frames": frames, "lods": row, "tag": tag, "guid": guid}
 
 
 def make(src, out, strip, write, sim_cfg, guid):
@@ -537,35 +441,31 @@ def make(src, out, strip, write, sim_cfg, guid):
         i = re.search(r"(?im)^\s*couatl\.anim_\w*(?:idle|stand)\w*(?:\.\d+)?\s*=\s*(\d+)\s+(\d+)", block)
         if w and get("model"):
             walks[get("model").upper()] = (get("texture"), w.groups(), i.groups() if i else w.groups())
-    for kind, title, people in (("cuffed", "MX Cuffed", CUFFED), ("vest", "MX Vest", VESTED)):
-        for who in people:
-            try:
-                texture, walk, idle = walks[who]
-                r = dress(src, out / FOLDER, who, kind, strip)
-            except (OSError, ValueError, KeyError, StopIteration, IndexError, AttributeError, TypeError, struct.error) as ex:
-                lost.append(f"passenger {who}: {type(ex).__name__} {ex}")
-                continue
-            tag, to = r["tag"], out / FOLDER / f"model.{kind}_{who}"
-            lines = "".join(f'\t\t<LOD minSize="{s}" ModelFile="{f}">\n\t\t\t<MergeModel>{tag}_anim.gltf</MergeModel>\n\t\t</LOD>\n' for s, f in r["lods"])
-            write(to / f"{tag}.xml", f'<?xml version="1.0" encoding="utf-8"?>\n<ModelInfo version="1.1" guid="{guid(tag)}">\n\t<LODS>\n{lines}\t</LODS>\n'
-                  f'\t<Animation name="FSDT_Passenger" guid="{r["guid"]}" type="Sim"/>\n\t<Behaviors>\n\t\t<Include ModelBehaviorFile="Asobo\\Generic.xml"/>\n\t\t<Component ID="FSDT_Passenger">\n'
-                  f'\t\t\t<UseTemplate Name="ASOBO_GT_Anim_Code">\n\t\t\t\t<ANIM_LENGTH>{r["frames"]}</ANIM_LENGTH>\n\t\t\t\t<ANIM_NAME>FSDT_Passenger</ANIM_NAME>\n'
-                  '\t\t\t\t<ANIM_CODE>(A:VELOCITY BODY Y,m/s)</ANIM_CODE>\n\t\t\t</UseTemplate>\n\t\t</Component>\n\t</Behaviors>\n</ModelInfo>\n')
-            write(to / "model.CFG", f"[models]\nnormal={tag}.xml\n")
-            write(out / FOLDER / f"texture.{texture}" / "texture.CFG", f"[fltsim]\nfallback.1=..\\..\\{src.name}\\texture.{texture}\nfallback.2=..\\..\\{src.name}\\texture\n")
-            extra = f"emergency.walk={walk[0]} {walk[1]}\nemergency.idle={idle[0]} {idle[1]}\n"
-            if kind == "vest":
-                extra += f"emergency.swim={r['last'] + 1} {r['last'] + SWIM}\nemergency.float={r['line']}\nemergency.sit={r['last'] + SWIM + 2} {r['last'] + SWIM + 2 + DOWN} {r['seat']}\n"
-                extra += f"emergency.plunge={r['last'] + SWIM + 4 + DOWN} {r['last'] + SWIM + 4 + DOWN + PLUNGE}\n"
-            blocks.append(f"[fltsim.{len(blocks)}]\ntitle={title} {who}\nmodel={kind}_{who}\ntexture={texture}\n{extra}\n")
+    for who in CUFFED:
+        try:
+            texture, walk, idle = walks[who]
+            r = dress(src, out / FOLDER, who, strip)
+        except (OSError, ValueError, KeyError, StopIteration, IndexError, AttributeError, TypeError, struct.error) as ex:
+            lost.append(f"passenger {who}: {type(ex).__name__} {ex}")
+            continue
+        tag, to = r["tag"], out / FOLDER / f"model.cuffed_{who}"
+        lines = "".join(f'\t\t<LOD minSize="{s}" ModelFile="{f}">\n\t\t\t<MergeModel>{tag}_anim.gltf</MergeModel>\n\t\t</LOD>\n' for s, f in r["lods"])
+        write(to / f"{tag}.xml", f'<?xml version="1.0" encoding="utf-8"?>\n<ModelInfo version="1.1" guid="{guid(tag)}">\n\t<LODS>\n{lines}\t</LODS>\n'
+              f'\t<Animation name="FSDT_Passenger" guid="{r["guid"]}" type="Sim"/>\n\t<Behaviors>\n\t\t<Include ModelBehaviorFile="Asobo\\Generic.xml"/>\n\t\t<Component ID="FSDT_Passenger">\n'
+              f'\t\t\t<UseTemplate Name="ASOBO_GT_Anim_Code">\n\t\t\t\t<ANIM_LENGTH>{r["frames"]}</ANIM_LENGTH>\n\t\t\t\t<ANIM_NAME>FSDT_Passenger</ANIM_NAME>\n'
+              '\t\t\t\t<ANIM_CODE>(A:VELOCITY BODY Y,m/s)</ANIM_CODE>\n\t\t\t</UseTemplate>\n\t\t</Component>\n\t</Behaviors>\n</ModelInfo>\n')
+        write(to / "model.CFG", f"[models]\nnormal={tag}.xml\n")
+        write(out / FOLDER / f"texture.{texture}" / "texture.CFG", f"[fltsim]\nfallback.1=..\\..\\{src.name}\\texture.{texture}\nfallback.2=..\\..\\{src.name}\\texture\n")
+        extra = f"emergency.walk={walk[0]} {walk[1]}\nemergency.idle={idle[0]} {idle[1]}\n"
+        blocks.append(f"[fltsim.{len(blocks)}]\ntitle=MX Cuffed {who}\nmodel=cuffed_{who}\ntexture={texture}\n{extra}\n")
     if blocks:
         write(out / FOLDER / "sim.cfg", sim_cfg.format(fltsim="".join(blocks), radius=0.3, extra=""))
     return lost
 
 
 def known(folder):
-    """{"cuffed": [...], "vest": [...]} from the sim.cfg made above: titles and frames, as vehicles.passengers gives them for GSX's own."""
-    out = {"cuffed": [], "vest": []}
+    """{"cuffed": [...]} from the sim.cfg made above: titles and frames, as vehicles.passengers gives them for GSX's own."""
+    out = {"cuffed": []}
     try:
         text = (folder / FOLDER / "sim.cfg").read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -573,11 +473,7 @@ def known(folder):
     for block in re.split(r"\[fltsim\.\d+\]", text)[1:]:
         got = dict(re.findall(r"(?m)^(?:emergency\.)?(\w+)\s*=\s*(.*?)\s*$", block.split("[General]")[0]))
         pair = lambda k: tuple(int(x) for x in got[k].split()) if k in got else None
-        row = {"title": got["title"], "walk": pair("walk"), "idle": pair("idle"), "stoop": None, "swim": pair("swim")}
-        if "sit" in got:
-            a, b, seat = got["sit"].split()
-            row["sit"], row["float"], row["plunge"] = (int(a), int(b), float(seat)), float(got.get("float", 1.35)), pair("plunge")
-            if not row["plunge"]:                   # made by an older version, without the depth: they would stand on the water
-                row["swim"] = row["sit"] = None
-        out["vest" if "sit" in got else "cuffed"].append(row)
+        row = {"title": got["title"], "walk": pair("walk"), "idle": pair("idle"), "stoop": None}
+        if "sit" not in got:                        # (an older version also made some with life vests)
+            out["cuffed"].append(row)
     return out

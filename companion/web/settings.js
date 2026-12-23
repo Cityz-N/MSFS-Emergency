@@ -32,14 +32,14 @@ const lum = (h) => { const c = rgb(h).map((v) => (v /= 255) <= 0.03928 ? v / 12.
 const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 
 function preview(v, glass) {
-  const p = $("prev"), card = p.querySelector(".p-card"), icon = p.querySelector(".p-icon"), box = p.querySelector(".p-box"), btn = p.querySelector(".p-btn"), half = v.grad_size / 2;
+  const p = $("prev"), card = p.querySelector(".p-card"), icon = p.querySelector(".p-icon"), idle = p.querySelector(".p-icon.idle"), box = p.querySelector(".p-box"), btn = p.querySelector(".p-btn"), half = v.grad_size / 2;
   card.style.background = v.grad ? `linear-gradient(${v.grad_dir}deg, ${rgba(v.bg, v.alpha)} ${50 - half}%, ${rgba(v.bg2, v.alpha)} ${50 + half}%)` : rgba(v.bg, v.alpha);
   card.style.color = v.text; card.style.borderColor = rgba(mix(v.box, v.text, 0.2), 0.6); card.classList.toggle("glass", glass);
   p.querySelector(".p-head").style.background = box.style.background = rgba(v.box, v.box_alpha);
   p.querySelector("em").style.color = v.accent;
   btn.style.background = v.accent; btn.style.color = lum(v.accent) > 0.3 ? "#0b1020" : "#fff";
   icon.style.background = v.icon_bg; icon.style.borderColor = mix(v.icon_bg, v.icon_fg, 0.35); icon.querySelector("svg").style.fill = v.icon_fg;
-  icon.style.opacity = v.icon_idle; icon.title = "As it looks with nothing going on";
+  icon.title = "With vehicles out"; idle.title = "With nobody out"; idle.style.opacity = v.icon_idle;
   $("hard").hidden = contrast(v.text, mix("#7a93ad", v.grad ? mix(v.bg, v.bg2, 0.5) : v.bg, v.alpha)) >= 3;
 }
 // the page itself in the colours of the panel's theme (solid: a page has nothing to show through)
@@ -70,13 +70,10 @@ function render() {
   $("sub").textContent = !S ? "The program is not running" : !S.connected ? "Waiting for the simulator" : S.airport ? `${S.water ? "On the water" : S.wild ? "Away from any airport" : `At ${S.airport.icao}`}${S.units.length ? `, ${S.units.length} vehicles out` : ""}` : "Connected, no airport nearby";
   document.querySelector("main").classList.toggle("off", !S);
   if (!S) return;
-  const L = S.look, v = { ...L.v, ...(held || {}) }, follow = L.theme === "clearway", c = S.config, P = S.program;
+  const L = S.look, v = { ...L.v, ...(held || {}) }, c = S.config, P = S.program;
   document.documentElement.dataset.theme = lum(v.bg) > 0.4 ? "light" : L.theme === "black" ? "black" : "dark";
   paint(v);
   seg("theme", L.theme);
-  document.querySelector('#theme [data-v="clearway"]').hidden = !L.clearway;
-  $("followBox").hidden = !follow; $("colours").hidden = follow;
-  $("glassRow").classList.toggle("off", follow); $("animRow").classList.toggle("off", follow);
   put($("glass"), L.glass); put($("anim"), L.anim);
   if (!render.size) { put($("scale"), L.scale); $("scaleV").textContent = L.scale + "%"; }
   $("coloursOf").textContent = "of " + L.theme[0].toUpperCase() + L.theme.slice(1);
@@ -94,7 +91,7 @@ function render() {
   $("cars").hidden = $("sirensRow").hidden = !S.full;
   seg("livery", c.livery);
   all("[data-c]").forEach((n) => put(n, c[n.dataset.c]));
-  all("[data-r]").forEach((n) => { if (n !== render.moving) n.value = c[n.dataset.r]; n.parentNode.querySelector("b").textContent = n.value + (n.dataset.r === "volume" ? "%" : ""); });
+  all("[data-r]").forEach((n) => { if (n !== render.moving) n.value = c[n.dataset.r]; n.parentNode.querySelector("b").textContent = n.value + (n.dataset.r === "gap" ? "" : "%"); });
   put(document.querySelector('[data-c="metar"]'), P.metar);
   $("soundErr").hidden = !P.sound; $("soundErr").textContent = P.sound ? "No sound: " + P.sound : "";
 
@@ -117,7 +114,7 @@ $("rateHint").textContent = (S.events.rate === "off" ? RATE.off : `A ${S.events.
   $("withSimRow").hidden = !P.with_sim.available;
   const a = S.aircraft, facts = [["Version", S.version], ["Simulator", S.connected ? "connected" : "not connected"], ["Aircraft", a ? a.type : "none yet"],
     a && ["Doors and engines", a.profile ? (a.profile === "own" ? "from your GSX profile" : "from the GSX profile that came with the aircraft") : { "aircraft files": "from the aircraft's own files", simulator: "from the simulator" }[a.measured] || "typical figures for this type"],
-    ["Airport", S.wild ? "none, you are away from any airport" : S.airport ? `${S.airport.icao}, taxiways from ${S.airport.source}` : "none nearby"], S.full && ["GSX passengers", S.gsx ? "found" : "not found: only the stretcher is available"],
+    ["Airport", S.wild ? "none, you are away from any airport" : S.airport ? `${S.airport.icao}, taxiways from ${S.airport.source}` : "none nearby"], S.full && ["GSX passengers", S.gsx ? "found" : "not found: this mod's own people are used"],
     P.gatefinder && ["GateFinder", "linked"], P.known !== null && ["Airports to divert to", `${P.known} looked up so far`],
     ["Stories", S.events.total]].filter(Boolean);
   const h = facts.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join("");
@@ -173,7 +170,7 @@ function garage(G) {
   if (!G) { $("remake").hidden = true; return; }
   const ready = G.sims.filter((s) => s.base || s.gsx), made = G.sims.some((s) => s.made && !s.remake), any = G.sims.some((s) => s.made);
   const rows = G.sims.flatMap((s) => [[`MSFS ${s.year}`, s.remake ? "extras of an older version: make them again" : s.made ? "extras are made" : "no extras yet"],
-    ["MSFS's own vehicles", s.base ? "found" : "not found: no stairs"], ["GSX", s.gsx ? "found" : "not found: no walking passengers"]]);
+    ["MSFS's own vehicles", s.base ? "found" : "not found: no stairs"], ["GSX", s.gsx ? "found" : "not found: no passengers in handcuffs"]]);
   const h = rows.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join("") || "<dt>Simulator</dt><dd>MSFS was not found on this PC</dd>";
   if ($("needs").dataset.h !== h) { $("needs").dataset.h = h; $("needs").innerHTML = h; }
   const remake = G.sims.filter((s) => s.remake).map((s) => s.year);
@@ -236,7 +233,6 @@ $("repCopy").addEventListener("click", () => navigator.clipboard.writeText(repor
 const click = (id, f) => $(id).addEventListener("click", f);
 $("nav").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) { view = b.dataset.view; history.replaceState(null, "", "#" + view); scrollTo(0, 0); render(); } });
 click("theme", (e) => { if (e.target.dataset.v) act({ cmd: "look", theme: e.target.dataset.v }); });
-click("copy", () => act({ cmd: "look", copy: true }));
 click("reset", () => act({ cmd: "look", reset: true }));
 $("scale").addEventListener("input", () => { render.size = true; $("scaleV").textContent = $("scale").value + "%"; });
 $("scale").addEventListener("change", () => act({ cmd: "look", scale: +$("scale").value }).then(() => { $("scale").blur(); render.size = false; }));

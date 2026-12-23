@@ -2,34 +2,35 @@
 import json, sys, tempfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "companion"))
-from look import THEMES, Look, clean
+from engine import Engine
+from aircraft import Aircraft
+from look import REST, THEMES, Look, clean
 
-with tempfile.TemporaryDirectory() as d:
+c = {}
+k = Look(c)
+s = k.snapshot()
+assert s["theme"] == "light" and s["v"] == {**REST, **THEMES["light"]} and not s["edited"] and not s["anim"] and not s["glass"] and s["scale"] == 100           # a first installation
+assert "clearway" not in json.dumps(s)
+k.change({"theme": "clearway"})                                                     # not a theme any more
+assert k.theme() == "light"
+k.change({"theme": "custom"})
+k.change({"set": {"bg": "#FF0000", "alpha": 7, "text": "red;}", "nope": 1}})
+assert k.theme() == "custom" and k.values()["bg"] == "#ff0000" and k.values()["alpha"] == 1 and k.values()["text"] == THEMES["custom"]["text"] and k.snapshot()["edited"]
+k.change({"reset": True, "scale": 999})
+assert k.values()["bg"] == THEMES["custom"]["bg"] and c["scale"] == 160 and not k.snapshot()["edited"]
+k.change({"theme": "dark", "glass": True, "anim": True})
+assert k.snapshot()["glass"] and k.snapshot()["anim"]
+assert clean(None) == {} and clean({"alpha": True, "bg": 3}) == {}
+
+with tempfile.TemporaryDirectory() as d:                                            # settings on the disk: a new installation, and who had an earlier version keeps their look
     f = Path(d) / "config.json"
-    c = {"theme": "clearway"}
-    k = Look(c, f)
-    assert k.snapshot()["theme"] == "dark" and not k.snapshot()["clearway"]            # no Clearway
-    f.write_text(json.dumps({"theme": "custom", "theme_colors": {"custom": {"bg": "#2b2b2b", "alpha": 0.19, "sea": "#000000"}}}))
-    v = k.values()
-    assert k.theme() == "clearway" and v["bg"] == "#2b2b2b" and v["alpha"] == 0.19 and "sea" not in v
-    k.change({"set": {"bg": "#ff0000"}})                                               # Clearway's own look is never edited
-    assert k.values()["bg"] == "#2b2b2b" and c["looks"] == {}
-    k.change({"copy": True})
-    k.change({"set": {"bg": "#FF0000", "alpha": 7, "text": "red;}", "nope": 1}})
-    assert k.theme() == "custom" and k.values()["bg"] == "#ff0000" and k.values()["alpha"] == 1 and k.values()["text"] == THEMES["custom"]["text"]
-    k.change({"reset": True, "scale": 999})
-    assert k.values()["bg"] == THEMES["custom"]["bg"] and c["scale"] == 160 and not k.snapshot()["edited"]
-    f.write_text(json.dumps({"theme": "dark", "panel_glass": True, "panel_animations": False}))
-    k.seen = None
-    k.change({"theme": "clearway"})
-    assert k.snapshot()["glass"] and not k.snapshot()["anim"]                           # Clearway's glass and animations are followed
-    k.change({"theme": "dark", "glass": False, "anim": True})
-    assert not k.snapshot()["glass"] and k.snapshot()["anim"]
-    f.write_text(json.dumps({"theme": "custom", "theme_colors": {"custom": {"bg": "#2b2b2b"}}}))
-    k.seen = None
-    k.clearway()
-    f.write_text("{half")
-    assert k.clearway()["bg"] == "#2b2b2b"
-    assert clean(None) == {} and clean({"alpha": True, "bg": 3}) == {}
-    json.dumps(c)
+    look = lambda saved: (f.write_text(json.dumps(saved)) if saved is not None else f.unlink(missing_ok=True), Look(Engine(Aircraft(), f).config).snapshot())[1]
+    assert look(None)["theme"] == "light" and look(None)["v"]["accent"] == "#d43535" and not look(None)["anim"]
+    assert look({"theme": "clearway"})["theme"] == "dark" and look({"volume": 50})["theme"] == "dark" and look({"volume": 50})["anim"]
+    old = look({"theme": "light", "looks": {}, "anim": True})
+    assert old["theme"] == "light" and old["v"]["accent"] == "#3553d4" and old["v"]["alpha"] == 0.97 and old["v"]["icon_idle"] == 0.12
+    mine = look({"theme": "light", "looks": {"light": {"accent": "#d43535", "icon_fg": "#d43535", "alpha": 1.0, "icon_idle": 0.2}}, "anim": False})
+    assert mine["v"] == {**REST, **THEMES["light"]} and not mine["edited"] and not mine["anim"]
+    assert look({"theme": "light", "looks": {}, "look": 2, "anim": False})["v"]["accent"] == "#d43535"
+    assert look({"theme": "black", "looks": {"black": {"bg": "#101010"}}})["v"]["bg"] == "#101010"
 print("all passed")

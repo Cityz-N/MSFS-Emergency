@@ -41,7 +41,7 @@ def until(f, most=20.0):
 
 
 print("Words as they are said")
-for a, b in (("Seat 14C, please.", "Seat fourteen Charlie, please."), ("A 54-year-old man", "A fifty four year old man"), ("a 3-month-old baby", "a three month old baby"), ("Divert to LFPG.", "Divert to Lima Foxtrot Papa Golf."), ("Door 2L", "Door two left"), ("35,000 feet", "thirty five thousand feet"), ("in 120 minutes", "in one hundred and twenty minutes")):
+for a, b in (("Seat 14C, please.", "Seat fourteen Charlie, please."), ("A 54-year-old man", "A fifty four year old man"), ("a 3-month-old baby", "a three month old baby"), ("Divert to LFPG.", "Divert to Lima Foxtrot Papa Golf."), ("Door 2L", "Door two left"), ("position 6R", "position six right"), ("35,000 feet", "thirty five thousand feet"), ("in 120 minutes", "in one hundred and twenty minutes")):
     check(voices.clean(a) == b, f"{a!r}: {voices.clean(a)!r}")
 book, d = voices.Book(), events.Director(seed=9)
 d.plan = {"origin": "KJFK", "dest": "OMDB", "alt": "LEMD", "callsign": "UAE2A", "pax": 200, "engines": 4}

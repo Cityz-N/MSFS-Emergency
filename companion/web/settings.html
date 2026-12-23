@@ -30,7 +30,7 @@
         <p>Fire trucks, ambulances, police, a hazmat truck and their crews: they drive on the airport's own taxiways, wait for your landing, pull out hoses and take care of passengers. They are part of this download and ready to use.</p>
         <label class="row" id="garageOn"><span class="grow">Use the vehicles and people</span><span class="switch"><input type="checkbox" id="full"><i></i></span></label>
         <h3>Extras, made on this PC</h3>
-        <p class="muted">From files that you already have, with one button: passenger stairs that reach your door and an airport fire truck with a turning cannon (from MSFS), and passengers in handcuffs or with life vests (from GSX, if you have it). They are for this PC only and may not be shared.</p>
+        <p class="muted">From files that you already have, with one button: passenger stairs that reach your door and an airport fire truck with a turning cannon (from MSFS), and passengers in handcuffs (from GSX, if you have it). They are for this PC only and may not be shared.</p>
         <dl id="needs"></dl>
         <div class="row"><button class="ghost main" id="make"></button><button class="ghost danger" id="unmake" hidden>Remove them</button><span class="grow muted" id="makeNote"></span></div>
         <div class="row"><button class="ghost" id="check">Check my setup</button><button class="ghost" id="papers" hidden>Copy report</button><span class="grow muted small" id="papersNote" hidden>For asking for help. Your Windows, computer and SimBrief names are left out.</span></div>
@@ -60,6 +60,7 @@
         <label class="row"><span class="grow">Surround the aircraft when the parking brake is set</span><span class="switch"><input type="checkbox" data-c="autoform"><i></i></span></label>
         <label class="row"><span class="grow">Enter the runway if I stop on it after landing</span><span class="switch"><input type="checkbox" data-c="runway_entry"><i></i></span></label>
         <label class="row"><span class="grow">Boats and helicopters come by themselves <small>when you evacuate on the water or on land away from an airport</small></span><span class="switch"><input type="checkbox" data-c="rescue"><i></i></span></label>
+        <label class="row"><span class="grow">A TV team comes to an evacuation <small>one or two minutes after your order, not on the water</small></span><span class="switch"><input type="checkbox" data-c="news"><i></i></span></label>
 <label class="row"><span class="grow">Show flames and smoke when an event has a fire <small>on the engine, wing, wheels or APU, or on the ground. It burns until water has been on it</small></span><span class="switch"><input type="checkbox" data-c="flames"><i></i></span></label>
         <label class="row"><span class="grow">Show them in the air too <small>a test: fire, smoke and leaking fuel behind the aircraft in flight. They may tremble or lag a little</small></span><span class="switch"><input type="checkbox" data-c="air"><i></i></span></label>
         <div class="row"><span>Distance behind me (m)</span><input type="range" min="20" max="120" step="2" data-r="gap"><b></b></div>
@@ -67,14 +68,15 @@
       <div class="card">
         <h2>Sound</h2>
         <label class="row" id="sirensRow"><span class="grow">Sirens</span><span class="switch"><input type="checkbox" data-c="sirens"><i></i></span></label>
-        <div class="row"><span>Volume</span><input type="range" min="0" max="100" step="5" data-r="volume"><b></b></div>
+        <div class="row"><span>Vehicles, fire and water</span><input type="range" min="0" max="100" step="5" data-r="volume"><b></b></div>
+        <div class="row"><span>People outside <small>crews, passengers and rescuers talk, each from where they stand. In MSFS 2024 you hear them from your camera, in MSFS 2020 from the aircraft</small></span><input type="range" min="0" max="100" step="5" data-r="talk"><b></b></div>
         <p class="warn" id="soundErr" hidden></p>
       </div>
      </div>
      <div class="col">
       <div class="card" id="voice">
         <h2>Voices <span class="muted">optional</span></h2>
-        <p>Your crew and the services speak their messages. You hear them when you open the panel or the pop-up, never by themselves. Made on this PC by a computer voice, without internet or account.</p>
+        <p>Your crew and the services speak their messages to you. You hear them when you open the panel or the pop-up, never by themselves. Made on this PC by a computer voice, without internet or account.</p>
         <div id="voiceGet">
           <div class="row"><button class="ghost" id="voiceLoad"></button><span class="grow muted" id="voiceNote"></span></div>
           <details id="voiceHand"><summary class="muted small">I have the file already</summary>
@@ -149,9 +151,7 @@
      <div class="col">
       <div class="card">
         <h2>Theme</h2>
-        <div class="seg" id="theme"><button data-v="dark">Dark</button><button data-v="black">Black</button><button data-v="light">Light</button><button data-v="custom">Custom</button><button data-v="clearway">Clearway</button></div>
-        <div id="followBox"><p class="muted">The same colours, glass and animations as your Clearway panel. Change them in Clearway and they change here too.</p>
-          <button class="ghost" id="copy">Copy to Custom and edit</button></div>
+        <div class="seg" id="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="black">Black</button><button data-v="custom">Custom</button></div>
         <div class="row"><span>Panel size</span><input type="range" min="70" max="160" step="5" id="scale"><b id="scaleV"></b></div>
         <label class="row" id="glassRow"><span class="grow">Glass look <small>a shine and a bright rim on the card, the pop-up and the icon</small></span><span class="switch"><input type="checkbox" id="glass"><i></i></span></label>
         <label class="row" id="animRow"><span class="grow">Animations <small>the icon moves for news, the pop-up slides in</small></span><span class="switch"><input type="checkbox" id="anim"><i></i></span></label>
@@ -164,7 +164,7 @@
       </div>
       <div class="card" id="colours">
         <h2>Colours <span class="muted" id="coloursOf"></span></h2>
-        <div class="prev" id="prev"><div class="p-icon"><svg viewBox="0 0 24 24"><path d="M9.8 3h4.400v5.100l4.400-2.500 2.200 3.800L16.400 12l4.400 2.600-2.200 3.800-4.400-2.500V21H9.800v-5.100l-4.400 2.500-2.200-3.800L7.600 12 3.200 9.400l2.200-3.800 4.400 2.500z"/></svg></div>
+        <div class="prev" id="prev"><div class="p-icon"><svg viewBox="0 0 24 24"><path d="M9.8 3h4.400v5.100l4.400-2.500 2.200 3.800L16.400 12l4.400 2.600-2.200 3.800-4.400-2.500V21H9.800v-5.100l-4.400 2.500-2.200-3.800L7.600 12 3.200 9.400l2.200-3.800 4.400 2.500z"/></svg></div><div class="p-icon idle"><svg viewBox="0 0 24 24"><path d="M9.8 3h4.400v5.100l4.400-2.500 2.200 3.800L16.400 12l4.400 2.600-2.200 3.800-4.400-2.500V21H9.800v-5.100l-4.400 2.500-2.200-3.800L7.600 12 3.200 9.400l2.200-3.800 4.400 2.500z"/></svg></div>
           <div class="p-card"><div class="p-head">Dispatch <em>Events</em></div><div class="p-box">2 police cars on the way</div><div class="p-btn">Call now</div></div></div>
         <p class="warn" id="hard" hidden>Text may be hard to read on this background.</p>
         <div class="grid">
@@ -174,7 +174,7 @@
         </div>
         <div class="row"><span>How solid: panel</span><input type="range" min="5" max="100" data-n="alpha"><b></b></div>
         <div class="row"><span>How solid: boxes</span><input type="range" min="5" max="100" data-n="box_alpha"><b></b></div>
-        <div class="row"><span>Icon, nothing going on</span><input type="range" min="5" max="100" data-n="icon_idle"><b></b></div>
+        <div class="row"><span>Icon, nobody out</span><input type="range" min="5" max="100" data-n="icon_idle"><b></b></div>
         <label class="row"><span class="grow">Two-colour background</span><span class="switch"><input type="checkbox" id="grad"><i></i></span></label>
         <div id="gradBox"><div class="grid"><label><input type="color" data-k="bg2">Second colour</label></div>
           <div class="row"><span>Direction</span><input type="range" min="0" max="360" step="5" data-n="grad_dir"><b></b></div>
