@@ -1,5 +1,5 @@
-"""The companion with a pretend aircraft at a made-up airport: events only, then with vehicles and people; and the vehicles' maker
-without the add-ons.   python -X utf8 tests/test_app.py"""
+"""The companion with a pretend aircraft at a made-up airport: with the vehicles switched off, then with them; and the extras' maker
+without anything to make them from.   python -X utf8 tests/test_app.py"""
 import json
 import os
 import subprocess
@@ -44,13 +44,13 @@ with tempfile.TemporaryDirectory() as d:
     simstart.set_enabled(False)
     check(not simstart.status()["on"] and not any(b"MSFS Emergency" in (x / "exe.xml").read_bytes() for x in both), "and both lose it")
 
-    print("The vehicles' maker, without the add-ons")
+    print("The extras' maker, with nothing to make them from")
     import vehicles  # noqa: E402
     (both[1] / "UserCfg.opt").write_text(f'InstalledPackagesPath "{Path(d) / "p2020"}"')
     (Path(d) / "p2020" / "Community").mkdir(parents=True)
-    g = vehicles.Garage("", "1.0")
+    g = vehicles.Garage("1.0")
     s = g.snapshot()
-    check([x["year"] for x in s["sims"]] == [2020] and not s["ready"] and not s["sims"][0]["build"] and not s["sims"][0]["gsx"], "MSFS found, no GSX, no Action Pack: nothing can be made")
+    check([x["year"] for x in s["sims"]] == [2020] and not s["ready"] and not s["sims"][0]["base"] and not s["sims"][0]["gsx"], "MSFS found, but neither its vehicles nor GSX: nothing can be made")
     try:
         g.make()
         check(False, "it refuses")
@@ -87,9 +87,11 @@ def start(*more):
     return p
 
 
-print("The companion, events only")
+print("The companion, vehicles switched off")
 p = start()
 try:
+    check(state()["full"], "a new installation starts with vehicles and people")
+    do(cmd="vehicles", on=False)
     s = state()
     check(s["airport"]["icao"] == "TEST" and not s["full"] and s["events"]["place"] == "g", "at the gate, vehicles and people switched off")
     check(do(cmd="dispatch", where="now", units={"crash": 1}) and not state()["units"], "nobody comes when asked for")
@@ -129,12 +131,13 @@ finally:
     p.wait(10)
 
 print("The companion, with vehicles and people")
-p = start("--full")
+p = start()
 try:
+    do(cmd="vehicles", on=True)
     check(state()["full"], "switched on")
     do(cmd="dispatch", where="now", units={"crash": 1, "ambulance": 1})
     time.sleep(1.5)
-    check([u["name"] for u in state()["units"]] == ["Airport fire truck", "Ambulance", "Airport ops"], f"they come, with airport ops: {[u['name'] for u in state()['units']]}")
+    check([u["name"] for u in state()["units"]] == ["Airport fire truck", "Ambulance", "Airport ops"], f"with nothing else installed they come, with airport ops: {[u['name'] for u in state()['units']]}")
 finally:
     p.terminate()
     p.wait(10)

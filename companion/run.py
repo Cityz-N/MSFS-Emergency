@@ -43,13 +43,13 @@ from diversions import Book  # noqa: E402
 from look import Look  # noqa: E402
 
 PORT = 8802
-VERSION = "2.0.1"
+VERSION = "3.2.0"
 PANEL = (HERE if getattr(sys, "frozen", False) else HERE.parent) / "panel" / "html_ui" / "InGamePanels" / "MEPanel"      # the exe carries its own copy
 WEB = HERE / "web"
 PAGES = {"/settings": "settings.html", "/settings.js": "settings.js", "/settings.css": "settings.css", "/app.ico": "app.ico", "/app.png": "app.png"}
 TYPES = {".ico": "image/x-icon", ".png": "image/png", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".ttf": "font/ttf", ".svg": "image/svg+xml"}
 SITES = {"simbrief": "https://dispatch.simbrief.com/options/latest"}        # "Edit Flight" in SimBrief's own menu: the latest plan, ready to change
-NEEDS = ("dispatch", "follow", "form", "hose", "salute", "medical", "fire", "evacuate")        # commands that move vehicles
+NEEDS = ("dispatch", "follow", "form", "hose", "salute", "medical", "fire", "evacuate", "rescue")        # commands that move vehicles
 log = logging.getLogger("app")
 
 
@@ -65,8 +65,8 @@ class FakeSim(threading.Thread):
         engine.airport = airports.from_lnm(lnm, args.airport) if lnm and args.airport != "TEST" else testfield.field()
         self.book, self.year = None if lnm and args.airport != "TEST" else Book(known=testfield.NEAR), None
         engine.gsx = [{"title": "FSDT_Passenger_CASUAL_F_0027", "walk": (176, 274), "idle": (0, 100), "stoop": 526}]
-        engine.cuffed = [{"title": "ME Cuffed CASUAL_M_0026", "walk": (155, 260), "idle": (0, 140), "stoop": None}]
-        engine.vests = [{"title": "ME Vest CASUAL_M_0027", "walk": (155, 260), "idle": (0, 140), "stoop": None, "swim": (606, 665), "sit": (667, 682, 0.82), "float": 1.4}]
+        engine.cuffed = [{"title": "MX Cuffed CASUAL_M_0026", "walk": (155, 260), "idle": (0, 140), "stoop": None}]
+        engine.vests = [{"title": "MX Vest CASUAL_M_0027", "walk": (155, 260), "idle": (0, 140), "stoop": None, "swim": (606, 665), "sit": (667, 682, 0.82), "float": 1.4}]
         ap = engine.airport
         s = ap.stand(args.stand) or next((s for s in ap.stands if s.type in (8, 9, 10)), ap.stands[0])
         self.p, self.h, self.gs, self.path, self.s, self.target = s.pos, s.heading, 0.0, None, 0.0, 0.0
@@ -138,6 +138,8 @@ class FakeSim(threading.Thread):
             c = self.e.craft
             self.sea, self.path, self.gs = {"water": True}, None, 0.0
             c.line = (float(q.get("h", 1.0)), 0.0)
+        elif do == "wild":                      # in a field, kilometres away from the airport
+            self.p, self.path, self.gs, self.sea = geo.step(self.p, 40, 1000 * float(q.get("km", 7))), None, 0.0, {}
         elif do == "engines":
             self.engines = bool(q.get("on"))
 
@@ -163,7 +165,7 @@ class App:
             from simlink import SimLink
             self.sim = SimLink(self.engine, self.lock, self.commands, folder / "airports.json")
             self.sim.found_sim = self.found_sim
-        self.garage = vehicles.Garage(str(self.engine.config.get("pack") or ""), VERSION) if edition.SHARED else None
+        self.garage = vehicles.Garage(VERSION) if edition.SHARED else None
         if not args.sim:
             self.found_sim()
         self.look = Look(self.engine.config)
@@ -196,7 +198,7 @@ class App:
     @property
     def full(self):
         """With vehicles and people, or only the events."""
-        return not self.garage or self.args.full or bool(self.engine.config.get("full") and self.garage.made(self.sim.year))
+        return not self.garage or bool(self.engine.config.get("cars", True))
 
     def found_sim(self):
         """What there is for the simulator that is running (or for the first one installed, until one is)."""
@@ -205,9 +207,11 @@ class App:
         extra = self.garage.dressed(self.sim.year) if self.garage and e.gsx else {}
         e.cuffed, e.vests = extra.get("cuffed", []), extra.get("vest", [])
         made = self.garage and self.garage.made(self.sim.year)
-        e.missing = {"crash", "stairs", "ops"} - set(made["made"]) if made else set()
-        e.native = e.missing if self.sim.year == 2024 else set()
-        e.missing = e.missing - e.native
+        lack = {"crash", "stairs", "ops"} - set(made["made"] if made else ()) if self.garage else set()
+        files = bool(self.garage and any(s["base"] for s in self.garage.sims))
+        e.native = lack - ({"stairs"} if files or self.sim.year != 2024 else set())      # the simulator's own ones, as they are; its stairs do not reach a door by themselves
+        e.missing = lack - e.native
+        e.lacking = "Press Make the extras in the settings, with the simulator closed" if files else "The ones of MSFS were not found on this PC"
         log.info("%d GSX passengers found, %d in handcuffs, %d with vests%s", len(e.gsx), len(e.cuffed), len(e.vests), ", no " + " ".join(sorted(e.missing)) if e.missing else "")
 
     def hook(self, ac, dt):
@@ -295,7 +299,29 @@ class App:
         if e.handed:
             e.handed = False
             d.handed_over()
+        self.board()
         self.follow_event()
+
+    def board(self):
+        """An answer sends firefighters on board: they go as soon as the aircraft stands. Where that cannot be seen, the story goes on by its own clock."""
+        d, e = self.director, self.engine
+        a = d.s["active"]
+        now = (a or {}).get("board")
+        if not now or a["end"]:
+            d.aboard = None
+        elif now == "asked":
+            go = e.board_start() if self.full else False
+            d.aboard = None if go is False else "busy"
+            a["board"] = "in" if go else "" if go is False else now
+        elif not any(m["who"] == "board" for m in e.jobs):
+            a["board"], d.aboard = "", "done"
+
+    def fetch(self, q):
+        """Passengers off the aircraft. Who fainted, or worse, is always carried."""
+        who, how, a = q.get("who", "medic"), q.get("how", "walk"), self.director.s["active"]
+        if a and a["off"]["who"] == "medic" and a["off"].get("carry") and who in ("medic", "fire") and how != "ground":
+            who, how = "medic", "stretcher"
+        self.engine.medical_start(q.get("count", 1), how, who if who != "board" else "medic", q.get("exit"), bool(q.get("cuffs")))
 
     def call(self, a, want):
         """The services for an event: to the aircraft, or to the place where it happens."""
@@ -338,7 +364,7 @@ class App:
                         "gatefinder": bool(self.link.data), "sound": self.player.error or "", "known": len(self.sim.book.known) if self.sim.book else None}
         s["simbrief"] = {**self.simbrief.snapshot(), "used": "made" in self.director.plan}
         s["voice"] = self.voices.snapshot()
-        s["full"], s["vehicles"] = self.full, {**self.garage.snapshot(), "on": bool(c.get("full"))} if self.garage else None
+        s["full"], s["vehicles"] = self.full, {**self.garage.snapshot(), "on": self.full} if self.garage else None
         s.update(version=VERSION, connected=bool(self.sim.connected), icao=getattr(self.sim, "want_icao", None))
         return s
 
@@ -390,10 +416,11 @@ class App:
             "dispatch": lambda: e.dispatch(q, mine=True), "follow": e.follow_all, "form": e.form_up, "dismiss": lambda: e.dismiss_one(q["id"]) if isinstance(q.get("id"), int) else e.dismiss(), "keep": e.keep, "wait": lambda: self.wait(q), "clear": e.clear,
             "hose": lambda: (e.fires.rest(str(q.get("target"))) if not q.get("on", True) else None, e.hose(str(q.get("target")), bool(q.get("on", True)))), "water_off": lambda: (e.fires.rest(), e.stop_water()), "fire": lambda: self.fire(q),
             "evacuate": lambda: self.evacuate(q.get("side"), q.get("count")), "pack": e.evac.pack,
+            "rescue": lambda: (e.rescue.send_home(q["who"], q.get("i")) if q.get("who") else e.rescue.home()) if q.get("go") == "home" else e.rescue.call(q),
             "salute": lambda: e.start_salute(str(q.get("where") or "ahead"), q.get("at")),
-            "medical": lambda: e.medical_start(q.get("count", 1), q.get("how", "walk"), q.get("who", "medic"), q.get("exit"), bool(q.get("cuffs"))),
-            "event": lambda: self.event(q), "look": lambda: (self.look.change(q), e.save()), "medical_stop": lambda: e.end_medical("Stopped"),
-            "door": self.door, "door_go": lambda: e.medical and e.medical.update(hold="go"),
+            "medical": lambda: self.fetch(q), "board": lambda: e.medical_start(0, "walk", "board", q.get("exit")),
+            "event": lambda: self.event(q), "look": lambda: (self.look.change(q), e.save()), "medical_stop": lambda: e.end_medical("Stopped", q.get("id")),
+            "door": self.door, "door_go": lambda: [m.update(hold="go") for m in e.jobs if m["step"] == 5 and q.get("id") in (None, m["id"])],
             "tune": lambda: e.set_tune(q.get("h"), q.get("d"), q.get("f")), "config": lambda: self.config(q), "airport": lambda: self.airport(q),
             "page": lambda: self.page(q.get("view")), "program": lambda: self.program(q), "vehicles": lambda: self.vehicles(q), "voice": lambda: self.voices.change(q),
             "fake": lambda: getattr(self.sim, "control", lambda q: None)(q),
@@ -436,17 +463,14 @@ class App:
         self.engine.evac.order(str(side or "auto"), min(n, everybody) if n and everybody else n or everybody, d.cargo, event)
 
     def vehicles(self, q):
-        """The optional vehicles of the version to share: made here, from the user's own add-ons."""
+        """The vehicles on or off, and the extras that are made here from what is on this PC."""
         g, c = self.garage, self.engine.config
         if not g:
             return
         if isinstance(q.get("on"), bool):
-            c["full"] = q["on"]
+            c["cars"] = q["on"]
             if not self.full:
                 self.commands.append(self.engine.clear)
-        if isinstance(q.get("folder"), str) and not g.busy:
-            g.folder = c["pack"] = q["folder"].strip().strip('"')[:400]
-            g.error = ""
         self.engine.save()
         if q.get("do") in ("make", "remove"):
             if g.busy:
@@ -474,22 +498,21 @@ class App:
             y, usual, real = f"MSFS {s['year']}", s["root"] / "Community", vehicles.community(s["root"])
             there = real.is_dir()
             row(there, f"{y}: Community folder", (str(real) + (", linked" if os.path.normcase(str(real)) != os.path.normcase(str(usual)) else "")) if there else f"{real} does not exist. Start the simulator once, then check again")
-            row(True if own else None if any(homes) else False, f"{y}: MSFS Emergency", "in the Community folder" if own else "not in this Community folder. Put the msfs-emergency folder there if you want the panel in this simulator")
-            row(s["gsx"], f"{y}: GSX", "found" if s["gsx"] else "not found. Install GSX for this simulator. If you link add-ons one by one, link the fsdreamteam folders too")
-            row(bool(s["pack"]), f"{y}: H145 Action Pack", f"found, build {s['pack'][1] or 'unknown'}" if s["pack"] else "not found. Put it into the Community folder, or type its folder on this page and press Look there")
+            row(True if own else None if any(homes) else False, f"{y}: MSFS Emergency", "in the Community folder" if own else "not in this Community folder. Put the msfs-emergency folder there if you want the panel and the vehicles in this simulator")
             m = s["made"]
             stale = bool(m and m.get("content", 1) < vehicles.CONTENT)
-            row(False if stale else None if m and m.get("version") != self.garage.version else bool(m), f"{y}: vehicles",
-                ("made by an older version. This update changed them: " + ("close the simulator and " if running else "") + "press Make them again") if stale else
-                "made" if m and m.get("version") == self.garage.version else "made by an older version. They still work; making them again is optional" if m else
-                "not made yet. " + ("Close the simulator and press Make the vehicles" if running else "Press Make the vehicles") if s["pack"] and s["gsx"] else "not made yet. GSX and the Action Pack come first")
-        on = bool(self.engine.config.get("full"))
-        row(on and bool(g.made()), "Use the vehicles and people", "on" if on and g.made() else "off. Turn on its switch on this page" if g.made() else "can be turned on once the vehicles are made")
+            how = ("close the simulator and " if running else "") + "press "
+            row(False if stale else True if m else None, f"{y}: extras",
+                "from an older version, not used any more. To have the stairs and the airport fire truck back, " + how + "Make them again" if stale else
+                "made" if m else "not made yet: they are optional. For stairs that reach your door, " + how + "Make the extras" if s["base"] or s["gsx"] else "nothing to make them from: MSFS's own vehicles are not on this PC")
+            row(True if s["gsx"] else None, f"{y}: GSX", "found, its passengers walk" if s["gsx"] else "not found. It is optional: without it no passengers walk or slide, all vehicles and crews are there")
+        on = bool(self.engine.config.get("cars", True))
+        row(True if on else None, "Use the vehicles and people", "on" if on else "off. Turn on its switch on this page")
         lost = [u for u in list(self.engine.units) if u.obj.failed]
         if lost:
-            row(False, "In the simulator", "it did not find some vehicles. Restart the simulator: it only finds new ones when it starts. If you link add-ons one by one, link msfs-emergency-vehicles too")
+            row(False, "In the simulator", "it did not find some vehicles. Restart the simulator: it only finds new ones when it starts. If you link add-ons one by one, link msfs-emergency and msfs-emergency-vehicles")
         else:
-            row(True if connected else None, "In the simulator", "connected" if connected else "it is running, but not connected yet. Load a flight and check again" if running else "not running. That is fine for making the vehicles")
+            row(True if connected else None, "In the simulator", "connected" if connected else "it is running, but not connected yet. Load a flight and check again" if running else "not running. That is fine for making the extras")
         v = self.voices.snapshot() if getattr(self, "voices", None) else None
         if v:                                   # optional: only an error counts as a problem
             row(False if v["error"] else (True if v["on"] else None) if v["there"] else None, "Voices",
@@ -518,15 +541,11 @@ class App:
     def workshop(self, do):
         g = self.garage
         try:
-            first = not g.made()
-            log.info("vehicles: %s, action pack folder %r, %s", do, g.folder, [(s["year"], str(vehicles.community(s["root"])), s["pack"] and str(s["pack"][0]), s["gsx"], bool(s["base"]), bool(s["made"])) for s in g.sims])
+            log.info("extras: %s, %s", do, [(s["year"], str(vehicles.community(s["root"])), s["gsx"], bool(s["base"]), bool(s["made"])) for s in g.sims])
             g.make() if do == "make" else g.remove()
             with self.lock:
-                if do == "remove" or first:         # who makes them wants to see them; made again: the switch stays as it was
-                    self.engine.config["full"] = do == "make"
-                self.engine.save()
                 self.found_sim()
-            log.info("vehicles: %s finished, there are vehicles now: %s", do, bool(g.made()))
+            log.info("extras: %s finished, there are some now: %s", do, bool(g.made()))
         except ValueError as ex:
             log.warning("vehicles: %s", ex)
             g.error = str(ex)
@@ -572,6 +591,8 @@ class App:
         code = str(q.get("icao") or "").strip().upper()[:5]
         if isinstance(self.sim, FakeSim):
             return
+        if self.engine.wild:
+            self.engine.airport = None
         self.sim.want_icao = code or None
         self.sim.bad.discard(code)
         self.engine.mission = None
@@ -633,7 +654,7 @@ class App:
             d.save()
 
     def config(self, q):
-        for k, kind in (("sirens", bool), ("volume", int), ("runway_entry", bool), ("flames", bool), ("livery", str), ("crew", bool), ("autoform", bool), ("gap", int)):
+        for k, kind in (("sirens", bool), ("volume", int), ("runway_entry", bool), ("flames", bool), ("air", bool), ("rescue", bool), ("livery", str), ("crew", bool), ("autoform", bool), ("gap", int)):
             if k in q:
                 self.engine.config[k] = kind(q[k])
         if isinstance(q.get("instant"), bool):
@@ -753,7 +774,6 @@ def tray(app, srv):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sim", action="store_true")
-    ap.add_argument("--full", action="store_true", help="with --sim: with vehicles, also in the version that starts without them")
     ap.add_argument("--airport", default="LFPG", help="TEST: a small made-up one")
     ap.add_argument("--stand", default="")
     ap.add_argument("--type", default="A320")

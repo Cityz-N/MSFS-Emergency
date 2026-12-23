@@ -1,5 +1,57 @@
 # Changelog
 
+## 3.2.0
+
+- **Coming from 3.0.0 or older: make the extras again** with MSFS closed, if you use GSX: press Make them again in the bar at the top of the settings. Coming from 3.1.0, there is nothing to make again
+- New police car, ambulance, fire engine, hazmat truck, command car and service truck, based on the vehicle pack by Comrade1280. The fire engine comes in red, yellow and blue
+- Cab doors and the ambulance's rear doors open, the shutters of the fire trucks roll up, and the engineers' truck has lockers that open
+- Clearer windows, with the crew behind them
+- Easier on the frame rate: vehicles, boats and helicopters are drawn with about a third of the triangles
+- Fire trucks keep more distance when they turn in beside the aircraft
+
+## 3.1.0
+
+- **After installing: make the extras again** with MSFS closed, if you use GSX: press Make them again in the bar at the top of the settings. The passengers with life vests changed
+- New crews, much more detailed: firefighters, police, paramedics, engineers and hazmat specialists, in different outfits
+- A doctor comes with the paramedics
+- Better vehicles, with doors that open. The police drive a black and white American patrol car
+- Ditching: the slides themselves are the rafts now. Once everybody is out, they come off the doors and float, with passengers sitting on them and others in the water beside them. Nobody walks on the water any more
+- Ditching: an aircraft that only drifts counts as stopped
+- Rescue boats wait further out until the evacuation is over, and stay until everybody is saved
+- Several crews can work at the doors at the same time, each with its own door, stairs and vehicle. If all doors are taken, the next crew waits for its turn
+- Send each boat or helicopter home on its own, with the cross next to it
+- The helicopter's searchlight is a real light instead of a visible cone
+- Firefighters who take passengers off come with a fire truck, not an ambulance, and the button says who is on the way
+- All sections of the panel are folded at first, and again when you close it
+- Easier on the frame rate: vehicles, people, slides and boats are drawn much more simply from further away
+
+## 3.0.0
+
+- **The vehicles and crews are part of the download now.** They are our own models, so no other add-on is needed: fire engines, ambulances, police and command cars, engineers' vans, buses and their crews. Only the airport operations car is the simulator's own
+- **After installing: make the extras again** with MSFS closed, once: press Make them again in the bar at the top of the settings. That brings back the stairs and the airport fire truck, and frees about 500 MB. Extras are optional
+- New: a hazmat truck, with a crew in protective suits
+- Doors open, crews sit inside while driving, get out and get in again. Ambulances and fire engines open at the back too
+- Firefighters on foot roll out hoses and spray from there
+- Fuel leaks: fuel runs out of a wing and spreads on the ground. Fire trucks cover it with foam, the hazmat crew closes the leak
+- Brake fires are smaller, with more smoke than flames
+- Smoke on board comes out of the doors when they open. Firefighters with extinguishers go into the cabin: some stories ask for it, or press Send firefighters on board in the Fire tab
+- Whoever has fainted, or worse, is always carried on a stretcher
+- Doors that open or close too early or too late no longer hold up the crews
+- At night, crews carry torches, and firefighters have lamps on their helmets
+- Ditching: up to three rescue boats take people off the rafts, the wings and out of the water, while a helicopter circles with its searchlight on you
+- Coming down on land away from an airport: all vehicles come there, except airport operations and engineers. One helicopter circles with a searchlight, another one lowers a paramedic with a stretcher and winches injured people up
+- Boats and helicopters come by themselves when you evacuate. You can switch that off, or call them in the Dispatch tab
+- A test, off by default: fire, smoke and fuel behind the aircraft in the air (Settings > Vehicles and sound)
+- People who stand in the way of a vehicle step aside, and two vehicles that meet keep more distance
+- 5 new stories, 1149 in total
+
+## 2.0.2
+
+- Landing on the belly, or with the nose gear or a main gear missing: the mod sees how the aircraft lies. Slides come out at the real height of each door, steeper or flatter as needed, and where a door is very low people just step out
+- A door that no slide or stairs can reach is left out, and the message says so
+- Medics, fires and the water of the fire trucks follow the real height too
+- Coming from 2.0.1, the vehicles need not be made again
+
 ## 2.0.1
 
 - **After installing: make the vehicles again** with MSFS closed: press Make them again in the bar at the top of the settings. Flames and smoke changed

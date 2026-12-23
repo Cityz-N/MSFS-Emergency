@@ -101,7 +101,7 @@ input[type=text] { min-width: 0; padding: 8px 10px; border-radius: 8px; border: 
 button:disabled { opacity: .45; cursor: default; }
 
 .chips button small { display: inline; color: inherit; opacity: 0.65; margin-left: 0.3em; }
-#steps { margin: 6px 0 12px; padding-left: 22px; line-height: 1.6; }
+.card h3 { margin: 18px 0 4px; font-size: 15px; font-weight: 600; }
 .warn { overflow-wrap: anywhere; }
 #checks { list-style: none; margin: 4px 0 10px; padding: 0; overflow-wrap: anywhere; }
 #checks li { padding: 5px 0 5px 26px; position: relative; }

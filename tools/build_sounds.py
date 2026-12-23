@@ -175,6 +175,25 @@ def burning(sec=7.0, seed=11):
     return x
 
 
+def rotor(sec=4.0, seed=5):
+    """A helicopter: the beat of the blades, the rush of the air with it, and the turbine far above. Everything wraps around."""
+    rng = np.random.default_rng(seed)
+    n = int(sec * SR)
+    t = np.arange(n) / SR
+    beat = round(23.0 * sec) / sec              # blades that pass in a second
+    a = (beat * t) % 1.0
+
+    def band(lo, hi):
+        f = np.fft.rfftfreq(n, 1 / SR)
+        g = 1 / (1 + (lo / np.maximum(f, 1)) ** 4) / (1 + (f / hi) ** 4)
+        x = np.fft.irfft(g * np.exp(2j * np.pi * rng.random(len(f))), n)
+        return x / np.abs(x).max()
+    slap = np.exp(-a / 0.10) * np.sin(2 * math.pi * 74 * a / beat) + 0.6 * np.exp(-a / 0.2) * np.sin(2 * math.pi * 46 * a / beat)
+    every = 1 + 0.16 * np.cos(2 * math.pi * round(beat / 4 * sec) / sec * t)          # no two blades are quite alike
+    whine = sum(g * np.sin(2 * math.pi * round(f * sec) / sec * t) for f, g in ((1180, 0.035), (2360, 0.02), (3110, 0.012)))
+    return slap * every + band(180, 1500) * (0.22 + 0.55 * np.exp(-a / 0.25)) + band(1500, 6000) * 0.10 * (0.4 + np.exp(-a / 0.3)) + whine
+
+
 def main():
     RAW.mkdir(exist_ok=True)
     for name, (num, span) in SOURCES.items():
@@ -204,6 +223,7 @@ def main():
     save("urgent", mix(*[(i * 0.5, tone(f, 1.2, 0.35)) for i, f in enumerate((587.3, 466.2, 587.3, 466.2))]), 0.7)     # cabin emergency call
     save("message", mix((0, tone(1046.5, 0.5, 0.12)), (0.14, tone(1318.5, 0.7, 0.16))), 0.5)                     # company message
     save("flames", burning(), 0.7)
+    save("rotor", rotor(), 0.8)
 
 
 if __name__ == "__main__":

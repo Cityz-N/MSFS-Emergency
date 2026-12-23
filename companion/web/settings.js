@@ -67,7 +67,7 @@ function render() {
   all("nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
   all("main > section").forEach((s) => { s.hidden = s.id !== "view-" + view; });
   $("dot").className = "dot" + (!S ? "" : S.connected ? " on" : " wait");
-  $("sub").textContent = !S ? "The program is not running" : !S.connected ? "Waiting for the simulator" : S.airport ? `At ${S.airport.icao}${S.units.length ? `, ${S.units.length} vehicles out` : ""}` : "Connected, no airport nearby";
+  $("sub").textContent = !S ? "The program is not running" : !S.connected ? "Waiting for the simulator" : S.airport ? `${S.water ? "On the water" : S.wild ? "Away from any airport" : `At ${S.airport.icao}`}${S.units.length ? `, ${S.units.length} vehicles out` : ""}` : "Connected, no airport nearby";
   document.querySelector("main").classList.toggle("off", !S);
   if (!S) return;
   const L = S.look, v = { ...L.v, ...(held || {}) }, follow = L.theme === "clearway", c = S.config, P = S.program;
@@ -117,7 +117,7 @@ $("rateHint").textContent = (S.events.rate === "off" ? RATE.off : `A ${S.events.
   $("withSimRow").hidden = !P.with_sim.available;
   const a = S.aircraft, facts = [["Version", S.version], ["Simulator", S.connected ? "connected" : "not connected"], ["Aircraft", a ? a.type : "none yet"],
     a && ["Doors and engines", a.profile ? (a.profile === "own" ? "from your GSX profile" : "from the GSX profile that came with the aircraft") : { "aircraft files": "from the aircraft's own files", simulator: "from the simulator" }[a.measured] || "typical figures for this type"],
-    ["Airport", S.airport ? `${S.airport.icao}, taxiways from ${S.airport.source}` : "none nearby"], S.full && ["GSX passengers", S.gsx ? "found" : "not found: only the stretcher is available"],
+    ["Airport", S.wild ? "none, you are away from any airport" : S.airport ? `${S.airport.icao}, taxiways from ${S.airport.source}` : "none nearby"], S.full && ["GSX passengers", S.gsx ? "found" : "not found: only the stretcher is available"],
     P.gatefinder && ["GateFinder", "linked"], P.known !== null && ["Airports to divert to", `${P.known} looked up so far`],
     ["Stories", S.events.total]].filter(Boolean);
   const h = facts.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join("");
@@ -171,24 +171,20 @@ function voice(V) {
 function garage(G) {
   $("garage").hidden = !G;
   if (!G) { $("remake").hidden = true; return; }
-  const ready = G.sims.filter((s) => s.build && s.gsx), made = G.sims.some((s) => s.made);
-  const rows = G.sims.flatMap((s) => [[`MSFS ${s.year}`, (s.made ? s.remake ? "made by an older version: make them again" : s.old ? "vehicles are made (by an older version, they still work)" : "vehicles are made" : "no vehicles yet")],
-    ["H145 Action Pack", s.build ? `found, build ${s.build}${s.build === 500 || s.build === 406 ? "" : ": builds 406 and 500 were tried"}` : s.build === 0 ? "found, build unknown" : "not found"], ["GSX", s.gsx ? "found" : "not found"],
-    ["MSFS's own vehicles", s.base ? "found" : s.year === 2024 ? "the simulator places its own" : "not found: no airport fire truck and no stairs, a city fire engine comes instead"]]);
+  const ready = G.sims.filter((s) => s.base || s.gsx), made = G.sims.some((s) => s.made && !s.remake), any = G.sims.some((s) => s.made);
+  const rows = G.sims.flatMap((s) => [[`MSFS ${s.year}`, s.remake ? "extras of an older version: make them again" : s.made ? "extras are made" : "no extras yet"],
+    ["MSFS's own vehicles", s.base ? "found" : "not found: no stairs"], ["GSX", s.gsx ? "found" : "not found: no walking passengers"]]);
   const h = rows.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join("") || "<dt>Simulator</dt><dd>MSFS was not found on this PC</dd>";
   if ($("needs").dataset.h !== h) { $("needs").dataset.h = h; $("needs").innerHTML = h; }
-  $("steps").hidden = made;
   const remake = G.sims.filter((s) => s.remake).map((s) => s.year);
-  $("remake").hidden = !remake.length && !G.busy; $("remake").classList.toggle("busy", G.busy);
-  $("remakeHead").textContent = G.busy ? (made ? "Making the vehicles again" : "Making the vehicles") : "Your vehicles need updating";
-  $("remakeText").textContent = G.busy ? "Leave the simulator closed until this is done." : G.error || `This update changed the vehicles and effects of MSFS ${remake.join(" and ")}. ` + (S.connected ? "Close the simulator, then make them again." : "Make them again before you start the simulator. It takes about a minute.");
+  $("remake").hidden = !remake.length; $("remake").classList.toggle("busy", G.busy);
+  $("remakeHead").textContent = G.busy ? "Making the extras again" : "The vehicles are part of the download now";
+  $("remakeText").textContent = G.busy ? "Leave the simulator closed until this is done." : G.error || `The ones you made for MSFS ${remake.join(" and ")} are not used any more. ` + (S.connected ? "Close the simulator, then make the extras again" : "Make the extras again before you start the simulator") + ": that brings back the stairs and the airport fire truck, and frees about 500 MB.";
   $("remakeGo").textContent = G.busy ? `${G.part}%` : "Make them again"; $("remakeGo").disabled = G.busy || !ready.length;
-  put($("full"), G.on && made); $("full").disabled = !made; $("garageOn").classList.toggle("off", !made);
-  $("fullWhy").textContent = made ? "" : G.busy ? "the vehicles are being made" : ready.length ? "make the vehicles first" : "GSX and the H145 Action Pack are needed first";
-  if (!garage.typed) put($("pack"), G.folder);
-  $("make").textContent = G.busy ? `Working, ${G.part}%` : made ? "Make them again" : "Make the vehicles";
-  $("make").disabled = G.busy || !ready.length; $("unmake").hidden = !made || G.busy; $("packSet").disabled = G.busy;
-  $("makeNote").textContent = G.busy ? "Leave the simulator closed until this is done." : made ? (G.on ? "Made and switched on. Start the simulator after making them." : "Made, but switched off: turn on the switch above.") : "About 500 MB in the Community folder of each simulator. Close the simulator first.";
+  put($("full"), G.on);
+  $("make").textContent = G.busy ? `Working, ${G.part}%` : any ? "Make them again" : "Make the extras";
+  $("make").disabled = G.busy || !ready.length; $("unmake").hidden = !any || G.busy;
+  $("makeNote").textContent = G.busy ? "Leave the simulator closed until this is done." : made ? "Made. Start the simulator after making them." : "Takes less than a minute. Close the simulator first.";
   $("makeErr").hidden = !G.error; $("makeErr").textContent = G.error;
 }
 
@@ -258,8 +254,6 @@ all("[data-r]").forEach((n) => {
   n.addEventListener("change", () => act({ cmd: "config", [n.dataset.r]: +n.value }).then(() => setTimeout(() => { render.moving = null; }, 200)));
 });
 $("full").addEventListener("change", () => act({ cmd: "vehicles", on: $("full").checked }));
-$("pack").addEventListener("input", () => { garage.typed = true; });
-click("packSet", () => act({ cmd: "vehicles", folder: $("pack").value }).then(() => { garage.typed = false; }));
 const say = (b) => act({ cmd: "voice", ...b });
 click("voiceLoad", () => say({ do: "download" })); click("voiceUse", () => say({ do: "file", path: $("voiceFile").value })); click("voiceTest", () => say({ do: "test" }));
 click("voiceGone", () => { if (confirm("Remove the voices from this PC? They can be downloaded again.")) say({ do: "remove" }); });
@@ -281,7 +275,7 @@ click("check", async () => {
 });
 click("papers", () => navigator.clipboard.writeText(click.report).then(() => toast("Copied")));
 for (const id of ["make", "remakeGo"]) click(id, () => act({ cmd: "vehicles", do: "make" }));
-click("unmake", () => { if (confirm("Remove the vehicles package from the Community folder? They can be made again.")) act({ cmd: "vehicles", do: "remove" }); });
+click("unmake", () => { if (confirm("Remove the extras from the Community folder? They can be made again.")) act({ cmd: "vehicles", do: "remove" }); });
 click("flight", (e) => { if (e.target.dataset.v) act({ cmd: "event", do: "flight", flight: e.target.dataset.v }); });
 $("sbUser").addEventListener("input", () => { flight.typed = true; });
 const sbSave = () => act({ cmd: "event", do: "simbrief", user: $("sbUser").value }).then(() => { flight.typed = false; });

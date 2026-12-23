@@ -64,12 +64,21 @@
               <div class="em-chips grow" id="em-stands"></div>
               <div class="em-btn" data-stand-page="1">&gt;</div>
             </div>
-            <div class="em-sec" data-sec="units"><i></i><span>Vehicles</span><b class="grow" id="em-v-units"></b></div>
-            <div data-body="units">
+            <div class="hidden" id="em-rescue">
+              <div class="em-sec" data-sec="rescue"><i></i><span>Boats and helicopters</span><b class="grow" id="em-v-rescue"></b></div>
+              <div data-body="rescue">
+              <div class="em-hint" id="em-rescue-hint"></div>
+              <div class="em-units" id="em-rescue-units"></div>
+              </div>
+              <div class="em-row"><div class="em-btn primary grow" id="em-rescue-go"></div><div class="em-btn grow rose" id="em-rescue-home">Send them all home</div></div>
+              <div id="em-rescue-list"></div>
+            </div>
+            <div class="em-sec" data-sec="units" id="em-units-sec"><i></i><span>Vehicles</span><b class="grow" id="em-v-units"></b></div>
+            <div data-body="units" id="em-units-body">
             <div class="em-units" id="em-units"></div>
             <div class="em-hint" id="em-total"></div>
             </div>
-            <div class="em-row">
+            <div class="em-row" id="em-go-row">
               <div class="em-btn primary grow" id="em-go">Dispatch</div>
             </div>
             <div class="em-row" id="em-scene-row">
@@ -83,10 +92,11 @@
 
           <!-- water -->
           <div class="em-pane hidden" data-pane="water">
-            <div class="em-sec" data-sec="fire"><i></i><span>Start a fire</span><b class="grow" id="em-v-fire"></b></div>
+            <div class="em-sec" data-sec="fire"><i></i><span>Start a fire or a leak</span><b class="grow" id="em-v-fire"></b></div>
             <div data-body="fire">
             <div class="em-hint" id="em-fire-hint"></div>
             <div class="em-chips" id="em-fires"></div>
+            <div class="em-row hidden" id="em-board-row"><div class="em-btn grow" id="em-board">Send firefighters on board</div></div>
             <div class="em-row hidden" id="em-fire-row"><div class="em-btn grow" id="em-fire-off">Put everything out now</div></div>
             </div>
             <div class="em-sec" data-sec="hoses"><i></i><span>Hoses</span><b class="grow" id="em-v-hoses"></b></div>
@@ -114,7 +124,9 @@
           <!-- medical -->
           <div class="em-pane hidden" data-pane="medical">
             <div class="em-steps hidden" id="em-med-ev"></div>
-            <div id="em-med-opts">
+            <div id="em-jobs"></div>
+            <div class="em-sec" data-sec="med"><i></i><span>Take passengers off</span><b class="grow" id="em-v-med"></b></div>
+            <div data-body="med">
             <div class="em-hint" id="em-med-hint"></div>
             <div class="em-line" id="em-med-count"><span class="grow">Passengers</span>
               <div class="em-step" data-med="-1">-</div><span class="em-num" id="em-med-n">1</span><div class="em-step" data-med="1">+</div></div>
@@ -135,12 +147,7 @@
             </div>
             <div class="em-sub" id="em-exit-title">Which way</div>
             <div class="em-chips" id="em-exit"></div>
-            </div>
             <div class="em-row"><div class="em-btn primary grow" id="em-med-go">Send stairs and ambulance</div></div>
-            <div class="em-steps hidden" id="em-med-steps"></div>
-            <div class="em-row hidden" id="em-door-row">
-              <div class="em-btn grow primary" id="em-door">Open rear door</div>
-              <div class="em-btn grow" id="em-door-go">It is open</div>
             </div>
             <div class="em-sec" data-sec="evac"><i></i><span>Evacuation</span><b class="grow" id="em-v-evac"></b></div>
             <div data-body="evac">

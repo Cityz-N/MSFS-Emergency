@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{1c8dbe7c-ee47-5d01-87fc-58cc5ad7b3a2}">
+	<LODS>
+		<LOD minSize="22" ModelFile="slide210_LOD0.gltf"></LOD>
+		<LOD minSize="6" ModelFile="slide210_LOD1.gltf"></LOD>
+		<LOD minSize="0.4" ModelFile="slide210_LOD2.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_Deploy"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Deploy</ANIM_NAME><ANIM_LENGTH>300</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 300 min 0 max</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_SITS_0" Node="ES_SITS_0"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 199.9 &gt; (A:WAGON FRONT LINK ORIENTATION, number) 201 &lt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 % 0 &gt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 / flr 0 &lt;= and</VISIBILITY_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

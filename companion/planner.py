@@ -18,6 +18,7 @@ class Obstacles:
         self.discs = []         # (x, y, radius)
         self.hot = None         # is this point forbidden: in front of the aircraft, in the blast or at an intake of a running engine?
         self.softer = []        # what is still forbidden when there is no way round all of that
+        self.nose = 0.0         # metres from the middle of the vehicle to its front, which swings out in a bend
 
     def aircraft(self, origin, hdg, ac):
         self.hulls.append((origin, hdg, ac, math.hypot(max(ac.nose, -ac.tail), ac.span / 2) + 10))
@@ -48,6 +49,11 @@ class Obstacles:
 
     def clear(self, pts, margin=MARGIN):
         return free(geo.resample(pts, 1.5), lambda p: self.hit(p, margin))
+
+
+def swings(pts, obs: Obstacles):
+    """Does the front of the vehicle come too close to the aircraft on this curve?"""
+    return bool(obs.nose) and any(obs.hit_hull(geo.step(b, geo.heading(a, b), obs.nose), 1.4) for a, b in zip(pts, pts[1:]) if geo.dist(a, b) > 0.05)
 
 
 def free(pts, hit):
@@ -155,7 +161,7 @@ def plan(airport, start, start_hdg, goal, goal_hdg, obs: Obstacles, lead=10.0, r
     where it begins, has to be clear."""
     gate = geo.step(goal, goal_hdg, -lead)
     if strict:          # line up as early as the aircraft allows
-        while lead > 0 and not obs.clear([gate, goal], MARGIN):
+        while lead > 0 and (not obs.clear([gate, goal], MARGIN) or obs.nose and obs.hit_hull(gate, obs.nose + 1.4)):       # there it may have to turn: with room for its front
             lead -= 1.5
             gate = geo.step(goal, goal_hdg, -max(0.0, lead))
     elif obs.hit(gate, 1.0):
@@ -164,7 +170,7 @@ def plan(airport, start, start_hdg, goal, goal_hdg, obs: Obstacles, lead=10.0, r
     pts = None
     if d < 70:                                          # close by: no point going back to the taxiway
         c = join(start, start_hdg, gate, goal_hdg, obs, (radius, 5.5))
-        if c and len(c) < d * 1.9 + 25:
+        if c and len(c) < d * 1.9 + 25 and not swings(c, obs):
             pts = c
     if pts is None:
         blocked = lambda q: obs.hit(q, MARGIN)
@@ -218,11 +224,12 @@ def shape_ends(pts, h0, gate, h1, obs, radius):
         if c:
             body = c + body[k + 1:]
             break
-    n = len(body)
+    n, second = len(body), None
     for k in range(min(10, n - 1), min(n - 1, 70), 6):  # arrive: leave the route a little earlier
         i = n - 1 - k
         hi = geo.heading(body[i - 1], body[i + 1]) if i > 0 else h0
         c = join(body[i], hi, gate, h1, obs, (radius, 6.0, 4.5))
-        if c:
+        if c and not swings(c, obs):
             return body[:i] + c
-    return body
+        second = second or c and body[:i] + c
+    return second or body

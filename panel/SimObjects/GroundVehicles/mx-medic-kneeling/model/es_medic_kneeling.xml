@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{4e8ba0d4-2209-54b5-856a-40d0d0e8cad5}">
+	<LODS>
+		<LOD minSize="14" ModelFile="es_medic_kneeling_LOD0.gltf"></LOD>
+		<LOD minSize="5" ModelFile="es_medic_kneeling_LOD1.gltf"></LOD>
+		<LOD minSize="1.5" ModelFile="es_medic_kneeling_LOD2.gltf"></LOD>
+		<LOD minSize="0.3" ModelFile="es_medic_kneeling_LOD3.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_KNEELING_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_KNEELING</ANIM_NAME><ANIM_LENGTH>120</ANIM_LENGTH><ANIM_CODE>(E:SIMULATION TIME, second) 30 * 120 %</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_KNEELING_LAMP_GLASS" Node="ES_KNEELING_LAMP_GLASS"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 60 } els{ 0 }</EMISSIVE_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

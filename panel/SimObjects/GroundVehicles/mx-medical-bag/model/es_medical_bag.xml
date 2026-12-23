@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{c8530247-84cb-50f4-b8f4-58a6459761f0}">
+	<LODS>
+		<LOD minSize="0" ModelFile="es_medical_bag_LOD0.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+	</Behaviors>
+</ModelInfo>

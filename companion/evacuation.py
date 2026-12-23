@@ -14,6 +14,7 @@ MOST = 80                   # people outside at once; when more have to come, th
 AHEAD, STAY = 2.0, 2.5      # seconds somebody is behind the door before stepping out, and at least at the meeting point before making room
 SEATS = 70                  # in one bus
 OUT, PACK = 4.6, 4.0        # seconds until a slide is ready, and until it is packed up again
+STEP = 2.2                  # metres: a door without a slide that is higher than this is of no use
 CLEAR = 0.17                # metres from the feet's axis to the back: how far a sitting person is above the slide
 
 
@@ -21,18 +22,21 @@ class Exit:
     def __init__(self, name, f, r, sill, side):
         self.name, self.f, self.out, self.sill, self.side = name, f, abs(r), sill, side
         self.model, self.tip, self.obj, self.state, self.hit = None, 0.0, None, 0.0, 0.0
+        self.hangs = False
         self.lanes, self.line, self.long, self.start = [], [(0.0, 0.0), (0.9, -sill)], 0.0, 0.0
         self.land = 0.0             # height of what they step onto: a raft, a wing
         self.path = None            # (time, points) of the last way from here to the meeting point, in the aircraft's coordinates
 
-    def fit(self, models):
-        """The slide for this door height, tipped so that its foot touches the ground."""
+    def fit(self, models, any_way=False):
+        """The slide for this door height, tipped so that its foot touches the ground. any_way: also if that makes it very flat."""
         self.model = min(models, key=lambda m: abs(math.log(m["sill"] / self.sill)))
         end = self.model["line"][-1]
-        t = max(-6.0, min(6.0, math.degrees((self.sill - self.model["sill"]) / end[0])))
+        t = max(-6.0, min(10.0, math.degrees((self.sill - self.model["sill"]) / end[0]))) if not any_way else \
+            math.degrees(math.asin(min(1.0, max(0.1, self.sill - 0.2) / math.hypot(*end))) + math.atan2(end[1], end[0]))
         c, s = math.cos(math.radians(t)), math.sin(math.radians(t))
         self.tip, self.line = t, [(z * c + y * s, y * c - z * s) for z, y in self.model["line"]]
         self.long = sum(geo.dist(a, b) for a, b in zip(self.line, self.line[1:]))
+        self.hangs = self.sill + self.line[-1][1] > 0.7             # the aircraft leans: no slide reaches the ground from here
 
     @property
     def reach(self):
@@ -94,7 +98,7 @@ class Evacuee(Person):
             if self.t >= 1:
                 self.phase, self.t = "jump", 0.0
         elif self.phase == "jump":
-            self.t += dt / 0.45
+            self.t += dt / (0.45 if x.model else max(0.45, math.sqrt(max(0.0, x.sill - x.land) / 4.9)))         # without a slide: as long as a fall takes
             k = min(1.0, self.t)
             if x.model:
                 z, h, p = self.seat(0.95)
@@ -168,11 +172,36 @@ class Evacuee(Person):
 class Evacuation:
     def __init__(self, engine, data):
         self.e = engine
-        self.models = json.loads((data / "slides.json").read_text(encoding="utf-8"))["models"]
+        made = json.loads((data / "slides.json").read_text(encoding="utf-8"))
+        self.models, self.flat, self.swim = made["models"], made["flat"], made["swim"]          # the last two: as rafts, see ditching.py
         self.sea = None             # the same on the water, see ditching.py
         self.reset()
 
+    def aside(self, u):
+        """Somebody stands in front of vehicle u and it cannot go: those near its path take a few steps to the side."""
+        e = self.e
+        if e.clock < self.asked.get(u.obj.id, 0.0):
+            return
+        self.asked[u.obj.id] = e.clock + 2.5
+        path = [u.path.at(u.s + z) for z in range(-2, 19, 2)]
+        for p in self.folk:
+            if p.obj.dead or p.way or p.phase not in ("wait", "away", "walk") or geo.dist(p.obj.pos, u.pos) > 24:
+                continue
+            q = p.obj.pos
+            k = min(range(len(path) - 1), key=lambda k: geo.seg_point(q, path[k], path[k + 1])[0])
+            d = geo.seg_point(q, path[k], path[k + 1])[0]
+            if d >= 3.0:
+                continue
+            h = geo.heading(path[k], path[k + 1])
+            right = geo.to_local(path[k], h, q)[1]
+            for s in ((1, -1) if right > 0 else (-1, 1)):
+                to = geo.step(q, h + 90 * s, 3.4 + e.rng.uniform(0, 0.8) - right * s)
+                if e.craft.clearance(e.l(to)) > 1.5 and all(x is u or x.hidden or geo.dist(x.pos, to) > x.spec["len"] / 2 + 1 for x in e.units):
+                    p.way = [(*to, 0.0)]
+                    break
+
     def reset(self):
+        self.asked = {}             # vehicle: when to ask people to step aside again
         if self.sea:
             self.sea.reset()
         self.wait = None            # asked for, but the aircraft still moves or its engines run
@@ -201,7 +230,7 @@ class Evacuation:
         self.wait = {"side": side if side in ("auto", "both", "left", "right") else "auto", "count": count, "crew": crew, "event": event}
         if self.possible():
             return self.begin()
-        e.note("Evacuation: the slides come out as soon as the aircraft stands still and the engines are off", "warn")
+        e.note("Evacuation: the slides come out as soon as the " + ("engines are off" if e.afloat and e.stopped else "aircraft stands still and the engines are off"), "warn")
         return True
 
     def pack(self):
@@ -236,11 +265,12 @@ class Evacuation:
                     rows.append((f, abs(r), sill))
             sides[s] = rows
         for s in (-1, 1):
-            sides[s] = sorted(sides[s] + [q for q in sides[-s] if all(abs(q[0] - p[0]) > 3.5 for p in sides[s])], key=lambda d: -d[0]) if c.length >= 15 or not sides[s] and s < 0 else sides[s]
+            sides[s] = sorted(sides[s] + [(q[0], q[1], q[2] + 2 * c.roll(s * q[1])) for q in sides[-s] if all(abs(q[0] - p[0]) > 3.5 for p in sides[s])], key=lambda d: -d[0]) if c.length >= 15 or not sides[s] and s < 0 else sides[s]
             for f in c.every_door():            # those that neither GSX nor the simulator names
                 if sides[s] and all(abs(f - p[0]) > 3.0 for p in sides[s]):
                     near = min(sides[s], key=lambda p: abs(p[0] - f))
-                    sides[s] = sorted(sides[s] + [(f, near[1] if abs(near[0] - f) < 7 else c.width * 0.49, c.floor(f))], key=lambda d: -d[0])
+                    r = near[1] if abs(near[0] - f) < 7 else c.width * 0.49
+                    sides[s] = sorted(sides[s] + [(f, r, c.floor(f) + c.roll(s * r))], key=lambda d: -d[0])
         out = []
         for s, word in ((-1, "left"), (1, "right")):
             n = len(sides[s])
@@ -254,8 +284,10 @@ class Evacuation:
         e, c = self.e, self.e.craft
         if side != "both" and x.side != (-1 if side == "left" else 1):
             return "side"
+        if x.hangs:
+            return "too high"
         a, b = (x.f, x.side * (x.out + 0.8)), (x.f, x.side * (x.reach + 2.5))
-        for f in e.fires.all.values():
+        for f in e.fires.outside():
             if f.out is None and f.kind == "flames":
                 p = e.l(e.fires.place(f)[0])
                 if geo.seg_point(p, a, b)[0] < f.size / 2 + 6:
@@ -281,7 +313,7 @@ class Evacuation:
     def side_of_fire(self):
         """The side to leave by, when it burns on one side only."""
         e = self.e
-        sides = {math.copysign(1, r) for f in e.fires.all.values() if f.out is None for r in [e.l(e.fires.place(f)[0])[1]] if abs(r) > 1.2}
+        sides = {math.copysign(1, r) for f in e.fires.outside() if f.out is None for r in [e.l(e.fires.place(f)[0])[1]] if abs(r) > 1.2}
         return "both" if len(sides) != 1 else "right" if sides == {-1.0} else "left"
 
     def seats(self):
@@ -302,10 +334,12 @@ class Evacuation:
             e.settle(e.ac)
         side = self.side_of_fire() if w["side"] == "auto" else w["side"]
         every = self.doors()
-        slides = c.sill >= 1.6 and c.key not in ("AT7", "DH8", "CRJ")
+        slides = (c.normal[1] if c.normal else c.sill) >= 1.6 and c.key not in ("AT7", "DH8", "CRJ")
         for x in every:
-            if slides:
+            if slides and x.sill >= 1.6:            # on its belly some are so low that people just step out
                 x.fit(self.models)
+            elif not slides and c.down:
+                x.hangs = x.sill > STEP         # no slides on this type, and the aircraft leans
         why = {x.name: self.blocked(x, side) for x in every}
         if w["side"] == "auto" and side != "both" and all(why.values()):        # better past the fire than not at all
             why = {x.name: self.blocked(x, "both") for x in every}
@@ -339,6 +373,7 @@ class Evacuation:
             self.path_of(x)
         self.set_pace()
         self.make_room()
+        slides = any(x.model for x in can)
         e.note("Evacuation" + ("" if slides else ": the doors are low, no slides needed") + (". Not used: " + ", ".join(self.closed) if self.closed else ""))
         return True
 
@@ -349,7 +384,7 @@ class Evacuation:
         if self.count > MOST:
             run = [sum(geo.dist(a, b) for a, b in zip(w, w[1:])) / 2.7 for w in map(self.path_of, self.exits)]
             self.beat = max(self.beat, len(lanes) * (AHEAD + 4.5 + sum(run) / len(run) + STAY) / (MOST - 3))
-        first = max(x.start for x in self.exits) + (OUT if self.exits[0].model else 0.0) + 0.3
+        first = max(x.start for x in self.exits) + (OUT if any(x.model for x in self.exits) else 0.0) + 0.3
         for k, (_, _, lane) in enumerate(lanes):
             lane["t"] = first + k * self.beat / len(lanes)
 
@@ -382,7 +417,7 @@ class Evacuation:
         e, c, ap, g = self.e, self.e.craft, self.e.airport, self.ground
         mine = [x for x in self.exits if x.side == s]
         mid, half = sum(x.f for x in mine) / len(mine), c.span / 2
-        burning = [(e.fires.place(f)[0], f.size) for f in e.fires.all.values() if f.out is None]
+        burning = [(e.fires.place(f)[0], f.size) for f in e.fires.outside() if f.out is None]
         here, best = e.at_stand(), None
         others = [t for t in ap.stands if t is not here and geo.dist(t.pos, e.pos) < 190]
         parked = [e.place_of(u) for u in e.units if not u.leaving]
@@ -424,7 +459,7 @@ class Evacuation:
         """The map to one goal: ("meet", side), ("far", side) or ("bus", unit). Drawn again when vehicles, hoses or fires have changed."""
         e = self.e
         still = [u for u in e.units if not u.hidden and u.v < 0.6 and u is not to[1]]
-        fires = [(e.fires.place(f)[0], f.size) for f in e.fires.all.values() if f.out is None]
+        fires = [(e.fires.place(f)[0], f.size) for f in e.fires.outside() if f.out is None]
         jets = [(u.pos, e.w(*e.craft.targets()[t][1:3])) for t, u in e.hoses.items() if u.jet and t in e.craft.targets()]
         goal = self.spots[to[1]]["at"] if to[0] == "meet" else self.far(to[1]) if to[0] == "far" else self.beside(to[1])
         sign = (tuple(sorted((round(u.pos[0]), round(u.pos[1])) for u in still)), tuple(sorted((round(p[0]), round(p[1]), round(s)) for p, s in fires)), len(jets), round(goal[0]), round(goal[1]))
@@ -567,6 +602,9 @@ class Evacuation:
                 e.leave(u, "Taking the passengers to the terminal")
         ready = [u for u, g in self.loads.items() if g["n"] < SEATS and (not u.moving or u.waits == "people" and u.blocked > 12)
                  and (g["walk"] or g["side"] in self.spots and geo.dist(u.pos, self.spots[g["side"]]["at"]) < 55)]
+        for u in ready:
+            if not u.flags & 2:                 # its doors
+                u.flag(2)
         if waiting and e.clock > self.next_bus and ready:
             self.next_bus = e.clock + 0.9 / len(ready)
             for bus in sorted(ready, key=lambda u: self.loads[u]["n"]):
@@ -672,7 +710,7 @@ class Evacuation:
 
     def snapshot(self):
         if self.wait:
-            return {"stage": "waiting", "text": "Waiting: stop the aircraft and shut the engines down"}
+            return {"stage": "waiting", "text": "Waiting: shut the engines down" if self.e.stopped else "Waiting: stop the aircraft and shut the engines down"}
         if not self.on:
             return None
         if self.sea.on:

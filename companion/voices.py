@@ -36,6 +36,7 @@ ROLES = {
     "Midwife": ({"bf_isabella": 1.0}, GB, "intercom", "intercom", 0, "crew"),
     "Groom": ({"am_puck": 0.5, "bm_george": 0.5}, GB, "intercom", "outside", 0, "crew"),
     "Fire chief": ({"bm_george": 0.5, "bm_fable": 0.5}, GB, "radio", "headset", 4.5, "services"),
+    "Hazmat crew": ({"am_michael": 0.5, "bm_george": 0.5}, GB, "radio", "headset", 0, "services"),
     "Police": ({"bm_george": 0.5, "am_fenrir": 0.5}, GB, "phone", "outside", 3.0, "services"),
     "Paramedic": ({"am_puck": 1.0}, US, "phone", "outside", 0, "services"),
     "Ambulance crew": ({"am_puck": 1.0}, US, "phone", "outside", 0, "services"),

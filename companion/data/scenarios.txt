@@ -111,7 +111,7 @@ fir;Aohi;2;Burning smell in the flight deck;There is an electrical smell behind 
 fir;A;2;Sparks from a reading light;The reading light at {seat} sparks when it is touched. The row has been moved.
 fir;A;2;Oil smell in the cabin;A sweaty-sock smell came through the air conditioning. {n} crew members have headaches.
 fir;A;3;Flames from an engine;Captain, passengers on the left see flames from the engine! A deadheading pilot confirms it.
-fir;gp;3;Fuel spill under the wing;About {min} litres of fuel just came out of the left wing vent. Passengers are still on board.
+fir/spill;gp;3;Fuel spill under the wing;About {min} litres of fuel just came out of the left wing vent. Passengers are still on board.
 fir;gp;2;Ground power unit on fire;The power unit by the nose is smoking heavily. Ground staff are fetching an extinguisher.
 fir;oi;3;Hot brakes;Ground crew see smoke from the main wheels. The brakes may still be getting hotter.
 fir;ohi;3;Tailpipe fire;Another crew reports flames from the back of your engine number one!
@@ -494,7 +494,7 @@ tec;A;2;Ice on the wing;A passenger took a picture of thick ice on the front of 
 tec;A;2;Lights flicker;All the cabin lights flicker, and the screens go off with them.
 tec;A;2;Overhead bin fell open;The bins at row {row} do not stay closed. One hinge is broken.
 tec;A;2;Galley has no power;The aft galley is dead. Ovens, lights and the interphone, all at once.
-tec;g;2;Fluid under the wing;The fuelling staff found a puddle under the {side} wing. It is not water.
+tec/spill;g;2;Fluid under the wing;The fuelling staff found a puddle under the {side} wing. It is not water.
 tec;g;2;Door does not close;Door {door} closes, but the handle does not go all the way down.
 tec;p;2;Lightning marks;An engineer found {n} burn marks on the nose. You were hit, and nobody noticed.
 tec;i;2;Panel lost on landing;The crew behind you saw a piece fall off when you touched down.
@@ -834,6 +834,12 @@ avi/pressure;cr;2;Pressure goes up and down;The cabin pressure swings like a swi
 avi/pressure;cr;3;Hole in the fuselage;A bang, and daylight next to row {row}! A small hole, but a hole.
 avi/pressure;cr;2;Safety valve is open;The safety valve opens again and again, and each time some cabin air is gone.
 avi/fuel;A;3;Fuel leaking from an engine;Fuel leak, engine {eng}! A fine spray behind it, and the figures confirm it.
+avi/fuel;A;3;Fuel trail behind the wing;Another aircraft sees a long white trail behind our {side} wing! That must be fuel.
+avi/spill;oi;3;Fuel leaking on the taxiway;The aircraft behind us says that fuel is running out of our {side} wing!
+avi/spill;p;2;Fuel under the wing after landing;The ground crew found a puddle under the {side} wing, and it is growing. They have stopped everybody from coming closer.
+tec/spill;g;2;Fuel drips from a panel;The walk-around found a panel under the {side} wing with fuel running out of it.
+gnd/spill;g;3;Tank overflow;The fuelling did not stop in time! Fuel is running out of the vent under the {side} wing.
+gnd/spill;gp;2;Fuel hose came off;The fuelling hose came off under the {side} wing. The pump is off now, but the valve in the wing still leaks.
 avi;A;2;Crossfeed valve is stuck;The crossfeed valve does not open, and one side is emptying faster.
 avi;r;2;Fuel is getting cold;The fuel in the wing tanks is close to its freezing point.
 avi/fuel;A;2;Centre tank does not empty;The fuel in the centre tank is there, but the pumps do not bring it.
@@ -1203,3 +1209,8 @@ dst/closed*wind;crd;2;Runway change at the destination;The wind has turned at {d
 dst/closed*fog;crd;2;Fewer landings in the fog;{dest} accepts only {n} arrivals an hour because of the fog.
 dst/closed;crd;2;Bird strike at the destination;The aircraft ahead of you hit birds on landing at {dest}. The runway is being searched.
 dst/closed*storm;crd;2;Lightning closes the apron;Nobody may work outside at {dest} because of lightning. All stands are full, and arrivals are holding.
+fir;g;3;Oven fire at the gate;Captain, flames in the aft galley oven! Boarding has stopped, and row {row} is full of smoke.
+fir;g;3;Smoke from a seat during boarding;Captain, thick smoke from {seat}! Something is burning inside the seat, and the aisle is full of people.
+fir;i;3;Smoke in the cabin after landing;Captain, smoke in the rear cabin! Two extinguishers are empty, and we still cannot see where it comes from.
+fir;p;2;Bin bag smoulders in the galley;The cleaners found a smouldering bin bag in the forward galley. The smoke hangs under the ceiling.
+fir;oh;3;Fire behind a side panel;Captain, a side panel at row {row} is burning! We hold the extinguisher on it, but it comes back each time.

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{f8a9308b-d820-5272-b25d-d50195658396}">
+	<LODS>
+		<LOD minSize="0" ModelFile="es_extinguisher_LOD0.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+	</Behaviors>
+</ModelInfo>

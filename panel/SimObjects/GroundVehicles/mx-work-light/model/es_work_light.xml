@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{cbb48122-fb3f-56fc-a4a8-a8948e695c0b}">
+	<LODS>
+		<LOD minSize="0" ModelFile="es_work_light_LOD0.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_WORKLIGHT" Node="ES_WORKLIGHT"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(E:TIME OF DAY,enum) 1 !=</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_WORKLIGHT_LAMP" Node="ES_WORKLIGHT_LAMP"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(E:TIME OF DAY,enum) 1 !=</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_WORKLIGHT_GLASS" Node="ES_WORKLIGHT_GLASS"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 400 } els{ 0 }</EMISSIVE_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

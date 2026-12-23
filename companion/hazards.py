@@ -1,7 +1,9 @@
 """Flames, smoke and steam: on the aircraft (engines, wings, brakes, APU), on the ground beside it, or where a story happens.
 
 A fire grows, burns until water has been on it for a while, and then steams for a moment. What it looks like is made by build/fire.py;
-here is only where it burns, how big it is, and when it is out."""
+here is only where it burns, how big it is, and when it is out. Fuel that leaks out of a wing is one of them (kind "fuel"): its puddle grows until
+foam covers it, then the leak is closed. In the air all this is only shown while that is switched on: see fly(). Smoke on board (kind "inside")
+is seen from outside only where a door is open, until firefighters went in and put the fire out."""
 from __future__ import annotations
 
 import json
@@ -11,23 +13,35 @@ import re
 import geo
 
 GROWS, DROWNS = 18.0, 30.0          # seconds from the first flame to the full fire, and of water until it is out
-TITLES = {"flames": "ME Flames", "smoke": "ME Smoke", "steam": "ME Steam"}
+SPREADS, COVERS = 70.0, 35.0        # seconds until a puddle of fuel is as big as it gets, and of foam until it is covered
+CLOSES, DRIES = 45.0, (75.0, 105.0) # seconds until a covered leak is closed; and after that until puddle and foam begin to go, and are gone
+TITLES = {"flames": "MX Flames", "smoke": "MX Smoke", "steam": "MX Steam", "grey": "MX Smoke Grey"}
 MOST = 6                            # fires at once: each one is two or three objects for the simulator
 SMOKY = 3                           # of these have their own smoke: it is what costs most to draw, and close to each other it is one cloud anyway
 
 # Which stories show a fire, and where. By title; the first that fits. place: a part of the aircraft (side: left or right as the story says,
-# or as it falls), or "spot": where the story happens. size: a share of what the part would have when fully on fire
+# or as it falls), or "spot": where the story happens. size: a share of what the part would have when fully on fire. "air": only while it flies
 STORIES = [
     (r"(?i)^tailpipe fire", "eng_1", "flames", 0.55), (r"(?i)^wheel on fire", "brake_l", "flames", 1.0), (r"(?i)^brake caught fire", "brake", "flames", 0.7),
     (r"(?i)^hot brakes", "brake", "smoke", 0.9), (r"(?i)^flames under the wing", "gnd", "flames", 0.8),
     (r"(?i)^apu fire (light flickers|bottle)", "apu", "smoke", 0.6), (r"(?i)^apu fire", "apu", "flames", 0.9),
+    (r"(?i)^fuel (spill|seems to be leaking|leaking|trail|under the wing|drips|hose)|^fluid under the wing|^tank overflow", "leak", "fuel", 1.0),
+    (r"(?i)^flames from an engine", "eng", "flames", 0.7, "air"), (r"(?i)^engine fire warning", "eng", "smoke", 0.6, "air"),
     (r"(?i)^fire at the next stand|^aircraft on fire", "spot", "flames", 4.5), (r"(?i)^fire in a waste container", "spot", "flames", 1.8),
     (r"(?i)^grass fire", "spot", "flames", 4.0), (r"(?i)^smoke over the taxiway", "spot", "smoke", 7.0), (r"(?i)^fire in the terminal", "spot", "smoke", 3.0),
 ]
 
 
-def widths(path):
-    return sorted(w / 100 for w in json.loads(path.read_text(encoding="utf-8"))["widths"])
+# Fires on board, by the conversation of the story: how much of the smoke comes out at the cabin doors, and at the cargo doors
+INSIDE = {"fire": (1.0, 0.0), "fumes": (1.0, 0.0), "hold": (0.45, 1.0), "cg_smoke": (1.0, 1.0)}
+SMOKES = re.compile(r"(?i)smok|\bfire\b|flame|(?<!of )burning(?! smell)|\bhaze|smoulder|melted")
+THICK = {1: 0.25, 2: 0.55, 3: 1.0}  # by how bad the story is
+DOORS = 3                           # with smoke, at once
+
+
+def hot(key):
+    """A brake or a wheel: it glows and smokes more than it burns."""
+    return key.startswith(("brake", "gear", "body"))
 
 
 class Fire:
@@ -38,22 +52,47 @@ class Fire:
         self.fades = False              # goes out by itself: the story is over
         self.soaked = 0.0               # seconds the water still runs after that
         self.again = 0.0                # not before this time do the trucks start by themselves
+        self.foam = 0.0                 # how much of the ground under it is covered
+        self.pool, self.flow = None, 0.0        # fuel: where its puddle is, and how strongly it runs
+        self.covered, self.closes = None, CLOSES        # seconds since the foam covers it; how long it takes until somebody closed it
+        self.team = None                # the hazmat truck whose crew is at it
+        self.want, self.vents, self.doors = 1.0, (1.0, 0.0), {}         # smoke on board: how thick it gets, where it comes out, {door: [how much, place]}
         self.objs = {}
 
 
 class Fires:
     def __init__(self, engine, data):
-        self.e, self.all, self.widths = engine, {}, widths(data / "fire.json")
+        d = json.loads((data / "fire.json").read_text(encoding="utf-8"))
+        self.e, self.all, self.widths, self.haze = engine, {}, sorted(w / 100 for w in d["widths"]), sorted(w / 100 for w in d["haze"])
+        self.puddles, self.blankets = sorted(d["puddles"]), sorted(d["foam"])
         self.told = None                # number of the story whose fire was lit
+        self.left = []                  # puddles that the aircraft has rolled away from: [object, seconds left]
+        self.was, self.speed, self.beat = None, (0.0, 0.0), 0.03         # in the air: the last place, metres per second east and north, seconds between two pictures
+
+    def foams(self, key):
+        """Burning or leaking fuel gets foam, everything else water."""
+        return key.startswith(("leak", "gnd", "wing"))
+
+    def outside(self):
+        """Those with a place that can be pointed at."""
+        return [f for f in self.all.values() if f.kind != "inside"]
+
+    def flying(self):
+        """Is something to be shown on the aircraft in the air?"""
+        return bool(self.all and self.e.ac and not self.e.ac["ground"] and self.e.config.get("air"))
 
     # ------------------------------------------------ lighting and putting out
     def light(self, key, kind="flames", share=1.0, event=None):
         """A part of the aircraft, or the ground beside it, catches fire."""
         e = self.e
+        if key == "cabin":
+            return self.smoke_inside(share, (1.0, 1.0) if e.craft.freighter else (1.0, 0.0), event)
         t = e.craft.targets().get(key)
-        if not t or not e.ac or not e.ac["ground"]:
+        if not t or not e.ac or not e.ac["ground"] and not (e.config.get("air") and not hot(key) and not key.startswith("gnd")):
             e.note("Only on the ground", "warn")
             return False
+        if key.startswith("leak"):
+            kind = "fuel"
         old = self.all.get(key)
         if old and old.out is None:
             if kind == "flames":
@@ -68,9 +107,29 @@ class Fires:
         if key.startswith("gnd"):
             e.craft.spots[key] = self.free_ground(key, size)
         self.all[key] = Fire(key, t[0], size, kind, None, event)
-        if key.startswith("gnd"):
+        if key.startswith(("gnd", "leak")) and e.ac["ground"]:
             self.make_room(self.place(self.all[key])[0], size)
         return True
+
+    def smoke_inside(self, share=1.0, vents=(1.0, 0.0), event=None):
+        """Something burns in the cabin or in a hold. Nobody outside sees it before a door opens."""
+        if not self.e.ac or not self.e.ac["ground"]:
+            self.e.note("Only on the ground", "warn")
+            return False
+        f = self.all.get("cabin")
+        if not f or f.out is not None:
+            if f:
+                self.remove("cabin")
+            f = self.all["cabin"] = Fire("cabin", "Smoke on board", 1.0, "inside", None, event)
+        f.want, f.vents = share, vents
+        return True
+
+    def fought(self):
+        """Firefighters inside have found it."""
+        f = self.all.get("cabin")
+        if f and f.out is None:
+            f.out = 0.0
+            self.e.note("The fire on board is out")
 
     def light_at(self, p, name, size, kind="flames", event=None):
         """Somewhere on the airport."""
@@ -87,6 +146,10 @@ class Fires:
     def remove(self, key):
         for o in self.all.pop(key).objs.values():
             o.dead = True
+        if not self.all:
+            for o, _ in self.left:
+                o.dead = True
+            self.left = []
 
     def over(self, n, cancelled=False):
         """The story is over: what still burns goes out by itself."""
@@ -122,31 +185,51 @@ class Fires:
         """a: the open event, or None. A story with flames lights them, once."""
         e = self.e
         n = a["n"] if a and not a.get("end") else None
-        if n is None or not e.config.get("flames", True) or not e.ac or not e.ac["ground"]:
+        if n is None or not e.config.get("flames", True) or not e.ac or not e.ac["ground"] and not e.config.get("air"):
             return
+        up = not e.ac["ground"]
         if self.told == n:
             for f in self.all.values():
                 if f.event == n and f.kind == "smoke" and a.get("trend") == "worse":        # it catches fire after all
                     f.kind = "flames"
+                elif f.event == n and f.kind == "flames" and a.get("trend") == "better" and up:
+                    f.kind = "smoke"
+                elif f.event == n and f.kind == "inside":
+                    f.want = THICK[a.get("sev", 3)]
+            return
+        row = next((r for r in STORIES if re.search(r[0], a["title"])), None)
+        words_ = a["title"] + " " + (a.get("text") or "")
+        inside = not row and a.get("sev", 1) > 1 and a.get("tree") in INSIDE and SMOKES.search(words_) and not re.search(r"(?i)\bno smoke", words_)
+        if up and (inside or row and row[1] in ("spot", "gnd", "brake", "brake_l")):       # on the ground, then
             return
         self.told = n
-        row = next((r for r in STORIES if re.search(r[0], a["title"])), None)
-        if not row:
+        if inside:
+            self.smoke_inside(THICK[a["sev"]], INSIDE[a["tree"]], n)
             return
-        _, place, kind, share = row
-        side = str((a.get("words") or {}).get("side") or ("left", "right")[n % 2])[0]
+        if not row or len(row) > 4 and not up:
+            return
+        _, place, kind, share, *_ = row
+        words = a.get("words") or {}
+        said = re.search(r"\b(left|right)\b", a.get("text") or "")
+        side = str(a.get("sided") or said and said[1] or words.get("side") or ("left", "right")[n % 2])[0]
+        many = len(e.craft.engines)
+        eng = max(1, min(many, int(words.get("eng") or 1)))
+        if said and f"ngine {eng}" not in a["text"] and many:            # "flames on the left": not the engine drawn by lot
+            eng = 1 if side == "l" else many
         if place == "spot":
             a["at"] = a.get("at") or (e.pick_spot(a["spot"]) if a.get("spot") else None)
             if a["at"]:
                 self.light_at(a["at"], a["title"], share, kind, n)
             return
-        key = {"brake": "brake_" + side, "gnd": "gnd_" + side}.get(place, place)
+        key = {"brake": "brake_" + side, "gnd": "gnd_" + side, "leak": "leak_" + side, "eng": f"eng_{eng}"}.get(place, place)
         self.light(key, kind, share, n)
 
     # ------------------------------------------------ every frame
     def place(self, f):
         """(world point, height, heading the flames lean to)."""
         e = self.e
+        if f.kind == "inside":
+            return None
         if f.at:
             return f.at, 0.0, e.wind_to
         t = e.craft.targets().get(f.key)
@@ -176,7 +259,7 @@ class Fires:
         if not e.stopped or e.salute or not e.mission or e.mission["phase"] == "leaving":
             return
         for f in self.all.values():
-            if f.out is None and not f.at and not f.fades and f.key not in e.hoses and f.level > 0.25 and e.clock > f.again \
+            if f.out is None and not f.at and not f.fades and f.kind != "inside" and f.key not in e.hoses and f.level > 0.25 and e.clock > f.again and f.covered is None \
                     and not (f.kind == "smoke" and f.key.startswith("brake")):            # brakes that only smoke cool down by themselves
                 f.again = e.clock + 6.0
                 if any(u.spec.get("fire") and not u.hidden and not u.moving and u not in e.hoses.values() for u in e.around):
@@ -187,18 +270,39 @@ class Fires:
         e = self.e
         if not self.all:
             return
-        if not e.ac or not e.ac["ground"]:
+        if not e.ac or not e.ac["ground"] and not e.config.get("air"):
+            if "cabin" in self.all:
+                self.told = None                # it is still on board when the aircraft lands again
             self.put_out()
             return
+        for row in list(self.left):
+            row[1] -= dt
+            if row[1] <= 0:
+                row[0].dead = True
+                self.left.remove(row)
+        if not e.ac["ground"]:
+            self.fly(dt)
+            return
+        self.was = None
         if dt > 0:
             self.attack()
-        black = sorted((f for f in self.all.values() if f.out is None), key=lambda f: (f.kind != "smoke", -f.size))[:SMOKY]
+        black = sorted((f for f in self.all.values() if f.out is None and f.kind not in ("fuel", "inside")), key=lambda f: (f.kind != "smoke", -f.size))[:SMOKY]
         for f in list(self.all.values()):
+            if f.kind == "inside":
+                self.inside(f, dt)
+                continue
             where = self.place(f)
             if where is None:                       # another aircraft was loaded
                 self.remove(f.key)
                 continue
             f.wet = self.watered(f)
+            for k in [k for k in f.objs if k.startswith("behind")]:         # it has landed
+                f.objs.pop(k).dead = True
+            if f.kind == "fuel":
+                self.leak(f, where, dt)
+                continue
+            if f.wet and (f.at and f.kind == "flames" or self.foams(f.key) and f.key.startswith("gnd")):
+                f.foam = min(1.0, f.foam + dt / DROWNS)
             if f.out is not None:
                 f.out += dt
                 f.steam = max(0.0, min(f.steam, (28.0 - f.out) / 14.0))
@@ -207,17 +311,18 @@ class Fires:
                     if f.at:
                         for u in e.fleet:
                             if u.scene and geo.dist(u.scene["at"], f.at) < 6 and u.jet:
-                                u.jet.dead, u.jet, u.obj.state = True, None, 0.0
+                                u.jet.dead, u.jet = True, None
+                                u.aim()
                                 u.label = "At the scene: " + u.scene["what"]
                     elif f.key in e.hoses:
                         e.stop_water(f.key)
-                if f.out > 28.0:
+                if f.out > (DRIES[1] if f.foam > 0.05 else 28.0):
                     self.remove(f.key)
                     continue
             elif f.fades:
                 f.level -= dt / 9.0
-            elif f.wet:
-                f.level -= dt / DROWNS
+            elif f.wet:                             # a hose from close by helps
+                f.level -= dt / DROWNS * (1.25 if e.hoses.get(f.key) and e.lines.on(e.hoses[f.key]) else 1.0)
                 f.steam = min(1.0, f.steam + dt / 6.0)
             else:
                 f.level = min(1.0, f.level + dt / GROWS)
@@ -228,11 +333,178 @@ class Fires:
                     e.note(f"The fire is out: {f.name[:1].lower() + f.name[1:] if not f.name.startswith('APU') else f.name}")
             self.show(f, *where, f in black)
 
+    def inside(self, f, dt):
+        """Smoke on board comes out under the top edge of every open door and rises along the fuselage. Once the fire is out it thins, sooner with open doors."""
+        e = self.e
+        if f.out is not None:
+            f.out += dt
+        elif f.fades:
+            f.out = 0.0
+        goal = f.want if f.out is None else 0.0
+        pace = 12.0 if goal > f.level else 40.0 if any(d[0] > 0.3 for d in f.doors.values()) else 80.0
+        f.level += max(-dt / pace, min(dt / pace, goal - f.level))
+        if f.out is not None and f.level <= 0.02:
+            self.remove(f.key)
+            return
+        now = e.open_doors()
+        for k, place in now.items():
+            f.doors.setdefault(k, [0.0, place])[1] = place
+        for k, d in list(f.doors.items()):
+            d[0] = max(0.0, min(1.0, d[0] + (dt / 2.5 if k in now else -dt / 3.0)))
+            if d[0] <= 0.0:
+                del f.doors[k]
+        most = sorted((k for k in f.doors if f.vents[f.doors[k][1][3]] > 0), key=lambda k: (-f.vents[f.doors[k][1][3]], -f.doors[k][0]))[:DOORS]
+        for k in set(f.objs) - set(most):
+            f.objs.pop(k).dead = True
+        for k in most:
+            how, (fwd, right, sill, cargo) = f.doors[k]
+            side = 1 if right > 0 else -1
+            out = (e.hdg + 90 * side) % 360
+            lean = e.wind_to if abs(geo.turn(out, e.wind_to)) < 80 else out          # never into the fuselage
+            self.put(f, k, "MX Smoke Grey " + ("180" if cargo else "110"), e.w(fwd, right + 0.35 * side), sill + (1.6 if cargo else 1.35), lean, 99.0 * how * min(1.0, f.level * f.vents[cargo]))
+
+    def leak(self, f, where, dt):
+        """Fuel runs out of a wing. The puddle grows; foam covers it; then the leak is closed, by the hazmat crew if they are here."""
+        e, (p, h, lean) = self.e, where
+        if f.pool and geo.dist(f.pool, p) > 3.0:            # the aircraft rolls on: this puddle stays behind
+            for k in ("puddle", "foam"):
+                if k in f.objs:
+                    self.left.append([f.objs.pop(k), 60.0])
+            f.pool, f.level, f.foam, f.covered, f.team = None, 0.0, 0.0, None, None
+        if e.gs < 0.5 and f.pool is None and f.out is None:
+            f.pool, f.level = p, 0.12
+        f.flow = min(1.0, f.flow + dt / 2.0) if f.out is None else max(0.0, f.flow - dt / 4.0)
+        rest = 1.0
+        if f.out is not None:
+            f.out += dt
+            rest = 1.0 - max(0.0, f.out - DRIES[0]) / (DRIES[1] - DRIES[0])
+            if rest <= 0.03:
+                self.remove(f.key)
+                return
+        elif f.fades:
+            f.out = 0.0
+        elif f.pool:
+            f.level = min(1.0, f.level + dt / SPREADS * (1.0 if f.foam < 0.5 else 0.3))
+            if f.wet:
+                f.foam = min(1.0, f.foam + dt / COVERS * (1.25 if e.lines.on(e.hoses[f.key]) else 1.0))
+            here = [u for u in e.around if u.kind == "hazmat" and not u.moving and not u.hidden and any(not q.prop for q in u.crew)]
+            alone = here and f.key not in e.hoses and not any(u.spec.get("fire") for u in e.around)         # nobody brings foam
+            if f.covered is None and (f.foam >= 1.0 or alone):
+                f.covered = 0.0
+                if f.foam >= 1.0:
+                    e.note(f"Foam covers the fuel: {f.name[:1].lower() + f.name[1:]}")
+                    e.after(4.0, lambda: f.key in e.hoses and self.all.get(f.key) is f and e.stop_water(f.key))
+            if f.covered is not None:
+                f.covered += dt
+                if f.team is None and here and not e.ac["engines"] and self.all.get(f.key) is f:
+                    self.close_it(f, min(here, key=lambda u: geo.dist(u.pos, f.pool)))
+                if f.covered > f.closes:
+                    f.out = 0.0
+                    e.note(("The hazmat crew has closed the leak: " if f.team else "The leak is closed: ") + f.name[:1].lower() + f.name[1:])
+        near = next((w for w in self.puddles if w >= f.size - 0.05), self.puddles[-1])
+        wide = next((w for w in self.blankets if w >= f.size * 1.15 - 0.05), self.blankets[-1])
+        self.put(f, "stream", "MX Fuel Stream", p, h, 0.0, 99.0 * f.flow)
+        self.put(f, "puddle", f"MX Fuel Puddle {near}", f.pool, 0.035, 0.0, 99.0 * f.size / near * f.level ** 0.5 * rest ** 0.5)
+        self.put(f, "foam", f"MX Foam Blanket {wide}", f.pool, 0.045, 40.0, 99.0 * min(1.0, f.size * 1.15 / wide) * f.foam ** 0.6 * f.level ** 0.4 * rest ** 0.5)
+
+    def close_it(self, f, u):
+        """The hazmat crew walks up to the edge of the foam and works there. The engines are off: only the fuselage, the engines and the wheels are in the way."""
+        e, c = self.e, self.e.craft
+        f.team, longest = u, 0.0
+        solid = [c.hull[0], *c.hull[3:]]
+
+        def open_way(pts):
+            for a, b in zip(pts, pts[1:]):
+                n = max(4, int(geo.dist(a, b) / 1.5))
+                for k in range(1, n + 1):
+                    x = geo.lerp(a, b, k / n)
+                    if any(geo.poly_dist(x, h) < 0.8 for h in solid) or any(geo.dist(x, w[1:]) < 1.3 for w in c.legs.values()):
+                        return False
+            return True
+        for i, q in enumerate(q for q in u.crew if not q.prop):
+            at, best = e.l(q.obj.pos), None
+            for via in ([], [(c.tail - 3, 0.0)], [(c.nose + 4, 0.0)]):          # straight there, or around the tail or the nose
+                came = e.w(*(via[-1] if via else at))
+                for a in (14 - 28 * i, 40 - 80 * i, 70 - 140 * i, 100 - 200 * i, 28 * i - 14, 80 * i - 40, 140 * i - 70):
+                    to = e.l(geo.step(f.pool, geo.heading(f.pool, came) + a, f.size / 2 * f.level ** 0.5 + 0.5))
+                    way = [at, *via, to]
+                    if open_way(way):
+                        long = sum(geo.dist(a, b) for a, b in zip(way, way[1:]))
+                        if best is None or long < best[0]:
+                            best = long, way[1:]
+                        break
+            if best:
+                q.go([e.w(*x) for x in best[1]])
+                q.face = geo.heading(e.w(*best[1][-1]), f.pool)
+                longest = max(longest, best[0] / q.speed)
+        f.closes = f.covered + longest + 30.0
+
+    def put(self, f, k, title, p, h, hdg, state):
+        """One object of a fire: there while its state is more than nothing."""
+        o = f.objs.get(k)
+        if state <= 2.0 or p is None:
+            if o:
+                o.dead = True
+                del f.objs[k]
+            return
+        if o is None:
+            o = f.objs[k] = self.e.effect(title, p, hdg, h)
+        o.pos, o.h, o.state = p, h, round(min(99.0, state) * 2) / 2
+
+    def fly(self, dt):
+        """In the air the simulator offers no way to fix anything to an aircraft: every picture, each part is put where the aircraft will be when that
+        picture is drawn. Whether that is close enough depends on how evenly the simulator runs."""
+        e = self.e
+        ac, c = e.ac, e.craft
+        if dt > 0:
+            if self.was and geo.dist(self.was, e.pos) < 400 * dt + 20:
+                v = ((e.pos[0] - self.was[0]) / dt, (e.pos[1] - self.was[1]) / dt)
+                k = min(1.0, dt * 6)
+                self.speed = tuple(a + (b - a) * k for a, b in zip(self.speed, v)) if math.hypot(*self.speed) > 1 else v
+            self.beat += (min(0.1, dt) - self.beat) * 0.1
+            self.was = e.pos
+        lead = self.beat * float(e.config.get("air_lead", 1.0))
+        at = (e.pos[0] + self.speed[0] * lead, e.pos[1] + self.speed[1] * lead)
+        fast, climb = max(1.0, math.hypot(*self.speed)), ac.get("vs", 0.0) * 0.00508
+        track = math.degrees(math.atan2(*self.speed)) % 360 if fast > 20 else e.hdg
+        up, roll, base = math.radians(ac.get("pitch", 0.0)), math.radians(-ac.get("bank", 0.0)), c.datum()       # roll: right side down
+        for f in list(self.all.values()):
+            if f.kind == "inside":              # the doors are closed up here
+                for k in list(f.objs):
+                    f.objs.pop(k).dead = True
+                continue
+            if hot(f.key) or f.at or f.key.startswith("gnd"):
+                self.remove(f.key)
+                continue
+            if f.out is not None or f.fades:
+                f.level -= dt / 6.0
+                if f.level <= 0.03:
+                    self.remove(f.key)
+                    continue
+            else:
+                f.level = min(1.0, f.level + dt / 8.0)
+            for k in [k for k in f.objs if not k.startswith("behind")]:
+                f.objs.pop(k).dead = True
+            fwd, right, h = c.fire_base(f.key)
+            z = h - base
+            flat, high = z * math.sin(roll) + right * math.cos(roll), z * math.cos(roll) - right * math.sin(roll)
+            ahead, high = fwd * math.cos(up) - high * math.sin(up), fwd * math.sin(up) + high * math.cos(up)
+            p = geo.to_world(at, e.hdg, ahead, flat)
+            state = 99.0 * f.level * (min(1.0, max(0.35, f.size / 3.0)) if f.kind != "fuel" else 1.0)
+            for k, title, on in (("behind_fuel", "MX Behind Fuel", f.kind == "fuel"), ("behind_smoke", "MX Behind Smoke", f.kind != "fuel"), ("behind_flames", "MX Behind Flames", f.kind == "flames")):
+                self.put(f, k, title, p, 0.0, track, state if on else 0.0)
+                if k in f.objs:
+                    o = f.objs[k]
+                    o.hdg, o.pitch, o.alt = track, -math.degrees(math.atan2(climb, fast)), ac.get("alt", 0.0) + (high + climb * lead) * 3.28084
+
     def show(self, f, p, h, lean, black=True):
-        high = f.size * (1.45 if f.size > 1 else 1.25)
+        small = 0.5 if hot(f.key) else 1.0                  # a brake: small flames, and wide grey smoke over them
+        high = f.size * small * (1.45 if f.size * small > 1 else 1.25)
         want = {"flames": f.level if f.kind == "flames" and f.out is None else 0.0,
                 "smoke": (f.level ** 0.7 if f.kind == "flames" else min(1.0, f.level * 1.6)) * (1.0 - 0.55 * f.steam) if f.out is None and black else 0.0,       # water makes steam of it
                 "steam": f.steam}
+        if hot(f.key):
+            want["grey"] = min(1.0, want.pop("smoke") * 1.25)
         for kind, level in want.items():
             o = f.objs.get(kind)
             if level <= 0.02:
@@ -240,16 +512,20 @@ class Fires:
                     o.dead = True
                     del f.objs[kind]
                 continue
-            size = f.size * (1.3 if kind == "steam" else 1.0)
-            w = next((x for x in self.widths if x >= size - 0.02), self.widths[-1])
+            size = f.size * (1.3 if kind == "steam" else 1.6 if kind == "grey" else small)
+            there = self.haze if kind == "grey" else self.widths
+            w = next((x for x in there if x >= size - 0.02), there[-1])
             if o is None:
                 o = f.objs[kind] = self.e.effect(f"{TITLES[kind]} {round(w * 100)}", p, lean)
             o.state = round(min(99.0, 99.0 * level * min(1.0, size / w)) * 2) / 2
             o.pos, o.hdg = p, (o.hdg + max(-2.0, min(2.0, geo.turn(o.hdg, lean)))) % 360
-            o.h = h + (high * 0.40 * level if kind == "smoke" and f.kind == "flames" else 0.0)
+            o.h = h + (high * 0.40 * level if kind in ("smoke", "grey") and f.kind == "flames" else 0.0)
+        rest = 1.0 - max(0.0, (f.out or 0.0) - DRIES[0]) / (DRIES[1] - DRIES[0])
+        wide = next((x for x in self.blankets if x >= f.size * 1.2 - 0.05), self.blankets[-1])
+        self.put(f, "foam", f"MX Foam Blanket {wide}", p, 0.045, 40.0, 99.0 * min(1.0, f.size * 1.2 / wide) * f.foam ** 0.6 * max(0.0, rest) ** 0.5)
 
     def objects(self):
-        return [o for f in self.all.values() for o in f.objs.values()]
+        return [o for f in self.all.values() for o in f.objs.values()] + [o for o, _ in self.left]
 
     def sounds(self):
         return [(f"f{o.id}", "flames", "flames", o.pos, (0.0, 0.0), 1.12 - 0.05 * f.size) for f in self.all.values() for k, o in f.objs.items() if k == "flames"]
@@ -258,11 +534,11 @@ class Fires:
         """Ground that vehicles keep off: (point, radius)."""
         out = []
         for f in self.all.values():
-            if f.out is None and (f.at or f.key.startswith("gnd")):
+            if f.out is None and (f.at or f.key.startswith(("gnd", "leak"))):
                 p = self.place(f)
                 if p:
-                    out.append((p[0], f.size / 2 + 2.5))
+                    out.append((f.pool or p[0], f.size / 2 + 2.5))
         return out
 
     def snapshot(self):
-        return {k: {"name": f.name, "level": round(f.level, 2), "wet": f.wet, "out": f.out is not None, "kind": f.kind, "mine": f.event is None} for k, f in self.all.items()}
+        return {k: {"name": f.name, "level": round(f.level, 2), "wet": f.wet, "out": f.out is not None, "kind": f.kind, "foam": self.foams(k), "mine": f.event is None} for k, f in self.all.items()}

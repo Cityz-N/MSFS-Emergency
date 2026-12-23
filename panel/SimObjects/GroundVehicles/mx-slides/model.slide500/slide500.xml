@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{9ad6454b-dd9c-5733-829a-bb4bf5c8cb28}">
+	<LODS>
+		<LOD minSize="22" ModelFile="slide500_LOD0.gltf"></LOD>
+		<LOD minSize="6" ModelFile="slide500_LOD1.gltf"></LOD>
+		<LOD minSize="0.4" ModelFile="slide500_LOD2.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_Deploy"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Deploy</ANIM_NAME><ANIM_LENGTH>300</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 300 min 0 max</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_SITS_0" Node="ES_SITS_0"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 199.9 &gt; (A:WAGON FRONT LINK ORIENTATION, number) 201 &lt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 % 0 &gt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 / flr 0 &lt;= and</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_SITS_1" Node="ES_SITS_1"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 199.9 &gt; (A:WAGON FRONT LINK ORIENTATION, number) 201 &lt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 % 1 &gt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 / flr 1 &lt;= and</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_SITS_2" Node="ES_SITS_2"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 199.9 &gt; (A:WAGON FRONT LINK ORIENTATION, number) 201 &lt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 % 2 &gt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 / flr 2 &lt;= and</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_SITS_3" Node="ES_SITS_3"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 199.9 &gt; (A:WAGON FRONT LINK ORIENTATION, number) 201 &lt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 % 3 &gt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 / flr 3 &lt;= and</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_SITS_4" Node="ES_SITS_4"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 199.9 &gt; (A:WAGON FRONT LINK ORIENTATION, number) 201 &lt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 % 4 &gt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 / flr 4 &lt;= and</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_SITS_5" Node="ES_SITS_5"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 199.9 &gt; (A:WAGON FRONT LINK ORIENTATION, number) 201 &lt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 % 5 &gt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 / flr 5 &lt;= and</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_SITS_6" Node="ES_SITS_6"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 199.9 &gt; (A:WAGON FRONT LINK ORIENTATION, number) 201 &lt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 % 6 &gt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 / flr 6 &lt;= and</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_SITS_7" Node="ES_SITS_7"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 199.9 &gt; (A:WAGON FRONT LINK ORIENTATION, number) 201 &lt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 % 7 &gt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 / flr 7 &lt;= and</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_SITS_8" Node="ES_SITS_8"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 199.9 &gt; (A:WAGON FRONT LINK ORIENTATION, number) 201 &lt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 % 8 &gt; and (A:WAGON FRONT LINK ORIENTATION, number) 200 - 200 * near 12 / flr 8 &lt;= and</VISIBILITY_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

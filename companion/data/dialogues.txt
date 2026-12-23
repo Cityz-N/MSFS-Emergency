@@ -1,11 +1,11 @@
 # What can be answered to an event, and what comes of it. Checked by tests/test_events.py.
 # [tree] for: categories (cat, or cat1 for the minor ones), then story titles after ";". A story can also name its tree: "avi/engine;..."
-# :name when Speaker (flags): text | other wording        flags: worse better hurt end
+# :name when Speaker (flags): text | other wording        flags: worse better hurt end, alone = nobody has to fetch them any more
 #    patient = nobody presses here; after 45 minutes the last answer is taken, not the first
 #    when: 0 at once, 4-9 minutes later, d = once descending or on the ground, l = after landing, p = parked,
-#          v:other = once the aircraft really descends, or ":other" if it does not
+#          v:other = once the aircraft really descends, or ":other" if it does not, b = once the firefighters are back from inside
 # - {places} answer > next:weight, next   +action          places: g o h c r d i p, A = c r d, G = g o h i p
-#    actions: call (the event's vehicles, now or on arrival), call:police=1, evac, alt (list airports),
+#    actions: call (the event's vehicles, now or on arrival), call:police=1, evac, alt (list airports), board (firefighters go in with extinguishers),
 #             later:tree (dispatch comes back with it), course:land or course:continue,
 #             open:simbrief (opens the latest flight plan in the browser; the question stays open, so the target is the place itself)
 # ~better / ~same / ~worse Speaker: text | text           news in between, when asked for or by itself
@@ -70,7 +70,7 @@
 :seated 0 Cabin crew (end better): We announced it and everybody stays seated. The aisle is free for the ambulance crew.
 :noambulance 0 Cabin crew: As you wish, captain. I will note that it was your decision.
 > fine:3, regret
-:fine d Cabin crew (end better): They thank you and want to walk off on their own with their family.
+:fine d Cabin crew (end better alone): They thank you and want to walk off on their own with their family.
 :regret d Cabin crew (worse): They fainted again as we came down. We do need somebody now.
 - Ambulance to the aircraft > stretcher +call
 :ambulance 0 Ambulance crew: On our way. Keep them calm and the aisle clear.
@@ -437,19 +437,29 @@
 > arrive
 :arrive d Fire chief: We are in position and will follow you. What do you plan?
 - Stop on the runway, you inspect > inspect +call
+- Stop, and you come on board with extinguishers > fought:4, reburn +call +board
 - Taxi to the stand, you follow > inspect +call
 - Evacuate after stopping > evac +evac
 :crews 2-4 Fire chief: We are at the aircraft. We can look with the heat camera first.
+- Come on board with extinguishers > fought:4, reburn +board
 - Use the camera first > inspect
 - Evacuate > evac +evac
 :inspect 3-6 Fire chief: We found the spot. It is warm, but not burning.
+- Two of you on board with extinguishers, to be sure > fought +board
 - Passengers stay on board > allclear
+- Everybody off, normally > allclear
+- Evacuate > evac +evac
+:fought b Fire chief (better): Two of us were inside with extinguishers. It is out, and we have opened the panels around it. | It is out. One extinguisher was enough, and what burned is in a bucket outside.
+- Passengers stay on board > allclear
+- Everybody off, normally > allclear
+:reburn b Fire chief (worse): We had it out, and it came back behind us. There is a lot of smoke in there now.
+- Go in again, with more people > fought +board
 - Everybody off, normally > allclear
 - Evacuate > evac +evac
 :evac 2-5 Fire chief (end): Everybody is out and counted. Two people twisted an ankle on the slides, nothing worse.
 :allclear 2-4 Fire chief (end better): It is safe. We stay beside you until you say we can go.
 
-[outfire] for: ; Flames from an engine; Hot brakes; Tailpipe fire; Wheel on fire; Fuel spill under the wing; Collision on the apron
+[outfire] for: ; Flames from an engine; Hot brakes; Tailpipe fire; Wheel on fire; Collision on the apron
 ~better Cabin crew: No more glow out there, as far as we can see.
 ~same Cabin crew: We see a dark trail, but no flames. | Still some smoke from the same place.
 ~worse Cabin crew: Sparks again, we can see them from row {row}. | The metal around it has changed colour.
@@ -1632,6 +1642,7 @@
 - {G} Return to the stand > crews +call
 :thick 1-3 Cabin crew (worse hurt): It is getting thicker, and two of us feel sick.
 - {A} Land as soon as possible > soon +call +alt
+- {G} Firefighters on board, with masks and extinguishers > looked +call +board
 - {G} Everybody off, normally > crews +call
 - {G} Evacuate > evac +evac
 :soon 0 ATC: Emergency copied. Fire crews and ambulances will be there.
@@ -1643,6 +1654,8 @@
 - Yes, get us out > evac +evac
 :crews 3-6 Fire chief: We measured the air in the cabin.
 > safe:3, sick
+:looked b Fire chief (better): Our two are back. A fan behind a panel had melted. It is switched off, and cold.
+> safe
 :safe 0 Fire chief (end better): It is clean now. Open the doors for a while, and drink some water.
 :sick 0 Fire chief (end worse): There was oil in it. All of the crew should have a blood test, you as well.
 :evac 2-5 Fire chief (end): Everybody is out and counted. Fresh air is a wonderful thing.
@@ -1759,6 +1772,31 @@
 :odd 2-4 Police (end worse): He sat down. So we will need this stand for a while, and you another aircraft.
 
 # ================================================================ fuel, weather, waiting, lost things (0.6.0)
+[spill] for: ; Fuel spill under the wing; Fluid under the wing
+~better Ground staff: It runs slower now. | The puddle has stopped growing.
+~same Ground staff: It still runs, about as much as before. | No change. We keep everybody away from it.
+~worse Ground staff: The puddle has reached the wheels. | It runs faster now, and you can smell it from here.
+~crisis bigger
+:start
+- Fire crews with foam, and the hazmat truck > foam +call
+- Switch everything off, nobody near it > off
+- Evacuate > evac +evac
+:off 1-3 Ground staff: The power is off, and everybody is thirty metres away. The puddle still grows.
+- Fire crews with foam, and the hazmat truck > foam +call
+- Everybody off, on the other side > evac +evac
+:bigger 1-3 Ground staff (worse): It is as long as the wing now, and it runs towards the drain.
+- Fire crews with foam, and the hazmat truck > foam +call
+- Evacuate > evac +evac
+:foam 2-5 Fire chief: We put foam on it, not water: fuel swims on water. Please keep the engines off.
+- Understood, everything stays off > close
+- How long will it take? > close
+- Everybody off, on the other side > evac +evac
+:close 2-5 Hazmat crew: The foam covers all of it. We are going in to close the leak.
+> valve:3, tank
+:valve 2-4 Hazmat crew (end better): It was a drain valve that did not close. It is dry now. The foam stays until we have taken it all up.
+:tank 3-6 Hazmat crew (end worse): It comes out of the tank itself. We have plugged it, but this one goes to the hangar.
+:evac 2-5 Fire chief (end): Everybody is out on the dry side, and counted. Nobody smokes, please.
+
 [fuel] for: ; Fuel imbalance; Fuel pump failed; Less fuel than it should be; Fuel seems to be leaking
 ~better First officer: The figures agree again, within a cup or two. | The difference has stopped growing.
 ~same First officer: I compare used and remaining every ten minutes. Same picture. | No change in the fuel figures.
@@ -2106,10 +2144,13 @@
 - Off by the stairs > off +call
 - Down the escape ropes > evac +evac
 :crews 2-4 Fire chief: At the aircraft. You get off first, then we open the big door.
+- Come in by the crew door with extinguishers > inside +board
 - Off by the stairs > off
 - Down the escape ropes > evac +evac
 :off 4-8 Fire chief: You are both off. We open the main deck now, with a heat camera.
 > nothing:2, burnt
+:inside b Fire chief: Two of us went through to the first pallets, with masks and a lamp.
+> nothing, burnt
 :nothing 1-2 Fire chief (end better): A pallet of coffee machines, packed too tight against a lamp. Smoky, but no fire.
 :burnt 1-2 Fire chief (end worse): One pallet is burnt out, and the liner held. You landed at the right moment.
 :evac 2-5 Fire chief (end): Both of you are down and counted. Sore hands from the ropes, nothing else.

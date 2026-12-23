@@ -3,14 +3,15 @@
     MSFS-Emergency-v<version>.zip
         msfs-emergency/                         extract into the Community folder of MSFS 2020 or 2024
             README.txt
-            layout.json, manifest.json, html_ui/, InGamePanels/
+            layout.json, manifest.json, html_ui/, InGamePanels/, SimObjects/
             MSFS Emergency companion/
                 MSFS Emergency.exe              run this on the PC
                 _internal/                      support files, keep next to the exe
-                LICENSE.txt
+                LICENSE.txt, LICENSE-Microsoft-Rocketbox.txt, LICENSE-Vehicles-CC-BY-4.0.txt
 
 MSFS only loads the files listed in layout.json, so the companion folder does not affect the simulator.
-The vehicles and people are not in it: the companion makes them on the user's PC, as a second package (msfs-emergency-vehicles).
+Our own vehicles and people are in it (SimObjects). Stairs, the airport fire truck and dressed passengers are not: the companion makes them on
+the user's PC from what is there, as a second package (msfs-emergency-vehicles).
 One standard download, and one for each ultrawide screen shape: the same files, only the panel's frame differs.
 
     python tools/build_exe.py
@@ -26,13 +27,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DIST, PANEL = ROOT / "dist", ROOT / "panel"
 VERSION = re.search(r'^VERSION = "([^"]+)"', (ROOT / "companion" / "run.py").read_text(encoding="utf-8"), re.M).group(1)
-H145 = "https://discord.com/channels/426503612819046401/847608405609938994/1452480146996072469"
 VARIANTS = [("16x9", "", ""),
             ("21x9", "21-9-wide-", "THIS IS THE 21:9 ULTRAWIDE VERSION (2560x1080, 3440x1440). On a 16:9 screen use the standard\ndownload instead: there, this version puts part of the panel off the screen.\n\n"),
             ("32x9", "32-9-wide-", "THIS IS THE 32:9 SUPER ULTRAWIDE VERSION (5120x1440). On a 16:9 or 21:9 screen use the matching\ndownload instead: there, this version puts part of the panel off the screen.\n\n")]
 README = f"""MSFS EMERGENCY  {VERSION}
 Made-up emergencies and events for your flights in MSFS 2020 and 2024, with conversations and consequences.
-Optionally, real fire trucks, ambulances, police cars and their crews on the airport. Free, no accounts.
+With fire trucks, ambulances, police cars and their crews on the airport. Free, no accounts, no other add-ons needed.
 
 QUICK START
 1. The "msfs-emergency" folder goes into the MSFS Community folder. If you are reading this inside
@@ -53,41 +53,37 @@ QUICK START
    Tip: type your SimBrief user name in Settings > Events, so that the stories know your flight
    (passengers or cargo, alternate airport).
 
-REAL VEHICLES AND PEOPLE (optional)
-Fire trucks, ambulances, police, engineers and stairs that drive on the airport's taxiways, put out
-fires and take passengers off by stairs or evacuation slides. They are made on your PC from two
-add-ons that you need to have yourself, both of them:
-  - GSX by FSDreamTeam
-  - the H145 Action Pack (Build 500) by Hype Performance Group
-The set of vehicles can differ with the build of the Action Pack and with the simulator (2020 or 2024).
+VEHICLES AND PEOPLE
+Fire trucks, ambulances, police, a hazmat truck, engineers and buses drive on the airport's taxiways,
+put out fires with water and foam, and take care of your passengers. They are in this download (only
+the airport operations car is the simulator's own): press "Dispatch now" in the panel. If you ditch, up to three rescue boats and a helicopter with a
+searchlight come. If you land away from an airport, the vehicles come there, with two helicopters.
 
-Installing the H145 Action Pack and making the vehicles:
-  1. Get the Action Pack from this post on Hype Performance Group's Discord server
-     (you need to be a member of the server to open it):
-     {H145}
-  2. Extract it. Put the folder "hpg-airbus-h145-ap" into your Community folder, or keep it anywhere else.
-  3. Close the simulator and start the companion.
-  4. Open Settings > Setup. "H145 Action Pack" and "GSX" should both say "found".
-     If the Action Pack is somewhere else, type its folder and press "Look there".
-  5. Press "Make the vehicles" and wait until it is done. About 500 MB goes into the Community folder
-     of each simulator, as "msfs-emergency-vehicles".
-  6. Check that "Use the vehicles and people" is on. It only appears once the vehicles are made.
-  7. Start the simulator, then press "Dispatch now" in the panel.
-If you keep your add-ons in another folder and link them one by one into Community, link
-"msfs-emergency-vehicles" too.
-What is made from those add-ons is for your own PC only: please do not share it.
+Extras, made on your PC with one button (Settings > Setup > "Make the extras", with MSFS closed):
+  - from MSFS itself: passenger stairs that reach your door, and an airport fire truck with a turning cannon
+  - from GSX by FSDreamTeam, only if you have it: passengers in handcuffs and with life vests
+They go into the Community folder of each simulator, as "msfs-emergency-vehicles". If you keep your
+add-ons in another folder and link them one by one into Community, link that folder too.
+What is made there is for your own PC only: please do not share it.
+Walking passengers come from GSX. Without it, everything else works.
 
 Nothing breaks in the simulator: events are stories, and you decide what to do.
 On VATSIM or IVAO, a controller may ask you to drop an emergency, and you must then do so.
 
 UPDATING: quit the companion, delete the old "msfs-emergency" folder, extract the new one.
-Your history and settings are kept in %APPDATA%\\MSFSEmergency. The vehicles stay; the settings
-page tells you if they have to be made again.
+Your history and settings are kept in %APPDATA%\\MSFSEmergency. The extras stay; the settings
+page tells you if they have to be made again. Coming from version 2 or older, make them again once.
 REMOVING: first turn off "Start with MSFS" in Settings > Setup if you turned it on, and press
-"Remove them" for the vehicles, then quit the companion and delete the folder.
+"Remove them" for the extras, then quit the companion and delete the folder.
 
-Not affiliated with Microsoft, Asobo, FSDreamTeam, Hype Performance Group, SimBrief, VATSIM or IVAO.
+Not affiliated with Microsoft, Asobo, FSDreamTeam, SimBrief, VATSIM or IVAO.
 For flight simulation only. MIT License. Sounds: see companion/sounds/CREDITS.txt (CC0).
+The crews are made from the Microsoft Rocketbox avatars, Copyright (c) 2020 Microsoft (MIT License, see
+"LICENSE-Microsoft-Rocketbox.txt" in the companion's folder).
+The police car, command car, ambulance, fire engine, hazmat truck and service truck are based on
+"Generic civil service vehicles pack" (https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465)
+by Comrade1280 (https://sketchfab.com/comrade1280), licensed under CC BY 4.0
+(http://creativecommons.org/licenses/by/4.0/), and were changed: see "LICENSE-Vehicles-CC-BY-4.0.txt" there.
 """
 
 
@@ -100,13 +96,14 @@ def package(shape, to):
     shutil.copy2(icon, second / icon.name)
     (to / "InGamePanels").mkdir()
     shutil.copy2(PANEL / "compiled" / f"msfs-emergency-{shape}.spb", to / "InGamePanels" / "msfs-emergency.spb")
+    shutil.copytree(PANEL / "SimObjects", to / "SimObjects")
     files = sorted(p for p in to.rglob("*") if p.is_file())
     (to / "layout.json").write_text(json.dumps({"content": [{"path": p.relative_to(to).as_posix(), "size": p.stat().st_size,
                                                              "date": int(p.stat().st_mtime * 10_000_000) + 116444736000000000} for p in files]}, indent=1))
     total = sum(p.stat().st_size for p in files) + (to / "layout.json").stat().st_size
     (to / "manifest.json").write_text(json.dumps({
         "dependencies": [{"name": "fs-base-propdefs", "package_version": "0.1.2"}, {"name": "fs-base-ui", "package_version": "0.1.10"}],
-        "content_type": "", "title": "MSFS Emergency", "manufacturer": "", "creator": "Cityz-N", "package_version": VERSION,
+        "content_type": "MISC", "title": "MSFS Emergency", "manufacturer": "", "creator": "Cityz-N", "package_version": VERSION,
         "minimum_game_version": "1.35.21", "release_notes": {"neutral": {"LastUpdate": "", "OlderHistory": ""}}, "total_package_size": f"{total:020d}"}, indent=2))
 
 
@@ -124,6 +121,8 @@ def main():
         shutil.copytree(app, own)
         (stage / "README.txt").write_text(note + README, encoding="utf-8", newline="\r\n")
         shutil.copy2(ROOT / "LICENSE", own / "LICENSE.txt")
+        for text in ("LICENSE-Microsoft-Rocketbox.txt", "LICENSE-Vehicles-CC-BY-4.0.txt"):
+            shutil.copy2(PANEL / text, own / text)
         out = DIST / f"MSFS-Emergency-{part}v{VERSION}.zip"
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             for f in sorted(stage.rglob("*")):

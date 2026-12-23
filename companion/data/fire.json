@@ -1,1 +1,1 @@
-{"doc": "widths of the fire models, in centimetres", "widths": [70, 110, 180, 290, 450, 700]}
+{"doc": "widths of the fire models, in centimetres; puddles and foam in metres", "widths": [70, 110, 180, 290, 450, 700], "haze": [70, 110, 180, 290], "puddles": [4, 8], "foam": [5, 10]}

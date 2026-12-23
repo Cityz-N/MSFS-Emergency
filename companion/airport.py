@@ -53,6 +53,7 @@ class Airport:
         self.lines = []                         # original edges, for the map: (a, b, type, width, name)
         self._key, self._grid = {}, {}
         self.source = ""
+        self.wild = False           # open country, see field()
 
     # ------------------------------------------------ building
     def node(self, p):
@@ -281,6 +282,19 @@ class Airport:
                 v = self.adj[i][0][0]
                 return self.nodes[i], geo.heading(self.nodes[i], self.nodes[v])
         return geo.step(p, 180, 300), 0.0
+
+
+# ---------------------------------------------------------------- away from airports
+def field(lat, lon, frame=None, size=500, gap=20):
+    """Open country around an aircraft on the ground: nothing but a net of ways across it, so that vehicles come from somewhere and find a way."""
+    ap = Airport("", lat, lon, 0.0, "Open country")
+    ap.frame, ap.source, ap.wild = frame or ap.frame, f"open country at {lat:.2f} {lon:.2f}", True
+    x0, y0 = ap.centre = ap.frame.xy(lat, lon)
+    n = 2 * size // gap + 1
+    ap.nodes = [(x0 - size + gap * i, y0 - size + gap * j) for i in range(n) for j in range(n)]
+    ap.adj = [[(k * n + m, gap * math.hypot(k - i, m - j), ROAD, 20.0) for k in range(max(0, i - 1), min(n, i + 2)) for m in range(max(0, j - 1), min(n, j + 2)) if (k, m) != (i, j)] for i in range(n) for j in range(n)]
+    ap.finish()
+    return ap
 
 
 # ---------------------------------------------------------------- Little Navmap

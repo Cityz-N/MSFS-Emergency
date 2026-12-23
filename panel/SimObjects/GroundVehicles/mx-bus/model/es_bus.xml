@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{32d7d74f-a74d-5a0c-bd51-436f3c57600a}">
+	<LODS>
+		<LOD minSize="12" ModelFile="es_bus_LOD0.gltf"></LOD>
+		<LOD minSize="4" ModelFile="es_bus_LOD1.gltf"></LOD>
+		<LOD minSize="0.3" ModelFile="es_bus_LOD2.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_Wheels"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Wheels</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_DELTA>1</ANIM_DELTA><ANIM_WRAP>1</ANIM_WRAP><ANIM_CODE>(A:VELOCITY BODY Z,meters per second) (A:ANIMATION DELTA TIME, seconds) * 33.86 *</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_LAMPS" Node="ES_LAMPS"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 20 } els{ 0 }</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_Rear"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Rear</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>70</ANIM_LAG><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 * near 10 % 2 / flr 2 % 0.5 &gt; if{ 100 } els{ 0 }</ANIM_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

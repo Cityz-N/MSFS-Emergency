@@ -79,6 +79,7 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 #em-stand-row { margin: 0 0 0.3em; align-items: flex-start; }
 #em-groups { border-bottom: 1px solid var(--line); margin: 0 0 0.5em; }
 
+.em-gone { display: none !important; }
 .em-units { display: flex; flex-wrap: wrap; justify-content: space-between; }
 .em-unit { width: 48.8%; box-sizing: border-box; display: flex; align-items: center; background-color: var(--surface); border: 1px solid var(--line); border-radius: 0.7em; padding: 0.4em 0.45em 0.4em 0.65em; margin-bottom: 0.45em; font-size: 0.92em; }
 .em-unit.on { border-color: var(--accent); }

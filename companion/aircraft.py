@@ -261,6 +261,7 @@ class Aircraft:
         self.right_doors, self.firsts = [], {}        # firsts: side -> the first door there, if known
         self.fan_first = False          # GSX names the front of an engine, everybody else about its middle
         self.sure_doors, self.engine_up, self.freighter = [], {}, False        # doors that somebody measured; engine -> (metres above the floor at a door, where that door is), while the ground is not known
+        self.stand, self.down, self.normal = None, None, None         # (height of the reference point, nose up) on its wheels, measured; how it lies when not, see lying(); heights on its wheels
         self.spots = {}                         # where a pool of fuel burns now, if not at its usual place: id -> (forward, right)
         self._legs()
         self.doors = [(self.nose - 5.5 * k, -self.width / 2, self.sill, -90.0), (self.tail + 7.5 * k, -self.width / 2, self.sill, -90.0)]
@@ -536,6 +537,55 @@ class Aircraft:
             self._engine_heights()
         return before != [round(self.line[0], 2), round(self.sill, 2)]
 
+    def lying(self, height, nose_up, bank, gear):
+        """How the aircraft lies when it is not on all its wheels: (metres higher at the reference point, degrees nose up, degrees right side down,
+        words), all compared to how it stands; or None. gear: how far the nose, left and right wheels are out, 0 to 1; None: they are fixed."""
+        up = [q[2] for q in self.raw]
+        mean = sum(up) / len(up) if up else None
+        s, p0 = self.stand or (self.typical - mean if up and 0 < self.typical - mean < 12 else None, 0.0)
+        rise, tilt, roll = None if s is None else height - s, nose_up - p0, -bank           # the simulator counts left side down as positive
+        nose, left, right = (g < 0.5 for g in gear) if gear else (False, False, False)
+        if not (nose or left or right):         # all out, or nobody knows: only if everything measured says so
+            if not self.stand or not up or rise > -0.7 or height + mean > self.typical - 0.7:
+                return None
+            return rise, tilt, roll, "not on its wheels"
+        if left != right:
+            roll = abs(roll) * (1 if right else -1)
+        if rise is not None and rise > -0.4 and abs(tilt) < 1.5 and abs(roll) < 1.5 and -6.5 < rise:
+            return None                         # it stands as always, whatever the wheels say
+        if rise is None and abs(tilt) < 1.5 and abs(roll) < 1.5:
+            return None                         # only the wheels say so, and nothing to compare it with: it may be an aircraft that never tells
+        if rise is None or not -6.5 < rise < 1.5:                   # not known: from the wheels that still carry it, or from the belly
+            on = [p for p, gone in (((self.nose_gear, 0.0), nose or self.nose_gear is None), (self.gear["L"], left), (self.gear["R"], right)) if not gone]
+            t, b = math.sin(math.radians(tilt)), math.sin(math.radians(roll))
+            rise = sum(r * b - f * t for f, r in on) / len(on) if on else -max(0.5, self.typical - 0.4 * self.width)
+        return rise, tilt, roll, "on its belly" if left and right else "leaning to the left" if left else "leaning to the right" if right else "on its nose"
+
+    def lie(self, how):
+        """Every height as the aircraft lies there. how: from lying(); None: it stands on its wheels again."""
+        if self.normal:
+            self.line, self.sill, self.doors, self.right_doors, self.firsts, self.engines = self.normal
+        self.normal, self.down = None, how
+        if not how:
+            return
+        if self.stand:
+            self.settle(*self.stand)
+        self.normal = self.line, self.sill, self.doors, self.right_doors, self.firsts, self.engines
+        rise, tilt = how[0], math.sin(math.radians(how[1]))
+
+        def there(d):
+            return (d[0], d[1], round(max(0.2, d[2] + rise + d[0] * tilt + self.roll(d[1])), 2), d[3])
+        self.line = (self.line[0] + rise, self.line[1] + tilt)
+        self.doors, self.right_doors = [there(d) for d in self.doors], [there(d) for d in self.right_doors]
+        self.firsts = {i: there(d) for i, d in self.firsts.items()}
+        self.sill = max(self.doors, key=lambda d: d[0])[2]
+        least = self.fire_size("eng") * 0.45                # a pod on the ground: its middle is still that high
+        self.engines = [(f, r, round(max(least, h + rise + f * tilt + self.roll(r)), 2)) for f, r, h in self.engines]
+
+    def roll(self, r):
+        """How much higher the aircraft is r metres right of its middle, because it leans."""
+        return -r * math.sin(math.radians(self.down[2])) if self.down else 0.0
+
     # ------------------------------------------------ things to aim at
     def rear_door(self):
         return min(self.doors, key=lambda d: d[0])
@@ -545,7 +595,7 @@ class Aircraft:
         if side in self.firsts:
             return self.firsts[side]
         f, r, up, _ = self.firsts.get(-side) or self.boarding_door()
-        return f, side * abs(r), up, 90.0 * side
+        return f, side * abs(r), max(0.2, up + self.roll(side * abs(r)) * 2), 90.0 * side
 
     def every_door(self):
         """Forward positions of all doors along the cabin, if those that are known fit the drawing of the type: GSX and the simulator often name
@@ -566,8 +616,10 @@ class Aircraft:
 
     def targets(self):
         """id -> (label, forward, right, height)"""
+        def over(p):
+            return max(0.4, self.floor(p[0]) + self.roll(p[1])) if self.down else self.floor(p[0])
         out = {**{k: (*v, 0.5) for k, v in self.legs.items()},
-               "wing_l": ("Left wing", *self.wing_mid[-1], self.floor(self.wing_mid[-1][0])), "wing_r": ("Right wing", *self.wing_mid[1], self.floor(self.wing_mid[1][0]))}
+               "wing_l": ("Left wing", *self.wing_mid[-1], over(self.wing_mid[-1])), "wing_r": ("Right wing", *self.wing_mid[1], over(self.wing_mid[1]))}
         if self.nose_gear is not None:
             out = {"gear_n": ("Nose gear", self.nose_gear, 0.0, 0.4), **out}
         for i, (f, r, h) in enumerate(self.engines):
@@ -576,7 +628,17 @@ class Aircraft:
             out["apu"] = ("APU", self.cone - 0.3, 0.0, self.floor(self.tail) + self.width * (0.5 if self.width > 5 else 0.45))
         for k, word in (("gnd_l", "left"), ("gnd_r", "right")):
             out[k] = ("Ground " + word, *(self.spots.get(k) or self.ground_spot(k)), 0.3)
+        for k, s, word in (("leak_l", -1, "left"), ("leak_r", 1, "right")):         # out of the tank in the wing: aimed at is the puddle under it
+            out[k] = ("Fuel leak " + word, *self.wing_mid[s], 0.2)
         return out
+
+    def datum(self):
+        """Height of the simulator's reference point above the ground while the aircraft stands."""
+        if self.stand:
+            return self.stand[0]
+        up = [q[2] for q in self.raw]
+        s = self.typical - sum(up) / len(up) if up else 0.0
+        return s if 0.2 < s < 12 else self.typical * 0.8
 
     def ground_spot(self, key):
         """On the ground behind the outer part of a wing, where fuel from the tank vents ends up."""
@@ -596,6 +658,8 @@ class Aircraft:
             return max(0.7, min(6.5, 0.85 * self.length * 0.11))
         if key.startswith("gnd"):
             return max(1.0, min(6.8, 4.2 * k ** 0.6))
+        if key.startswith("leak"):              # the puddle
+            return max(2.6, min(7.8, 5.2 * k ** 0.6))
         if key == "apu":
             return max(0.6, 1.0 * k ** 0.6)
         return max(0.5, min(2.2, 1.35 * k ** 0.6)) * (0.65 if key == "gear_n" else 1.0)
@@ -608,6 +672,8 @@ class Aircraft:
             return self.engines[int(key[4:]) - 1][0] + size * (-0.68 if self.fan_first else 0.2), r, max(0.0, h - size * 0.11)
         if key == "apu":
             return f + 0.2, r, h - size * 0.15
+        if key.startswith("leak"):
+            return f, r, self.targets()["wing" + key[4:]][3]
         return f, r, h if key.startswith("wing") else 0.0
 
     def has_apu(self):
@@ -619,4 +685,5 @@ class Aircraft:
                 "nose": round(self.nose, 1), "tail": round(self.tail, 1), "width": round(self.width, 1), "sill": self.sill, "floor": [round(x, 3) for x in self.line],
                 "engines": [[round(e[0], 1), round(e[1], 1)] for e in self.engines], "doors": [[round(d[0], 1), round(d[1], 1)] for d in self.doors],
                 "hull": [[[round(a, 1), round(b, 1)] for a, b in h] for h in self.hull],
-                "targets": {k: {"name": v[0], "fwd": round(v[1], 1), "right": round(v[2], 1)} for k, v in self.targets().items()}}
+                "targets": {k: {"name": v[0], "fwd": round(v[1], 1), "right": round(v[2], 1)} for k, v in self.targets().items() if not k.startswith("leak")},
+                "leaks": {k: {"name": v[0]} for k, v in self.targets().items() if k.startswith("leak")}}

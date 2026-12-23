@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{ee6e66f1-fb01-56a8-9b3c-9f977b10f085}">
+	<LODS>
+		<LOD minSize="0.4" ModelFile="haze180.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_Burn"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Burn</ANIM_NAME><ANIM_LENGTH>165</ANIM_LENGTH><ANIM_DELTA>1</ANIM_DELTA><ANIM_WRAP>1</ANIM_WRAP><ANIM_CODE>(A:ANIMATION DELTA TIME,seconds) 30 *</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_Grow"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Grow</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) (A:WAGON FRONT LINK ORIENTATION, number) 100 / flr 100 * - 100 min 0 max</ANIM_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

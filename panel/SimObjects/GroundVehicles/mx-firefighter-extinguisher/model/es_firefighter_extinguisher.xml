@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{25ece78c-cf67-5cb8-92b0-814f15029876}">
+	<LODS>
+		<LOD minSize="14" ModelFile="es_firefighter_extinguisher_LOD0.gltf"></LOD>
+		<LOD minSize="5" ModelFile="es_firefighter_extinguisher_LOD1.gltf"></LOD>
+		<LOD minSize="1.5" ModelFile="es_firefighter_extinguisher_LOD2.gltf"></LOD>
+		<LOD minSize="0.3" ModelFile="es_firefighter_extinguisher_LOD3.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_BOARDS_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_BOARDS</ANIM_NAME><ANIM_LENGTH>226</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 10 % 0.5 &gt; if{ (E:SIMULATION TIME, second) 30 * (A:WAGON FRONT LINK ORIENTATION, number) 97 * + 26 % 200 + } els{ (E:SIMULATION TIME, second) 30 * (A:WAGON FRONT LINK ORIENTATION, number) 450 * + 180 % }</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_BOARDS_LAMP_GLASS" Node="ES_BOARDS_LAMP_GLASS"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 60 } els{ 0 }</EMISSIVE_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

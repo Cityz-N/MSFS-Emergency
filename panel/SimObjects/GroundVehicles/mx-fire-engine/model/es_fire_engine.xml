@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{7064304b-f760-574d-9a37-a4149573930b}">
+	<LODS>
+		<LOD minSize="12" ModelFile="es_fire_engine_LOD0.gltf"></LOD>
+		<LOD minSize="4" ModelFile="es_fire_engine_LOD1.gltf"></LOD>
+		<LOD minSize="0.3" ModelFile="es_fire_engine_LOD2.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_Wheels"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Wheels</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_DELTA>1</ANIM_DELTA><ANIM_WRAP>1</ANIM_WRAP><ANIM_CODE>(A:VELOCITY BODY Z,meters per second) (A:ANIMATION DELTA TIME, seconds) * 27.37 *</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_LAMPS" Node="ES_LAMPS"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 20 } els{ 0 }</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_FLASH_A" Node="ES_FLASH_A"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:SIMULATION TIME, second) 3.3 * 0.0 + 1 % 0.5 &lt; if{ 40 } els{ 0.1 }</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_FLASH_B" Node="ES_FLASH_B"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:SIMULATION TIME, second) 3.3 * 0.5 + 1 % 0.5 &lt; if{ 40 } els{ 0.1 }</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_Cannon"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Cannon</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>35</ANIM_LAG><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 1 &lt; if{ 50 } els{ (A:WAGON FRONT LINK ORIENTATION, number) flr 1 - 100 min }</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_Cab"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Cab</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>70</ANIM_LAG><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 * near 10 % 1 / flr 2 % 0.5 &gt; if{ 100 } els{ 0 }</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_CREW" Node="ES_CREW"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 * near 10 % 4 &lt;</VISIBILITY_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

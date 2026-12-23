@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{4ec6b50d-f76a-5165-a9f0-ea0b7ebb43a4}">
+	<LODS>
+		<LOD minSize="14" ModelFile="es_hazmat_crew_LOD0.gltf"></LOD>
+		<LOD minSize="5" ModelFile="es_hazmat_crew_LOD1.gltf"></LOD>
+		<LOD minSize="1.5" ModelFile="es_hazmat_crew_LOD2.gltf"></LOD>
+		<LOD minSize="0.3" ModelFile="es_hazmat_crew_LOD3.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_HAZMAT_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_HAZMAT</ANIM_NAME><ANIM_LENGTH>226</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 10 % 0.5 &gt; if{ (E:SIMULATION TIME, second) 30 * (A:WAGON FRONT LINK ORIENTATION, number) 97 * + 26 % 200 + } els{ (E:SIMULATION TIME, second) 30 * (A:WAGON FRONT LINK ORIENTATION, number) 450 * + 180 % }</ANIM_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

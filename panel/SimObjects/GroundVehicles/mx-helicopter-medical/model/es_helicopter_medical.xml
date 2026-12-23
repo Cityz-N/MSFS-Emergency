@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{53492796-beeb-555d-a668-0ceeb5cc5033}">
+	<LODS>
+		<LOD minSize="14" ModelFile="es_helicopter_medical_LOD0.gltf"></LOD>
+		<LOD minSize="4" ModelFile="es_helicopter_medical_LOD1.gltf"></LOD>
+		<LOD minSize="0.2" ModelFile="es_helicopter_medical_LOD2.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_Rotor"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Rotor</ANIM_NAME><ANIM_LENGTH>12</ANIM_LENGTH><ANIM_DELTA>1</ANIM_DELTA><ANIM_WRAP>1</ANIM_WRAP><ANIM_CODE>(A:ANIMATION DELTA TIME,seconds) 30 *</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_NAV" Node="ES_NAV"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>20</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_Winch"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Winch</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 60 % 2 * 0 max 100 min</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_LOAD" Node="ES_LOAD"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 60 / flr 0.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_WINCHED" Node="ES_WINCHED"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 60 / flr 1.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

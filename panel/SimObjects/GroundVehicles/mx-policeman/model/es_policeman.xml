@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{c26f1a05-cf2f-5f78-a393-7c4c39e5f7c1}">
+	<LODS>
+		<LOD minSize="14" ModelFile="es_policeman_LOD0.gltf"></LOD>
+		<LOD minSize="5" ModelFile="es_policeman_LOD1.gltf"></LOD>
+		<LOD minSize="1.5" ModelFile="es_policeman_LOD2.gltf"></LOD>
+		<LOD minSize="0.3" ModelFile="es_policeman_LOD3.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_POLICE_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_POLICE</ANIM_NAME><ANIM_LENGTH>472</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 10 % 0.5 &gt; if{ (E:SIMULATION TIME, second) 30 * (A:WAGON FRONT LINK ORIENTATION, number) 97 * + 26 % 200 + } els{ (E:SIMULATION TIME, second) 30 * (A:WAGON FRONT LINK ORIENTATION, number) 450 * + 180 % } (E:TIME OF DAY,enum) 1 != if{ 246 } els{ 0 } +</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_POLICE_TORCH_GLASS" Node="ES_POLICE_TORCH_GLASS"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 60 } els{ 0 }</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_POLICE_TORCH" Node="ES_POLICE_TORCH"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(E:TIME OF DAY,enum) 1 !=</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_POLICE_TORCH_LENS" Node="ES_POLICE_TORCH_LENS"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(E:TIME OF DAY,enum) 1 !=</VISIBILITY_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

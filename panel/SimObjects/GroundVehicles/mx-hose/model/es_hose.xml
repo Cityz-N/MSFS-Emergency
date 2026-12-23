@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{557dea92-68a6-570d-8949-fb23bd61e66f}">
+	<LODS>
+		<LOD minSize="6" ModelFile="es_hose_LOD0.gltf"></LOD>
+		<LOD minSize="0.8" ModelFile="es_hose_LOD1.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_HOSE_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_HOSE</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0 max 100 min</ANIM_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

@@ -1,16 +1,17 @@
-"""Makes the vehicles and people from files that are already on this PC: the HPG H145 Action Pack, and MSFS's own crash tender,
-stairs and airport truck. Those files are only read. Meshes and textures stay their makers'; titles, behaviours (lights, walk
-cycles, cannon, stairs) and roof flashers are ours. What comes out holds their content: it is for this PC only, never to be shared.
+"""What is made on the user's own PC, once, with one button: MSFS's own crash tender, stairs and airport truck with our movements (a cannon
+that turns, stairs that reach the door), and GSX's passengers in handcuffs or with life vests, for who has GSX. Those files are only read;
+what comes out holds their content: it is for this PC only, never to be shared. Everything else, our own vehicles, people, hoses, water,
+fire and slides (build/fleet.py, crew.py, hoses.py, fire.py, spill.py, slides.py), is part of the download.
 
 Every object is driven by one settable variable, WAGON FRONT LINK ORIENTATION ("state" below):
-    people       0 stand, 1 walk, 2 run (policeman); crew adds 10 x load: 1 bag, 2 patient lying, 3 patient packed
+    own vehicles cannon like the crash tender, + 0.1 cab doors open, + 0.2 rear doors or shutters open, + 0.4 the crew is outside
+    people       0 stand, 1 walk, + 10 x load; behind the comma: where in the movement they begin
     injured      0 on the back, 1 packed in a soft stretcher, 2 on the side
     crash tender 0 cannon ahead, 1..101 cannon full left .. full right
     stairs       0..100 tilt up, 100..200 extend
 """
 from __future__ import annotations
 
-import filecmp
 import json
 import logging
 import os
@@ -24,8 +25,7 @@ from pathlib import Path
 
 import passengers as dressed
 
-CONTENT = 10    # raise it when what is made changes (models, water): vehicles made with a lower number have to be made again. 9: 2.0.0, lighter water and fire, rafts, passengers in handcuffs and with life vests. 10: 2.0.1, fire and smoke with a third of the surface
-WATER = Path(__file__).resolve().parent / "data" / "water"        # our own water, fire and slides, ready made: only in the version to share
+CONTENT = 12    # raise it when what is made changes: made with a lower number, it has to be made again. 12: 3.1.0, people with vests are really in the water
 log = logging.getLogger("vehicles")
 OWN = "msfs-emergency"                                        # the folder of this package itself
 MARK = "msfs-emergency.json"                                  # in the finished package: what was made, from which build
@@ -84,61 +84,6 @@ def loop_anim(name, frames, fps=30):
     """Endless loop: advances by itself, like the wheels of MSFS's own vehicles."""
     return tpl("ASOBO_GT_Anim_Code", ANIM_NAME=name, ANIM_LENGTH=frames, ANIM_DELTA=1, ANIM_WRAP=1,
                ANIM_CODE=f"(A:ANIMATION DELTA TIME,seconds) {fps} *")
-
-
-PLAIN = {"hair": (0.05, 0.03, 0.02), "clothes": (0.75, 0.75, 0.72)}          # instead of a texture that is not on this PC
-
-
-class Textures:
-    """Finds textures by name in the HPG packages and copies them (with their .json) next to the model, or into a folder that many models share."""
-
-    def __init__(self, roots):
-        self.index, self.shared = {}, {}
-        for r in roots:
-            for d, _, files in os.walk(r):
-                for f in files:
-                    if f.upper().endswith(".DDS"):
-                        self.index.setdefault(f.upper(), []).append(Path(d) / f)
-        self.missing = []
-
-    def find(self, name, prefer=()):
-        return next((p / name for p in prefer if (p / name).exists()), None) or next(iter(self.index.get(name.upper(), [])), None)
-
-    def copy(self, gltf: dict, dest: Path, prefer=(), share=None):
-        dest.mkdir(parents=True, exist_ok=True)
-        if share:
-            share.mkdir(parents=True, exist_ok=True)
-            write(dest / "texture.CFG", f"[fltsim]\nfallback.1=..\\..\\{share.parent.name}\\texture\n")
-        for im in gltf.get("images", []):
-            name = im["uri"].upper()
-            found, to = self.find(name, prefer), dest
-            if not found:
-                self.missing.append(f"{dest.parent.name}: {name}")
-                continue
-            if share:
-                first = self.shared.setdefault(name, found)
-                if first == found or filecmp.cmp(first, found, False):
-                    to = share
-            if (to / name).exists():
-                continue
-            shutil.copyfile(found, to / name)
-            side = found.with_name(found.name + ".json")
-            if side.exists():
-                shutil.copyfile(side, to / (name + ".json"))
-
-    def plain(self, g, prefer=()):
-        """Materials whose textures are not on this PC (some belong to the H145 itself) get a plain colour."""
-        names = [g["images"][t["extensions"]["MSFT_texture_dds"]["source"]]["uri"] for t in g.get("textures", [])]
-        lost, out = {i for i, n in enumerate(names) if not self.find(n, prefer)}, []
-        for m in g.get("materials", []):
-            if lost & set(used(m)):
-                colour = next((c for k, c in PLAIN.items() if k in m["name"].lower()), (0.3, 0.3, 0.3))
-                glass = m.get("alphaMode") == "BLEND" and "hair" not in m["name"].lower()
-                m = {"name": m["name"], **({"alphaMode": "BLEND"} if glass else {}), **({"doubleSided": True} if m.get("doubleSided") else {}),
-                     "pbrMetallicRoughness": {"baseColorFactor": [*colour, 0.15 if glass else 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.2 if glass else 0.7}}
-            out.append(m)
-        if lost:
-            renumber(g, g, out)
 
 
 def used(x, key=""):
@@ -352,80 +297,14 @@ GYRO = ("Gyrolight", "E4E328E8-6D7B-4EE8-AE90-9B88F69D4545")
 
 
 class Builder:
-    """Writes the objects into out/SimObjects/GroundVehicles style folders. hpg: its Simobjects/Airplanes, asobo: GroundVehicles of MSFS (or None)."""
+    """Writes the objects into out, a SimObjects/GroundVehicles folder. asobo: the GroundVehicles of MSFS (or None)."""
 
-    def __init__(self, out, hpg, asobo, more=()):
-        self.out, self.hpg, self.asobo, self.tex = Path(out), Path(hpg), asobo and Path(asobo), Textures([hpg, *more])
-        self.shared = self.out / "me-shared" / "texture"
+    def __init__(self, out, asobo=None):
+        self.out, self.asobo = Path(out), asobo and Path(asobo)
 
     def sim_cfg(self, folder, variants, radius=1.5, extra=""):
         blocks = "".join(f"[fltsim.{i}]\ntitle={t}\nmodel={m}\ntexture={x}\n\n" for i, (t, m, x) in enumerate(variants))
         write(self.out / folder / "sim.cfg", SIM_CFG.format(fltsim=blocks, radius=radius, extra=extra))
-
-    def hpg_vehicle(self, short, folder, title, lights_node, spots, colours, textures=("",), lamps=None):
-        src = self.hpg / f"hpg-airbus-h145-{short}"
-        name = folder.replace("-", "_")
-        g = copy_model(src / "model" / "H145_GenericVehicle.gltf", self.out / folder / "model" / f"{name}.gltf",
-                       lambda g, d: add_flashers(g, spots, colours))
-        beh = comp(lights_node, tpl("ASOBO_GT_Material_Emissive_Code", EMISSIVE_CODE=lamps or FLASH)) if lights_node else ""
-        write(self.out / folder / "model" / f"{name}.xml", model_xml(name, [(0, f"{name}.gltf", None)], beh))
-        write(self.out / folder / "model" / "model.CFG", f"[models]\nnormal={name}.xml\n")
-        self.tex.copy(g, self.out / folder / "texture", [src / "texture"])
-        variants = []
-        for t in textures:
-            variants.append((title + (f" {t.title()}" if t else ""), "", t))
-            if t:
-                d = self.out / folder / f"texture.{t}"
-                d.mkdir(parents=True, exist_ok=True)
-                for f in (src / f"texture.{t}").iterdir():
-                    if f.suffix.upper() in (".DDS", ".JSON") and "thumb" not in f.name.lower():
-                        shutil.copyfile(f, d / f.name.upper().replace(".DDS.JSON", ".DDS.json"))
-                write(d / "texture.CFG", "[fltsim]\nfallback.1=..\\texture\n")
-        self.sim_cfg(folder, variants)
-
-    def person(self, short, model_dir, folder, title, texture_dirs):
-        src = self.hpg / f"hpg-airbus-h145-{short}"
-        name = folder.replace("-", "_")
-        xml = (src / model_dir / "H145_Human.xml").read_text(encoding="utf-8")
-        lods = re.findall(r'minSize="([\d.]+)" ModelFile="([^"]+)"', xml)
-        out_lods = []
-        prefer = [self.hpg / t for t in texture_dirs]
-        for i, (size, f) in enumerate(lods):
-            gg = copy_model(src / model_dir / f, self.out / folder / "model" / f"{name}_LOD{i}.gltf", lambda g, d: self.tex.plain(g, prefer))
-            self.tex.copy(gg, self.out / folder / "texture", prefer, self.shared)
-            out_lods.append((size, f"{name}_LOD{i}.gltf", None))
-        body = re.search(r"<Behaviors>(.*)</Behaviors>", xml, re.S).group(1)
-        body = re.sub(r"\s*<Include [^>]*/>", "", body)
-        body = body.replace("(A:GENERAL ENG THROTTLE LEVER POSITION:1, percent) near", f"{STATE} near 10 %")
-        body = body.replace("(A:SPOILERS LEFT POSITION, percent) near", f"{STATE} near 10 / flr")
-        # HPG's own code steps these frames through variables; let them run by themselves instead
-        body, n = re.subn(r"<ANIM_LAG>0</ANIM_LAG>\s*<ANIM_CODE>(?:\(L:\w+, number\)|30 \(A:ANIMATION DELTA TIME, seconds\)[^<]*)</ANIM_CODE>",
-                          "<ANIM_DELTA>1</ANIM_DELTA><ANIM_WRAP>1</ANIM_WRAP>"
-                          "<ANIM_CODE>(A:ANIMATION DELTA TIME,seconds) 30 *</ANIM_CODE>", body)
-        if "(L:" in body or "THROTTLE" in body or not n:
-            raise ValueError(f"{short}: unexpected behaviour code in {src / model_dir}")
-        write(self.out / folder / "model" / f"{name}.xml", model_xml(name, out_lods, body + "\n"))
-        write(self.out / folder / "model" / "model.CFG", f"[models]\nnormal={name}.xml\n")
-        self.sim_cfg(folder, [(title, "", "")], radius=0.3)
-
-    def figure(self, short, model, folder, title, keep, behaviours, texture_dirs, drop=(), edit=None, size=2.5, radius=0.3):
-        """One person or thing cut out of a model that holds several."""
-        src, name = self.hpg / f"hpg-airbus-h145-{short}" / model, folder.replace("-", "_")
-        g, data = strip(json.loads(src.read_text(encoding="utf-8")), src.with_suffix(".bin").read_bytes(), keep, drop)
-        prefer = [self.hpg / f"hpg-airbus-h145-{t}" for t in texture_dirs]
-        self.tex.plain(g, prefer)
-        if edit:
-            edit(g)
-        g["asset"]["extensions"]["ASOBO_asset_optimized"].update(BoundingBoxMin=[-size, -0.3, -size], BoundingBoxMax=[size, size, size])
-        g["buffers"][0]["uri"] = f"{name}.bin"
-        to = self.out / folder / "model"
-        to.mkdir(parents=True, exist_ok=True)
-        (to / f"{name}.gltf").write_text(json.dumps(g, separators=(",", ":")), encoding="utf-8")
-        (to / f"{name}.bin").write_bytes(data)
-        write(to / f"{name}.xml", model_xml(name, [(0, f"{name}.gltf", None)], behaviours))
-        write(to / "model.CFG", f"[models]\nnormal={name}.xml\n")
-        self.tex.copy(g, self.out / folder / "texture", prefer, self.shared)
-        self.sim_cfg(folder, [(title, "", "")], radius=radius)
 
     def asobo_vehicle(self, src_name, folder, title, texture_dir, wheel, order, extra_anims, extra_beh, flash=None):
         src = self.asobo / src_name
@@ -459,45 +338,8 @@ class Builder:
 
     # ---------------------------------------------------------------- everything
     def jobs(self):
-        """[(what it is for, function)]. "what" is a kind of vehicle in engine.py, or "people"."""
-        v, p, f = self.hpg_vehicle, self.person, self.figure
-        seen = lambda n: tpl("ASOBO_GT_Visibility_Code", VISIBILITY_CODE=f"{STATE} near {n} ==")
-        night = tpl("ASOBO_GT_Visibility_Code", VISIBILITY_CODE=NIGHT)            # the work light is only put up in the dark
-
-        def lamp(g):
-            for n in g["nodes"]:
-                if "ASOBO_macro_light" in n.get("extensions", {}):
-                    n["extensions"]["ASOBO_macro_light"]["day_night_cycle"] = True          # on at night only
-        out = [
-            ("engine", lambda: v("firetruck", "me-fire-engine", "ME Fire Engine", "PROP_FIRETRUCK_STREET_LIGHTS",
-                                 [(0.5, 2.62, 3.33), (-0.5, 2.62, 3.33), (0.99, 2.5, -4.05), (-0.99, 2.5, -4.05)], [BLUE, RED], ("", "YELLOW", "BLUE"))),
-            ("ambulance", lambda: v("ambulance", "me-ambulance", "ME Ambulance", "PROP_AMBULANCE_LIGHTS",
-                                    [(0.5, 2.5, 1.05), (-0.5, 2.5, 1.05), (1.1, 2.5, -3.2), (-1.1, 2.5, -3.2)], [BLUE, BLUE])),
-            ("police", lambda: v("police-car", "me-police", "ME Police Car", "PROP_POLICECAR_LIGHTS", [(0.41, 1.95, -1.1), (-0.41, 1.95, -1.1)], [BLUE, RED])),
-            ("command", lambda: v("car-raptor", "me-command", "ME Command Car", None, [(0.45, 1.93, -0.3), (-0.45, 1.93, -0.3)], [BLUE, RED])),
-            ("bus", lambda: v("citybus", "me-bus", "ME Passenger Bus", None, [], [AMBER])),
-            ("engineer", lambda: v("van", "me-service-van", "ME Service Van", "postvan_lights", [(0.45, 2.12, 0.5), (-0.45, 2.12, 0.5)], [AMBER], lamps=f"{NIGHT} if{{ 200 }} els{{ 0 }}")),
-            ("people", lambda: p("policeman", "model", "me-policeman", "ME Policeman", ["hpg-airbus-h145-policeman/texture"])),
-            ("people", lambda: p("human-ff-1", "model.FIREMAN", "me-firefighter", "ME Firefighter",
-                                 ["hpg-airbus-h145-human-ff-1/texture.FIREMAN1", "hpg-airbus-h145-human-ff-1/texture", "hpg-airbus-h145-fire/texture"])),
-            ("people", lambda: p("human-ff-1", "model", "me-paramedic", "ME Paramedic",
-                                 ["hpg-airbus-h145-human-ff-1/texture.MEDIC", "hpg-airbus-h145-human-ff-1/texture", "hpg-airbus-h145-ems/texture"])),
-            ("people", lambda: p("human-ff-1", "model.HARDHAT", "me-engineer", "ME Engineer", ["hpg-airbus-h145-human-ff-1/texture", "hpg-airbus-h145-fire/texture"])),
-            ("people", lambda: p("human-ff-2", "model", "me-engineer-2", "ME Engineer 2", ["hpg-airbus-h145-human-ff-2/texture", "hpg-airbus-h145-fire/texture"])),
-            ("people", lambda: p("medic", "model", "me-medics", "ME Medics",
-                                 ["hpg-airbus-h145-medic/texture", "hpg-airbus-h145-human-ff-1/texture.MEDIC", "hpg-airbus-h145-ems/texture"])),
-            ("people", lambda: f("crew", "model/H145_Human.gltf", "me-medic-kneeling", "ME Medic Kneeling", ["HEMS_CROUCHING_AXIS"],
-                                 comp("HEMS_CROUCHING_ARMATURE", loop_anim("HEMS_CROUCHING_ARMATURE", 299)), ["ems/texture", "human-ff-1/texture.MEDIC"], drop=["HEMS_CROUCHING_AXIS_MEDKIT_BAG_BACKPACK", "HEMS_CROUCHING_HARNESS"])),
-            ("people", lambda: f("injured-human", "model/H145_Human.gltf", "me-injured", "ME Injured", ["FALLEN_PATIENT_1_AXIS", "FALLEN_PATIENT_2_AXIS", "FALLEN_PATIENT_SOFT_STRETCHER_AXIS"],
-                                 comp("FALLEN_PATIENT_2_AXIS", seen(0)) + comp("FALLEN_PATIENT_SOFT_STRETCHER_AXIS", seen(1)) + comp("FALLEN_PATIENT_1_AXIS", seen(2))
-                                 + comp("FALLEN_PATIENT_1_ARMATURE", loop_anim("FALLEN_PATIENT_1_ARMATURE", 46)) + comp("FALLEN_PATIENT_2_ARMATURE", loop_anim("FALLEN_PATIENT_2_ARMATURE", 171)),
-                                 ["injured-human/texture", "ems/texture"], drop=["HEAD_CLOSED_EYES"])),
-            ("people", lambda: f("medkitbag", "model/H145_Object.gltf", "me-medical-bag", "ME Medical Bag", ["MEDKITBAG_STANDING"], "", ["medkitbag/texture"], size=1.0)),
-            ("people", lambda: f("fireext", "model/H145_GenericVehicle.gltf", "me-extinguisher", "ME Extinguisher", ["Fire_Extinguisher_1"], "", ["fireext/texture"], size=1.0)),
-            ("people", lambda: f("worklight", "model/H145_Object.gltf", "me-work-light", "ME Work Light", ["WORKLIGHT_EMITTER", "Industrial Light Glass", "WORKLIGHT_LIGHT_2"],
-                                 comp("WORKLIGHT_EMITTER", tpl("ASOBO_GT_Material_Emissive_Code", EMISSIVE_CODE=f"{NIGHT} if{{ 400 }} els{{ 0 }}") + night)
-                                 + comp("Industrial Light Glass", night) + comp("WORKLIGHT_LIGHT_2", night), ["worklight/texture"], edit=lamp, size=3.0)),
-        ]
+        """[(kind of vehicle in engine.py, function)]."""
+        out = []
         if self.asobo:
             cannon = comp("Cannon_Aim", tpl("ASOBO_GT_Anim_Code", ANIM_NAME="Cannon", ANIM_LENGTH=100, ANIM_LAG=35,
                                             ANIM_CODE=f"{STATE} 1 &lt; if{{ 50 }} els{{ {STATE} 1 - 100 min }}"), False)
@@ -505,10 +347,10 @@ class Builder:
                         + tpl("ASOBO_GT_Anim_Code", ANIM_NAME="Deployment", ANIM_LENGTH=100, ANIM_CODE=f"{STATE} 100 - 100 min 0 max"), False)
             a = self.asobo_vehicle
             out += [
-                ("crash", lambda: a("ASO_Firetruck02", "me-crash-tender", "ME Crash Tender", None, 0.528, -1, [("Cannon", "CB0FA303-8E26-41B0-999D-053DEB1375EA")], cannon)),
-                ("stairs", lambda: a("ASO_Boarding_Stairs", "me-stairs", "ME Stairs", None, 0.395, 1,
+                ("crash", lambda: a("ASO_Firetruck02", "mx-crash-tender", "MX Crash Tender", None, 0.528, -1, [("Cannon", "CB0FA303-8E26-41B0-999D-053DEB1375EA")], cannon)),
+                ("stairs", lambda: a("ASO_Boarding_Stairs", "mx-stairs", "MX Stairs", None, 0.395, 1,
                                      [("Elevation", "B1A32A06-E07E-4A22-BC66-F84909212551"), ("Deployment", "7E3277FA-2C54-4BA1-8906-9D5DAC4C9B59")], lift)),
-                ("ops", lambda: a("ASO_Operation_Truck", "me-airport-ops", "ME Airport Ops", "texture.Yellow", 0.364, -1, [], "")),
+                ("ops", lambda: a("ASO_Operation_Truck", "mx-airport-ops", "MX Airport Ops", "texture.Yellow", 0.364, -1, [], "")),
             ]
         return out
 
@@ -522,7 +364,7 @@ class Builder:
                 made.add(kind)
             except (OSError, ValueError, KeyError, AttributeError, StopIteration, IndexError, struct.error) as ex:
                 failed.append(f"{kind}: {type(ex).__name__} {ex}")
-        return {"made": sorted(made), "failed": failed + [f"texture {t}" for t in self.tex.missing]}
+        return {"made": sorted(made), "failed": failed}
 
 
 # ---------------------------------------------------------------- what is installed on this PC
@@ -551,19 +393,6 @@ def community(root):
         return usual
 
 
-def action_pack(folder):
-    """(its Simobjects/Airplanes, build number) if the folder is the H145 Action Pack, or holds it."""
-    folder = Path(folder)
-    try:
-        for d in (folder, *(x for x in folder.iterdir() if x.is_dir())):
-            a = d / "Simobjects" / "Airplanes"
-            if (a / "hpg-airbus-h145-firetruck").is_dir() and (a / "hpg-airbus-h145-medic").is_dir():
-                return a, max([int(m.group(1)) for f in d.glob("Version_*.txt") if (m := re.match(r"Version_(\d+)", f.name))], default=0)
-    except OSError:
-        pass
-    return None
-
-
 def passengers(root):
     """Titles of GSX's walking passengers with their frame ranges, read from its own sim.cfg files. Nothing is copied."""
     out = []
@@ -590,22 +419,18 @@ def sim_running():
 
 
 class Garage:
-    """The vehicles package in the Community folders, for the version that does not bring the vehicles itself."""
+    """The package that is made on this PC, in the Community folders: see the top of this file. For the version to share."""
     NAME = "msfs-emergency-vehicles"
 
-    def __init__(self, folder="", version=""):
-        self.folder, self.version, self.busy, self.error, self.part = folder, version, False, "", 0
+    def __init__(self, version=""):
+        self.version, self.busy, self.error, self.part = version, False, "", 0
         self.look()
 
     def look(self):
-        sims, pack = simulators(), action_pack(self.folder) if self.folder else None
-        packs = {y: action_pack(community(r)) or action_pack(r / "Community") for y, r in sims}
-        other = pack or next((p for p in packs.values() if p), None)
+        sims = simulators()
         base = next((d for _, r in sims for d in r.glob("Official*/*/asobo-simobjects-vehicles*/SimObjects/GroundVehicles") if (d / "ASO_Boarding_Stairs").is_dir()), None)
-        self.sims = []
-        for y, r in sims:
-            p = packs[y] or other
-            self.sims.append({"year": y, "root": r, "pack": p, "gsx": bool(passengers(r)) or any(any(d.glob("fsdreamteam-gsx-pro*")) for d in (r / "Community", community(r))), "base": base, "made": self.mark(r)})
+        self.sims = [{"year": y, "root": r, "gsx": bool(passengers(r)) or any(any(d.glob("fsdreamteam-gsx-pro*")) for d in (r / "Community", community(r))), "base": base, "made": self.mark(r)}
+                     for y, r in sims]
         return self
 
     def mark(self, root):
@@ -620,14 +445,14 @@ class Garage:
                     log.warning("vehicles: %s", why)
                 return None
             log.warning("vehicles: the note about them cannot be read (%s), going by the folders", ex)
-            if "ambulance" not in there and "fire-engine" not in there and "paramedic" not in there:
+            if not there & {"crash-tender", "stairs", "airport-ops", "passengers", "ambulance"}:
                 return None
-            return {"made": ["ambulance", "bus", "command", "engine", "engineer", "people", "police"] + [k for k, n in (("crash", "crash-tender"), ("stairs", "stairs"), ("ops", "airport-ops")) if n in there],
+            return {"made": [k for k, n in (("crash", "crash-tender"), ("stairs", "stairs"), ("ops", "airport-ops")) if n in there],
                     "failed": [], "version": self.version, "content": 1}
 
     def made(self, year=None):
-        """What was made for this simulator (or for any of them, while none is connected)."""
-        return next((s["made"] for s in self.sims if s["made"] and year in (None, s["year"])), None)
+        """What was made for this simulator (or for any of them, while none is connected). Made by an older version, it has other names: not usable."""
+        return next((s["made"] for s in self.sims if s["made"] and s["made"].get("content", 1) >= CONTENT and year in (None, s["year"])), None)
 
     def dressed(self, year=None):
         """{"cuffed": [...], "vest": [...]}: the passengers made for this simulator."""
@@ -635,21 +460,22 @@ class Garage:
         return dressed.known(community(s["root"]) / self.NAME / "SimObjects" / "GroundVehicles") if s else {"cuffed": [], "vest": []}
 
     def ready(self):
-        return [s for s in self.sims if s["pack"] and s["gsx"]]
+        """Where there is something to make them from."""
+        return [s for s in self.sims if s["base"] or s["gsx"]]
 
     def snapshot(self):
-        return {"busy": self.busy, "part": self.part, "error": self.error, "folder": self.folder, "ready": bool(self.ready()),
-                "sims": [{"year": s["year"], "build": s["pack"][1] if s["pack"] else None, "gsx": s["gsx"], "base": bool(s["base"]), "made": bool(s["made"]),
+        return {"busy": self.busy, "part": self.part, "error": self.error, "ready": bool(self.ready()),
+                "sims": [{"year": s["year"], "gsx": s["gsx"], "base": bool(s["base"]), "made": bool(s["made"]),
                           "old": bool(s["made"] and s["made"].get("version") != self.version),
                           "remake": bool(s["made"] and s["made"].get("content", 1) < CONTENT)} for s in self.sims]}
 
     def make(self):
-        """Takes a minute. Raises ValueError with a sentence for the user."""
+        """Takes some seconds. Raises ValueError with a sentence for the user."""
         self.look()
         if not self.ready():
-            raise ValueError("The H145 Action Pack and GSX were not both found")
+            raise ValueError("Neither MSFS's own vehicles nor GSX were found on this PC: there is nothing to make them from")
         if sim_running():
-            raise ValueError("Close the simulator first: it only finds new vehicles when it starts")
+            raise ValueError("Close the simulator first: it only finds new objects when it starts")
         first = None
         for s in self.ready():
             to = community(s["root"]) / self.NAME
@@ -671,29 +497,25 @@ class Garage:
                 if new.exists():
                     shutil.rmtree(new, ignore_errors=True)
             if not self.mark(s["root"]):
-                raise ValueError(f"The vehicles were made, but {to} is not there or cannot be read (really {os.path.realpath(to)}). An add-on manager or antivirus program may have moved it")
+                raise ValueError(f"The extras were made, but {to} is not there or cannot be read (really {os.path.realpath(to)}). An add-on manager or antivirus program may have moved it")
             first = first or to
         self.look()
 
     def fill(self, new, s):
         out = new / "SimObjects" / "GroundVehicles"
         out.mkdir(parents=True)
-        pack = s["pack"][0]
 
         def progress(done, of):
-            self.part = round(100 * done / of)
-        r = Builder(out, pack, s["base"]).build(progress)            # the Action Pack only, not other HPG aircraft: the same people for everybody
-        need = {"people", "engine", "ambulance", "police"}
-        if not need <= set(r["made"]):
-            raise ValueError("This build of the Action Pack is different from what is expected: " + "; ".join(r["failed"][:3]))
-        if WATER.is_dir():
-            for d in WATER.iterdir():
-                shutil.copytree(d, out / d.name)
-        (new / MARK).write_text(json.dumps({**r, "version": self.version, "content": CONTENT, "build": s["pack"][1]}, indent=1), encoding="utf-8")
+            self.part = round(60 * done / of)
+        r = Builder(out, s["base"]).build(progress)
+        if s["base"] and not r["made"]:
+            raise ValueError("MSFS's own vehicles are different from what is expected: " + "; ".join(r["failed"][:3]))
+        (new / MARK).write_text(json.dumps({**r, "version": self.version, "content": CONTENT}, indent=1), encoding="utf-8")
 
     def dress(self, new, s):
         """Passengers in handcuffs and with life vests, from the ones of GSX. Without them the mod uses GSX's as they are. Finishes the package."""
         out = new / "SimObjects" / "GroundVehicles"
+        self.part = 60
         shutil.rmtree(out / dressed.FOLDER, ignore_errors=True)
         src, lost = dressed.source(s["root"], community(s["root"])), []
         try:

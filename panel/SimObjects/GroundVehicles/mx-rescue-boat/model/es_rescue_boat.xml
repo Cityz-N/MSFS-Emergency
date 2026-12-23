@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{c8652e05-97ce-5095-b0d1-2217314b6c49}">
+	<LODS>
+		<LOD minSize="14" ModelFile="es_rescue_boat_LOD0.gltf"></LOD>
+		<LOD minSize="4" ModelFile="es_rescue_boat_LOD1.gltf"></LOD>
+		<LOD minSize="0.2" ModelFile="es_rescue_boat_LOD2.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_LAMPS" Node="ES_LAMPS"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 60 } els{ 5 }</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_FLASH_A" Node="ES_FLASH_A"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:SIMULATION TIME, second) 3.3 * 0 + 1 % 0.5 &lt; if{ 40 } els{ 0.1 }</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_FLASH_B" Node="ES_FLASH_B"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:SIMULATION TIME, second) 3.3 * 0.5 + 1 % 0.5 &lt; if{ 40 } els{ 0.1 }</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_WAKE" Node="ES_WAKE"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:VELOCITY BODY Z,meters per second) 2.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_ABOARD_0" Node="ES_ABOARD_0"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_ABOARD_1" Node="ES_ABOARD_1"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 1.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_ABOARD_2" Node="ES_ABOARD_2"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 2.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

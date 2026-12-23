@@ -27,16 +27,14 @@
      <div class="col">
       <div class="card" id="garage" hidden>
         <h2>Real vehicles and people</h2>
-        <p>Fire trucks, ambulances, police cars and their crews: they drive on the airport's own taxiways, wait for your landing, spray water and take passengers off by the rear stairs.</p>
-        <p class="muted">They are made on this PC from add-ons that you already have. Nothing of those add-ons is in this download, and what is made here may not be shared.</p>
-        <ol id="steps"><li>Get GSX and the H145 Action Pack (below)</li><li>Close the simulator</li><li>Press "Make the vehicles"</li><li>Start the simulator, then "Dispatch now" in the panel</li></ol>
+        <p>Fire trucks, ambulances, police, a hazmat truck and their crews: they drive on the airport's own taxiways, wait for your landing, pull out hoses and take care of passengers. They are part of this download and ready to use.</p>
+        <label class="row" id="garageOn"><span class="grow">Use the vehicles and people</span><span class="switch"><input type="checkbox" id="full"><i></i></span></label>
+        <h3>Extras, made on this PC</h3>
+        <p class="muted">From files that you already have, with one button: passenger stairs that reach your door and an airport fire truck with a turning cannon (from MSFS), and passengers in handcuffs or with life vests (from GSX, if you have it). They are for this PC only and may not be shared.</p>
         <dl id="needs"></dl>
+        <div class="row"><button class="ghost main" id="make"></button><button class="ghost danger" id="unmake" hidden>Remove them</button><span class="grow muted" id="makeNote"></span></div>
         <div class="row"><button class="ghost" id="check">Check my setup</button><button class="ghost" id="papers" hidden>Copy report</button><span class="grow muted small" id="papersNote" hidden>For asking for help. Your Windows, computer and SimBrief names are left out.</span></div>
         <ul id="checks" hidden></ul>
-        <p class="muted">Needed: GSX by FSDreamTeam, and the <a href="https://discord.com/channels/426503612819046401/847608405609938994/1452480146996072469" target="_blank" rel="noopener">H145 Action Pack (Build 500)</a> by Hype Performance Group, from their Discord server.</p>
-        <label class="row" id="garageOn"><span class="grow">Use the vehicles and people <small id="fullWhy"></small></span><span class="switch"><input type="checkbox" id="full"><i></i></span></label>
-        <div class="row"><input type="text" id="pack" class="grow" spellcheck="false" placeholder="Folder of the Action Pack, if it is not in your Community folder"><button class="ghost" id="packSet">Look there</button></div>
-        <div class="row"><button class="ghost main" id="make"></button><button class="ghost danger" id="unmake" hidden>Remove them</button><span class="grow muted" id="makeNote"></span></div>
         <p class="warn" id="makeErr" hidden></p>
       </div>
      </div>
@@ -61,7 +59,9 @@
         <label class="row"><span class="grow">Crew on foot around the vehicles</span><span class="switch"><input type="checkbox" data-c="crew"><i></i></span></label>
         <label class="row"><span class="grow">Surround the aircraft when the parking brake is set</span><span class="switch"><input type="checkbox" data-c="autoform"><i></i></span></label>
         <label class="row"><span class="grow">Enter the runway if I stop on it after landing</span><span class="switch"><input type="checkbox" data-c="runway_entry"><i></i></span></label>
-        <label class="row"><span class="grow">Show flames and smoke when an event has a fire <small>on the engine, wing, wheels or APU, or on the ground. It burns until water has been on it</small></span><span class="switch"><input type="checkbox" data-c="flames"><i></i></span></label>
+        <label class="row"><span class="grow">Boats and helicopters come by themselves <small>when you evacuate on the water or on land away from an airport</small></span><span class="switch"><input type="checkbox" data-c="rescue"><i></i></span></label>
+<label class="row"><span class="grow">Show flames and smoke when an event has a fire <small>on the engine, wing, wheels or APU, or on the ground. It burns until water has been on it</small></span><span class="switch"><input type="checkbox" data-c="flames"><i></i></span></label>
+        <label class="row"><span class="grow">Show them in the air too <small>a test: fire, smoke and leaking fuel behind the aircraft in flight. They may tremble or lag a little</small></span><span class="switch"><input type="checkbox" data-c="air"><i></i></span></label>
         <div class="row"><span>Distance behind me (m)</span><input type="range" min="20" max="120" step="2" data-r="gap"><b></b></div>
       </div>
       <div class="card">

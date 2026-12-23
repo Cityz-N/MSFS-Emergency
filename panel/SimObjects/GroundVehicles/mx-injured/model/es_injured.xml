@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{c4a41465-ad12-5df4-8cb6-ad5cd4666956}">
+	<LODS>
+		<LOD minSize="14" ModelFile="es_injured_LOD0.gltf"></LOD>
+		<LOD minSize="5" ModelFile="es_injured_LOD1.gltf"></LOD>
+		<LOD minSize="1.5" ModelFile="es_injured_LOD2.gltf"></LOD>
+		<LOD minSize="0.3" ModelFile="es_injured_LOD3.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_LIES_BACK" Node="ES_LIES_BACK"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 0 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_LIES_PACKED" Node="ES_LIES_PACKED"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 1 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_LIES_SIDE" Node="ES_LIES_SIDE"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 2 ==</VISIBILITY_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

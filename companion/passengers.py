@@ -4,7 +4,8 @@ GSX's files are only read. The people keep their look (the textures are not even
 are the arms' movement, the handcuffs and the vests. Like the vehicles, the result is for this PC only, never to be shared.
 
     in handcuffs     every movement of the original, with the hands behind the back
-    with a vest      every movement of the original, then 60 frames afloat in the water and 15 of sitting down on the floor of a raft
+    with a vest      every movement of the original, then 60 frames afloat in the water, 15 of sitting down on the floor of a raft and 24 of going under and
+                     coming up again. The depth is in the movement: the simulator does not let anything be below the water's surface.
 """
 from __future__ import annotations
 
@@ -15,11 +16,12 @@ import struct
 from bisect import bisect_right
 from pathlib import Path
 
-FOLDER = "me-passengers"
+FOLDER = "mx-passengers"
 CUFFED = ("CASUAL_M_0026", "CASUAL_M_0028", "CASUAL_M_0031", "CASUAL_M_0016", "CASUAL_M_0020", "CASUAL_M_0030", "CASUAL_F_0027")
 VESTED = ("CASUAL_M_0027", "CASUAL_M_0028", "CASUAL_M_0031", "CASUAL_M_0016", "CASUAL_F_0027", "CASUAL_F_0028", "CASUAL_F_0036", "CASUAL_F_0039", "BUSINESS_M_0027", "BUSINESS_F_0008")
 DOWN = 15                                       # frames of sitting down
 SWIM = 60                                       # frames of the movement in the water; the last one is like the first
+PLUNGE, DIP = 24, 8                             # frames of going into the water, and how many of them go down; then up to where they float
 ARM = ("Clavicle", "Upperarm", "Forearm", "Hand")
 LEG = ("Thigh", "Calf", "Foot")
 YELLOW, DARK, STEEL = (0.95, 0.62, 0.02), (0.03, 0.03, 0.035), (0.55, 0.56, 0.58)
@@ -115,6 +117,7 @@ class Body:
                     self.tracks[i, path] = (times, rows(a, adata, s["output"]))
         self.last = round(self.end * 30)
         self.set = {}                           # (bone, frame) -> its turn, worked out here
+        self.low = {}                           # frame -> how many metres lower than usual the whole body is
 
     def value(self, i, path, t):
         got = self.tracks.get((i, path))
@@ -208,6 +211,13 @@ class Body:
                     break
             else:
                 x["channels"].append({"sampler": len(x["samplers"]) - 1, "target": {"node": node, "path": "rotation"}})
+        if self.low:
+            i = self.bone("Hip")
+            vals = [v for k in range(frames + 1) for x0, y0, z0 in [self.value(i, "translation", min(k, self.last) / 30)] for v in (x0, y0 - self.low.get(k, 0.0), z0)]
+            a["accessors"].append({"bufferView": view(struct.pack(f"<{len(vals)}f", *vals), "ourPlaces"), "componentType": 5126, "count": len(times), "type": "VEC3"})
+            x["samplers"].append({"input": clock, "output": len(a["accessors"]) - 1, "interpolation": "LINEAR"})
+            node = by[self.nodes[i]["name"]]
+            x["channels"] = [c for c in x["channels"] if (c["target"]["node"], c["target"]["path"]) != (node, "translation")] + [{"sampler": len(x["samplers"]) - 1, "target": {"node": node, "path": "translation"}}]
         a["buffers"][0]["byteLength"] = len(blob)
         return a, bytes(blob)
 
@@ -282,7 +292,16 @@ def afloat(b):
             t = k / DOWN
             t = t * t * (3 - 2 * t)
             b.set[i, f - DOWN + k] = norm4(tuple(x + (y - x) * t for x, y in zip(a, q)))
-    return hips[1] - 0.15, b.world(b.bone("L_Upperarm"), b.last + 1, {})[1][1] - 0.04
+    seat, line = hips[1] - 0.15, b.world(b.bone("L_Upperarm"), b.last + 1, {})[1][1] - 0.04
+    under = b.last + SWIM + 2 + DOWN + 2
+    for (i, k), q in [q for q in b.set.items() if q[0][1] == b.last + 1]:
+        for n in range(PLUNGE + 1):
+            b.set[i, under + n] = q
+    smooth = lambda t: t * t * (3 - 2 * t)
+    b.low = {b.last + 1 + k: line + 0.04 * math.sin(2 * math.pi * k / SWIM) for k in range(SWIM + 1)}
+    b.low |= {f - DOWN + k: seat * smooth(k / DOWN) for k in range(DOWN + 1)}
+    b.low |= {under + n: (line + 0.25) * n / DIP if n <= DIP else line + 0.25 * (1 - smooth((n - DIP) / (PLUNGE - DIP))) for n in range(PLUNGE + 1)}
+    return seat, line
 
 
 # ---------------------------------------------------------------- what they wear
@@ -476,7 +495,7 @@ def dress(src, out, who, kind, strip):
         things, frames = cuffs(b, joints), b.last
     else:
         seat, line = afloat(b)
-        things, frames = vest(b, body, joints), b.last + SWIM + 2 + DOWN
+        things, frames = vest(b, body, joints), b.last + SWIM + 2 + DOWN + 2 + PLUNGE
     names = [g["nodes"][j].get("name") for j in joints]
     to, tag = out / f"model.{kind}_{who}", f"es_{kind}_{who}".lower()
     to.mkdir(parents=True, exist_ok=True)
@@ -518,7 +537,7 @@ def make(src, out, strip, write, sim_cfg, guid):
         i = re.search(r"(?im)^\s*couatl\.anim_\w*(?:idle|stand)\w*(?:\.\d+)?\s*=\s*(\d+)\s+(\d+)", block)
         if w and get("model"):
             walks[get("model").upper()] = (get("texture"), w.groups(), i.groups() if i else w.groups())
-    for kind, title, people in (("cuffed", "ME Cuffed", CUFFED), ("vest", "ME Vest", VESTED)):
+    for kind, title, people in (("cuffed", "MX Cuffed", CUFFED), ("vest", "MX Vest", VESTED)):
         for who in people:
             try:
                 texture, walk, idle = walks[who]
@@ -537,6 +556,7 @@ def make(src, out, strip, write, sim_cfg, guid):
             extra = f"emergency.walk={walk[0]} {walk[1]}\nemergency.idle={idle[0]} {idle[1]}\n"
             if kind == "vest":
                 extra += f"emergency.swim={r['last'] + 1} {r['last'] + SWIM}\nemergency.float={r['line']}\nemergency.sit={r['last'] + SWIM + 2} {r['last'] + SWIM + 2 + DOWN} {r['seat']}\n"
+                extra += f"emergency.plunge={r['last'] + SWIM + 4 + DOWN} {r['last'] + SWIM + 4 + DOWN + PLUNGE}\n"
             blocks.append(f"[fltsim.{len(blocks)}]\ntitle={title} {who}\nmodel={kind}_{who}\ntexture={texture}\n{extra}\n")
     if blocks:
         write(out / FOLDER / "sim.cfg", sim_cfg.format(fltsim="".join(blocks), radius=0.3, extra=""))
@@ -556,6 +576,8 @@ def known(folder):
         row = {"title": got["title"], "walk": pair("walk"), "idle": pair("idle"), "stoop": None, "swim": pair("swim")}
         if "sit" in got:
             a, b, seat = got["sit"].split()
-            row["sit"], row["float"] = (int(a), int(b), float(seat)), float(got.get("float", 1.35))
+            row["sit"], row["float"], row["plunge"] = (int(a), int(b), float(seat)), float(got.get("float", 1.35)), pair("plunge")
+            if not row["plunge"]:                   # made by an older version, without the depth: they would stand on the water
+                row["swim"] = row["sit"] = None
         out["vest" if "sit" in got else "cuffed"].append(row)
     return out

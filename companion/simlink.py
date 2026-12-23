@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 UNUSED = 0xFFFFFFFF
 RECV = {1: "exception", 2: "open", 3: "quit", 6: "file", 8: "data", 12: "assigned", 15: "system", 18: "airports", 28: "facility", 29: "facility_end"}
 D_USER, D_TITLE, D_POINTS, D_MOVE, D_STATE, D_FRAME, D_GROUND, D_FACILITY, D_DOORS, D_GOAL = range(1, 11)
-D_JETWAY, D_RAMP, D_PODS, D_WALK = 40, 41, 42, 43            # 11 is D_LENGTH of diversions.py
+D_JETWAY, D_RAMP, D_PODS, D_WALK, D_TCAS = 40, 41, 42, 43, 44            # 11 is D_LENGTH of diversions.py
 R_USER, R_TITLE, R_POINTS, R_LOADED, R_AIRPORTS, R_DOORS, R_CHECK, R_PODS, R_ALIVE, R_FLIGHT = range(1, 11)
 E_FLIGHT = 10            # our number for the simulator's message that another flight was loaded
 R_CREATE, R_GROUND, R_REMOVE, R_FACILITY, R_JETWAY = 10000, 2000000, 4000000, 6000000, 6900000
@@ -33,7 +33,8 @@ USER = ["PLANE LATITUDE|degrees", "PLANE LONGITUDE|degrees", "PLANE HEADING DEGR
         "GENERAL ENG COMBUSTION:3|bool", "GENERAL ENG COMBUSTION:4|bool", "ABSOLUTE TIME|seconds", "WING SPAN|meters", "GROUND ALTITUDE|feet",
         "PLANE ALT ABOVE GROUND|feet", "VERTICAL SPEED|feet per minute", "CAMERA STATE|enum",
         "TIME OF DAY|enum", "AMBIENT TEMPERATURE|celsius", "AMBIENT PRECIP STATE|mask", "SURFACE CONDITION|enum", "AMBIENT WIND VELOCITY|knots", "AMBIENT VISIBILITY|meters", "AMBIENT WIND DIRECTION|degrees",
-        "PLANE ALTITUDE|feet", "PLANE PITCH DEGREES|degrees", "PLANE BANK DEGREES|degrees", "SURFACE TYPE|enum", "SIMULATION TIME|seconds"]
+        "PLANE ALTITUDE|feet", "PLANE PITCH DEGREES|degrees", "PLANE BANK DEGREES|degrees", "SURFACE TYPE|enum", "SIMULATION TIME|seconds",
+        "IS GEAR RETRACTABLE|bool", "GEAR CENTER POSITION|percent over 100", "GEAR LEFT POSITION|percent over 100", "GEAR RIGHT POSITION|percent over 100"]
 MENUS = (11, 12, 13, 14, 15, 21, 32)        # CAMERA STATE: waiting, world map, hangar, menu. 32 is the main menu of MSFS 2024 (seen there, not documented)
 MOVE = ["PLANE LATITUDE|degrees", "PLANE LONGITUDE|degrees", "PLANE ALTITUDE|feet", "PLANE PITCH DEGREES|degrees",
         "PLANE BANK DEGREES|degrees", "PLANE HEADING DEGREES TRUE|degrees", "VELOCITY BODY Z|feet per second"]
@@ -49,7 +50,7 @@ FACILITY = {
 }
 
 
-FIXED = ("ME Water", "ME Flames", "ME Smoke", "ME Steam", "ME Slide", "ME Raft")
+FIXED = ("MX Water", "MX Flames", "MX Smoke", "MX Steam", "MX Slide", "MX Raft", "MX Foam", "MX Fuel", "MX Behind", "MX Hose")
 
 
 class INITPOS(C.Structure):
@@ -214,8 +215,10 @@ class SimLink(threading.Thread):
         self.folders, self.stamp = [], []
         self.fac, self.fac_seq, self.pending, self.bad, self.building = None, 0, None, set(), None
         self.jetways, self.jet_for, self.jet_seq = [], None, 0
+        self.began, self.nowhere = time.time(), False           # nowhere: no airport around, see Engine.locate
         self.near, self.asked_near, self.asked_ac = [], 0.0, 0.0
         self.open_goal, self.door_index = None, None
+        self.asking, self.door_open, self.doors, self.point_ups = False, False, [], []          # how far the doors are open is only asked for while somebody needs to know
         self.define(D_USER, USER)
         self.define(D_TITLE, ["TITLE", "ATC MODEL"], 9)
         self.define(D_POINTS, [f"INTERACTIVE POINT {f}:{i}|{u}" for i in range(NPOINTS)
@@ -228,6 +231,7 @@ class SimLink(threading.Thread):
         self.define(D_FRAME, ["VELOCITY BODY Y|meters per second"])
         self.define(D_WALK, [*MOVE, "VELOCITY BODY Y|meters per second"])        # people on foot: place and step in one message
         self.define(D_GROUND, ["GROUND ALTITUDE|feet"])
+        self.define(D_TCAS, ["TRANSPONDER STATE:1|number"])
         self.call("SubscribeToSystemEvent", E_FLIGHT, b"FlightLoaded")
         for i, n in enumerate(("FREEZE_LATITUDE_LONGITUDE_SET", "FREEZE_ALTITUDE_SET", "FREEZE_ATTITUDE_SET"), 1):
             self.call("MapClientEventToSimEvent", i, n.encode())
@@ -284,6 +288,7 @@ class SimLink(threading.Thread):
                 self.points = [(v[i], v[i + 1], v[i + 2], int(v[i + 3])) for i in range(0, len(v), 4)]
                 self.points = [p for p in self.points if abs(p[0]) + abs(p[1]) > 0.1]
                 self.point_rows = [(v[4 * i], v[4 * i + 1], int(v[4 * i + 3])) for i in range(NPOINTS)]
+                self.point_ups = [v[4 * i + 2] for i in range(NPOINTS)]
                 self.describe()
             elif req == R_PODS:
                 v = struct.unpack_from("<12d", body) if len(body) >= 96 else ()
@@ -293,6 +298,7 @@ class SimLink(threading.Thread):
             elif req == R_DOORS:
                 v = struct.unpack_from(f"<{NPOINTS}d", body)
                 self.door_open = self.door_index is not None and v[self.door_index] > 0.6
+                self.doors = [(f, r, up, t == 1) for (f, r, t), up, o in zip(getattr(self, "point_rows", []), self.point_ups, v) if o > 0.25 and t in (0, 1, 2) and abs(r) > 0.4]
             elif req >= R_GROUND and req < R_REMOVE:
                 r = self.live.get(req - R_GROUND)
                 if r:
@@ -307,7 +313,7 @@ class SimLink(threading.Thread):
             code, sid, idx = struct.unpack_from("<III", b, 12)
             what = self.packets.get(sid, "?")
             msg = f"exception {code} ({what})"
-            if msg not in self.diag["errors"] and not str(what).startswith(("length request ", "second removal")):
+            if msg not in self.diag["errors"] and not str(what).startswith(("length request ", "second removal", "variable TRANSPONDER")):
                 self.diag["errors"] = (self.diag["errors"] + [msg])[-20:]
                 log.warning(msg)
             if isinstance(what, tuple):
@@ -428,7 +434,7 @@ class SimLink(threading.Thread):
             self.call("RequestFacilitiesList_EX1", 0, R_AIRPORTS)
         if self.fac and now - self.fac["t"] > 10:
             self.facility_failed("no answer")
-        if self.fac or self.building or self.e.units:
+        if self.fac or self.building or self.e.units or self.e.rescue.on or self.e.wild:
             return
         f = airports.geo.Frame(lat, lon)
         cur = self.e.airport
@@ -445,6 +451,7 @@ class SimLink(threading.Thread):
         c = [x for x in c if x[0] < (12000 if ground else 28000) and x[1] not in self.bad]
         if not c and self.lnm and not self.near:
             c = [(d * 1000, k) for d, k in airports.lnm_nearest(self.lnm, lat, lon) if k not in self.bad]
+        self.nowhere = ground and not c and now - self.began > 25           # the list of airports takes a moment
         if c and (not cur or cur.icao != c[0][1]):
             self.request(c[0][1], self.near.get(c[0][1], ("",))[0] if self.near else "")
 
@@ -509,7 +516,7 @@ class SimLink(threading.Thread):
 
     # ------------------------------------------------ every frame
     def frame(self, v):
-        lat, lon, hdg, gs, ground, brake, e1, e2, e3, e4, now, span, gnd, agl, vs, cam, tod, temp, precip, surface, wind, vis, wind_from, alt, pitch, bank, under, flown = v
+        lat, lon, hdg, gs, ground, brake, e1, e2, e3, e4, now, span, gnd, agl, vs, cam, tod, temp, precip, surface, wind, vis, wind_from, alt, pitch, bank, under, flown, folds, *legs = v
         self.framed = time.time()
         self.glow = {1: 0.0, 3: 1.0}.get(int(tod), 0.4) * self.e.config.get("water_glow", 100)      # the water's own weak light: by night only
         self.night = int(tod) == 3
@@ -545,20 +552,20 @@ class SimLink(threading.Thread):
         with self.lock:
             while self.commands:
                 self.commands.popleft()()
-            med = self.e.medical
-            if med and med["step"] < 5:
-                self.door_index = self.door_at(med["exit"])
-            if med and med["step"] == 5 and self.door_index is not None:
-                if not med.get("polled"):
-                    med["polled"], self.door_open = True, False
-                    self.call("RequestDataOnSimObject", R_DOORS, D_DOORS, 0, 4, 0, 0, 0, 0)
-            elif self.door_index is not None and getattr(self, "door_open", None) is not None:
-                self.door_open = None
-                self.call("RequestDataOnSimObject", R_DOORS, D_DOORS, 0, 0, 0, 0, 0, 0)
+            med = next((m for m in self.e.jobs if m["step"] == 5), None) or next((m for m in self.e.jobs if m["step"] < 5), None)         # who waits at a door comes first
+            if med:
+                i = self.door_at(med["exit"])
+                if i != self.door_index:
+                    self.door_index, self.door_open = i, False
+            asking = bool(med and med["step"] == 5 and self.door_index is not None or "cabin" in self.e.fires.all)
+            if asking != self.asking:               # once a second, or not at all
+                self.asking, self.door_open, self.doors = asking, False, []
+                self.call("RequestDataOnSimObject", R_DOORS, D_DOORS, 0, 4 if asking else 0, 0, 0, 0, 0)
             ac = {"lat": lat, "lon": lon, "hdg": hdg, "gs": gs, "ground": bool(ground), "brake": bool(brake),
-                         "engines": any((e1, e2, e3, e4)), "door": bool(getattr(self, "door_open", False)), "agl": agl, "vs": vs, "cam": int(cam), "wind": (wind_from, wind),
-                         "height": (alt - gnd) * 0.3048, "pitch": -pitch, "bank": bank, "water": int(under) == 2 and (bool(ground) or agl < 16 and gs < 4 and abs(vs) < 120)}        # it may float without counting as on the ground
+                         "engines": any((e1, e2, e3, e4)), "door": bool(self.door_open), "doors": self.doors, "agl": agl, "vs": vs, "cam": int(cam), "wind": (wind_from, wind),
+                         "height": (alt - gnd) * 0.3048, "alt": alt, "pitch": -pitch, "bank": bank, "gear": tuple(legs) if folds else None, "water": int(under) == 2 and (bool(ground) or agl < 16 and gs < 4 and abs(vs) < 120)}        # it may float without counting as on the ground
             ac["weather"] = weather.words(temp, wind, vis, rain=bool(int(precip) & 4), snow=bool(int(precip) & 8) or bool(ground) and int(surface) == 3, icy=bool(ground) and int(surface) == 2)
+            ac["nowhere"] = self.nowhere
             self.e.tick(ac, dt)
             self.hook(ac, dt)
             self.user_ground = gnd
@@ -592,6 +599,7 @@ class SimLink(threading.Thread):
                 e.ac = e.airport = e.frame = None
                 e.trail.path, e.was_air = None, None
                 self.described = self.where = self.away = None
+                self.began, self.nowhere = time.time(), False
 
     def quiet(self):
         """No frame for a while: a loading screen, a pause, or no aircraft any more. Ask once in a while; the menu is told by its answer (see frame).
@@ -634,8 +642,12 @@ class SimLink(threading.Thread):
             if r["sim"] is None or o.failed:
                 continue
             g = r["ground"] if r["ground"] and not flat else self.user_ground
-            r["alt"] = g if r["alt"] is None or abs(r["alt"] - g) > 3 else r["alt"] + (g - r["alt"]) * 0.25     # soften mesh steps
-            row = (lat, lon, r["alt"] + o.h * 3.28084, o.pitch, o.bank, o.hdg % 360, o.speed * 3.28084)
+            if o.fly:                               # over hills: slowly up and down, never lower than the ground, and the one that circles never lower than the aircraft wants it
+                g = max(self.user_ground, g + (40 - o.h) * 3.28084) if o.fly == "round" else g
+                r["alt"] = g if r["alt"] is None else r["alt"] + (g - r["alt"]) * min(1.0, 0.03 if g > r["alt"] else 0.015)
+            else:
+                r["alt"] = g if r["alt"] is None or abs(r["alt"] - g) > 3 else r["alt"] + (g - r["alt"]) * 0.25     # soften mesh steps
+            row = (lat, lon, o.alt if o.alt is not None else r["alt"] + o.h * 3.28084, o.pitch, o.bank, o.hdg % 360, o.speed * 3.28084)
             if o.frame is not None:                 # people: thirty times a second is as often as their steps change
                 step, moved = float(int(o.frame)), row != r["last"]
                 if now - r["t"] > 1.0 or now - r["t"] > (0.028 if moved else 0.06) and (moved or step != r["frame"]):
@@ -645,7 +657,7 @@ class SimLink(threading.Thread):
                 self.put(D_MOVE, r["sim"], *row)
                 r["last"], r["t"] = row, now
             state = (self.glow * 0.4 if " Arch " in o.title else self.glow) if " Water " in o.title else o.state      # the big arch is close to the eye: dimmer
-            if o.title.startswith("ME Flames "):    # their own light has to be much stronger by day
+            if o.title.startswith(("MX Flames ", "MX Behind Flames")):    # their own light has to be much stronger by day
                 state = o.state + (100.0 if self.night else 0.0)
             if o.title == NATIVE["stairs"]:         # its own steps: the angle first, then the height, not all at once
                 was = r["state"] or 0.0
@@ -675,6 +687,7 @@ class SimLink(threading.Thread):
         self.call("AIReleaseControl", sim, R_REMOVE + oid)
         for e in (1, 2, 3):
             self.event(sim, e, 1)
+        self.put(D_TCAS, sim, 0.0)          # no transponder: a vehicle has none, and an aircraft's TCAS has nothing to show (build/tcas_check.py)
         o = r["obj"]                        # how high the ground is there, when it changes: often for what drives, seldom for what stands still
         period, every = (2, 4) if o.frame is not None else (4, 0) if o.title.startswith(FIXED) else (2, 1)
         self.call("RequestDataOnSimObject", R_GROUND + oid, D_GROUND, sim, period, 1, 0, every, 0)

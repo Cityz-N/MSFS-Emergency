@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{628b6b44-6b4e-5ac8-bcb9-3e8415989974}">
+	<LODS>
+		<LOD minSize="14" ModelFile="es_helicopter_search_LOD0.gltf"></LOD>
+		<LOD minSize="4" ModelFile="es_helicopter_search_LOD1.gltf"></LOD>
+		<LOD minSize="0.2" ModelFile="es_helicopter_search_LOD2.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_Rotor"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Rotor</ANIM_NAME><ANIM_LENGTH>12</ANIM_LENGTH><ANIM_DELTA>1</ANIM_DELTA><ANIM_WRAP>1</ANIM_WRAP><ANIM_CODE>(A:ANIMATION DELTA TIME,seconds) 30 *</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_NAV" Node="ES_NAV"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>20</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_Sway"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Sway</ANIM_NAME><ANIM_LENGTH>360</ANIM_LENGTH><ANIM_DELTA>1</ANIM_DELTA><ANIM_WRAP>1</ANIM_WRAP><ANIM_CODE>(A:ANIMATION DELTA TIME,seconds) 30 *</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_Aim"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Aim</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_LAG>30</ANIM_LAG><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0 max 100 min</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_SEARCH_GLASS" Node="ES_SEARCH_GLASS"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 200 } els{ 20 }</EMISSIVE_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

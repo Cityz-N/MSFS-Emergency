@@ -40,7 +40,7 @@ CATS = {
 }
 # Passenger and cargo flights. A story marked P in its places is for passenger flights only, F for cargo flights only. Unmarked stories
 # go on cargo flights only if nothing in them needs passengers, and their conversation is one of these (answers in them can be marked too).
-CARGO_TREES = {"engine", "apufire", "gear", "flaps", "radio", "systems", "fo_minor", "newroute", "deice", "company", "reroute", "cg_ill", "cg_smoke", "cg_load", "cg_dgr",
+CARGO_TREES = {"engine", "apufire", "gear", "flaps", "radio", "systems", "spill", "fo_minor", "newroute", "deice", "company", "reroute", "cg_ill", "cg_smoke", "cg_load", "cg_dgr",
                "cg_live", "cg_cool", "cg_door", "cg_paper"}
 PAX_ONLY = re.compile(r"(?i)\{(who|seat|row)\}|passenger|cabin|purser|boarding|galley|aisle|meal|toilet|lavator|overhead|\bbins?\b|trolley|jetway|baby|child|infant|business class|economy")
 PAX_TALK = {"x_windows", "x_connect", "x_family", "x_details", "f_call", "f_patient", "f_police", "f_hours", "f_crewtalk", "f_bill", "f_thanks"}
@@ -70,9 +70,14 @@ PHASES = {"g": "At the gate", "o": "Taxiing out", "h": "On the runway", "c": "Cl
 AIR, GROUND = "crd", "gohip"
 SPOTS = {"grass", "nextstand", "taxiway", "runway", "terminal", "behind"}
 WEATHER = {"ice", "snow", "rain", "wind", "fog", "storm", "warm"}
+HAZMAT = re.compile(r"(?i)^(fuel (seems to be leaking|leaking|trail)|dangerous goods|chemical|mercury|corrosive|undeclared|dripping from the door|solvent|gas leak at|fumes make|smell of (fuel|paint))")      # the hazmat truck comes too
 BURNING = re.compile(r"(?i)\b(fire|burn\w*|smoke|flames?)\b")
 
 
+# Fainted or worse: they are carried, whatever anybody says
+CARRIED = re.compile(r"(?i)\b(fainted|faints|passed out|unconscious|collapsed?|unresponsive|seizure|will not wake|(do|does|did) not (wake|answer)|not waking|cannot (stand|walk)|no feeling in their legs"
+                     r"|(ankle|leg|hip|foot|knee) is (probably )?broken|broken (ankle|leg|hip)|stopped breathing|hardly breathing|no pulse)\b")
+WALKS = re.compile(r"(?i)(walking|they can walk|yes, with help|she would rather walk)")
 INDOORS = re.compile(r"(?i)\b(jetway|galley|cabin|aisle|seat|trolley|toilet|locker|flight deck)\b")       # hurt, but not lying beside the aircraft
 
 
@@ -226,6 +231,7 @@ class Director:
         self.trees, self.by_cat, self.by_title, self.extra = read_talk()
         self.rng = random.Random(seed)
         self.phase = Phase()
+        self.aboard = None                      # firefighters in the aircraft: "busy", "done", or nobody is seen
         self.s = {"hours": 0.0, "since": 0.0, "dice": None, "count": 0, "seen": {}, "rate": "normal", "pct": 12, "flight": "auto", "planned": None, "active": None, "calm": None, "max3": 1, "grave": {"n": 0, "flown": False, "at": 0.0}, "later": [], "off_phases": "", "off_cats": [], "born": time.time()}
         old = []
         if path and Path(path).exists():
@@ -499,14 +505,19 @@ class Director:
             units = {}
         if x["cat"] in ("tec", "avi") and x["sev"] < 3 and self.last in "gp":           # at the stand somebody has to look at it, nobody has to put it out
             units = {"engineer": 1} if x["cat"] == "tec" else {"engineer": 1, "command": 1}
+        if self.tree_of(x) == "spill":                  # foam, somebody to close it, and somebody to look at it afterwards
+            units = {"crash": 2 if x["sev"] == 3 else 1, "hazmat": 1, "engineer": 1}
+        elif units and HAZMAT.search(x["title"]):
+            units = {**units, "hazmat": 1}
         raw = x["title"] + " " + x["text"]              # on which side of the aircraft it is, if the story says so
         sided = w["side"] if "{side}" in raw else ("left" if w["eng"] <= max(2, p_eng) / 2 else "right") if "{eng}" in raw else ""
         lying = x["cat"] == "inj" and set(x["ph"]) <= set("gp") and not INDOORS.search(x["title"] + " " + x["text"])
         tree = self.tree_of(x)
+        carry = who == "medic" and bool(count) and not lying and tree != "birth" and (x["sev"] == 3 or bool(CARRIED.search(raw)))
         p = self.plan or {}
         e = {"n": s["count"] + 1, "id": x["id"], "cat": x["cat"], "kind": name, "from": sender, "sev": x["sev"], "title": self.fill(x["title"], w), "text": self.fill(x["text"], w),
              "ph": x["ph"], "units": units, "spot": x.get("spot", ""), "burns": x["cat"] == "fir" or bool(BURNING.search(x["title"])), "at": None, "time": time.time(), "words": w, "sided": sided, "age": 0.0, "asked": False, "alternates": [],
-             "off": {"who": who if count else "", "count": count, "how": "ground" if lying and count else "stretcher" if x["sev"] == 3 and who == "medic" else "walk"},
+             "off": {"who": who if count else "", "count": count, "how": "ground" if lying and count else "stretcher" if carry or x["sev"] == 3 and who == "medic" else "walk", "carry": carry},
              "tree": tree, "node": "start", "talk": [], "left": PATIENCE[x["sev"]], "wait": None, "end": "", "hurt": 0, "note": "",
              "stack": [], "course": "", "mood": max(-1.0, min(1.0, self.rng.gauss(0, 0.45))), "trend": "", "worst": x["sev"], "turns": [0, 0], "used": [], "asides": 0, "still": 0.0,
              "news": self.rng.uniform(*NEWS[x["sev"]]), "ping": None, "quiet": 0.0, "asked_news": 0, "hurried": False, "crisis": False, "place": self.last, "path": ["start"],
@@ -554,7 +565,7 @@ class Director:
         if not a or a["wait"] or a["end"]:
             return []
         ask = self.trees[a["tree"]][a["node"]]["ask"]
-        ask = [(i, q) for i, q in enumerate(ask) if self.fits_flight(q)]
+        ask = [(i, q) for i, q in enumerate(ask) if self.fits_flight(q) and not (a["off"].get("carry") and WALKS.match(q["label"]))]
         fit = [(i, q["label"]) for i, q in ask if self.last in q["ph"]]
         return fit[:5] or [(i, q["label"]) for i, q in ask][:5]
 
@@ -573,6 +584,14 @@ class Director:
     def say(self, by, text, me=False, worse=0):
         a = self.s["active"]
         a["talk"] = (a["talk"] + [{"by": by, "text": self.fill(text, a["words"]), "me": me, "worse": worse, "time": time.time()}])[-40:]
+        if not me and not a["stack"] and CARRIED.search(text):
+            self.carry(a)
+
+    @staticmethod
+    def carry(a):
+        """From now on they leave on a stretcher."""
+        if a["off"]["who"] == "medic" and a["off"]["how"] != "ground" and a["tree"] != "birth":
+            a["off"].update(how="stretcher", carry=True)
 
     def answer(self, i, by="You"):
         a = self.s["active"]
@@ -595,6 +614,8 @@ class Director:
                 self.remember(act[7:], a)
             elif act.startswith("+course:"):
                 a["course"] = act[8:]
+            elif act == "+board":
+                a["board"] = "asked"                # see run.py: they go in as soon as the aircraft stands
             elif act == "+alt" and not self.ac_ground():
                 a["alternates"] = a["alternates"] or self.where(a["cat"] == "dst")
             elif act.startswith("+call") or act == "+evac":
@@ -609,7 +630,7 @@ class Director:
                     self.wish.append(dict(a["units"]))
         if re.search(r"(?i)restrain|handcuff|tie (them|him|her)|cuffs", q["label"]):
             a["tied"] = True
-        if a["off"]["who"] == "medic" and q["label"].lower().startswith(("walking", "they can walk", "yes, with")):
+        if a["off"]["who"] == "medic" and WALKS.match(q["label"]):
             a["off"]["how"] = "walk"
         elif a["off"]["who"] == "medic" and "stretcher" in q["label"].lower():
             a["off"]["how"] = "stretcher"
@@ -629,6 +650,8 @@ class Director:
     def go(self, to):
         a = self.s["active"]
         t = self.trees[a["tree"]]
+        if a["off"].get("carry"):               # somebody who fainted does not walk off on their own later
+            to = [(k, w) for k, w in to if "alone" not in t[k]["flags"]] or to
         name = self.rng.choices([k for k, _ in to], [self.lean(a, t[k], w) for k, w in to])[0]
         a["node"] = name
         if not a["stack"]:
@@ -640,6 +663,8 @@ class Director:
             a["wait"] = {"for": w}
         elif w[0] == "v":
             a["wait"] = {"for": "v", "left": 150.0, "else": w[2:]}
+        elif w == "b":
+            a["wait"] = {"for": "b", "left": self.rng.uniform(150, 300), "long": 0.0}
         else:
             lo, hi = w.split("-")
             a["wait"] = {"for": "time", "left": 60 * self.rng.uniform(float(lo), float(hi))}
@@ -650,8 +675,10 @@ class Director:
             a["sev"], a["trend"] = min(3, a["sev"] + 1), "worse"
             a["turns"][1] += 1
             a["worst"] = max(a["worst"], a["sev"])
-            if a["off"]["who"] == "medic":
+            if a["off"]["who"] == "medic" and a["off"]["how"] != "ground":
                 a["off"]["how"] = "stretcher"
+            if a["sev"] == 3:
+                self.carry(a)
         elif bad < 0:
             a["sev"], a["trend"] = max(1, a["sev"] - 1), "better"
             a["turns"][0] += 1
@@ -667,6 +694,8 @@ class Director:
             self.turn(a, bad)
         a["left"] = self.patience()
         a["hurt"] += "hurt" in n["flags"]
+        if "alone" in n["flags"]:                   # nobody has to fetch them
+            a["off"] = {"who": "", "count": 0, "how": "walk"}
         if "end" in n["flags"]:
             if a["stack"]:                          # the other conversation is over: back to the story
                 a["tree"], a["node"], a["wait"] = a["stack"].pop()
@@ -832,6 +861,11 @@ class Director:
                             a["news"] = 1e9
             elif w["for"] == "v" and (self.ac or {}).get("vs", 0) < -1000:
                 self.arrive()
+            elif w["for"] == "b" and self.aboard:           # really on their way: until they are back outside
+                w["long"] += dt
+                if self.aboard == "done" or w["long"] > 900:
+                    self.aboard = None
+                    self.arrive()
             else:
                 w["left"] -= dt
                 if a["ping"] is not None:
