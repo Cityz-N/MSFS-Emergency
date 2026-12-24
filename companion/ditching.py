@@ -14,11 +14,12 @@ from itertools import chain
 
 import cast
 import geo
-from evacuation import Evacuee, Exit
+from evacuation import HANDS, Evacuee, Exit
 
 PARTS = 9                       # rigid parts of a slide
 HIGH = 1.6                      # metres above the water: from here on people slide down
-ON_WING, DIVERS = 8, 3          # on each wing: how many stand there, and how many jump into the water
+ON_WING, DIVERS = 12, 3         # on each wing: how many stand there, and how many jump into the water
+ALONG, APART = 0.80, 1.25       # how far out along the wing they go, as a share of it, and at least how many metres there are between two rows
 SEEN, MOST, SPARE = 36, 90, 6   # people who are seen in the water beside all the rafts, people who move on their own, figures kept for the next ones
 OUT, PACK = 5.0, 4.0            # seconds until a slide is full of air, and until it is packed up again
 FALL, PUSH, AWAY = 3.0, 8.0, 1.6        # seconds until a slide lies flat, and until it has drifted away from the door; how many metres that is
@@ -430,6 +431,8 @@ class Ditching:
             x.keep = min(x.cap, 0 if share < 9 or self.crew else 3 if share < 25 else 6)
         if self.count > 8 and self.low_wing() and not self.crew:
             self.over_wing(side)
+        if n >= HANDS and not self.crew:        # somebody of the crew in each doorway
+            ev.man(sorted(can, key=lambda x: -x.f), self.staff, self.kinds)
         e.note("Evacuation on the water" + (". Not used: " + ", ".join(self.closed) if self.closed else ""))
         return True
 
@@ -455,15 +458,17 @@ class Ditching:
                 continue
             x = Exit("wing " + ("left" if s < 0 else "right"), f, w, self.level(f), s)
             x.land, x.n, x.lanes, x.start, x.door = max(0.0, h), 0, [{"t": 0.0, "who": None}], e.clock + e.rng.uniform(1, 3), (f, h)
-            x.spots, r = [], w + 1.3
-            while r < w + (half - w) * 0.62 and len(x.spots) < ON_WING:
-                for share in (0.30, 0.55) if (len(x.spots) // 2) % 2 else (0.42, 0.66):
-                    out = r + e.rng.uniform(-0.3, 0.3)
+            x.spots = []
+            much = min(ON_WING, max(2, round(self.count * 0.12)))           # spread over the whole wing, not in a bunch at the exit
+            first, last = w + 1.5, w + (half - w) * ALONG
+            rows = max(1, min(-(-much // 2), 1 + int((last - first) / APART)))
+            for k in range(rows):
+                r = first + (last - first) * (k + 0.5 * (rows == 1)) / max(1, rows - 1)
+                for share in (0.28, 0.58) if k % 2 else (0.40, 0.70):
+                    out = r + e.rng.uniform(-0.35, 0.35)
                     q, y = self.wing(out, share)
-                    if y > -0.25:
+                    if y > -0.25 and len(x.spots) < much:
                         x.spots.append((q, s * out, y))
-                r += 1.0
-            x.spots = x.spots[:min(ON_WING, max(2, round(self.count * 0.12)))]
             x.dives = min(DIVERS, max(1, round(self.count * 0.03))) if h < 3.5 else 0
             self.wings.append(x)
 
@@ -801,6 +806,7 @@ class Ditching:
                     x.opening = []
             self.lay(x)
         for x in self.rafts + self.wings:
+            self.ev.attend(x, x.obj and x.air > 70)
             for i, lane in enumerate(x.lanes):
                 self.leave_by(x, i, lane)
         if self.packing:
@@ -825,7 +831,7 @@ class Ditching:
             if p:
                 self.left -= 1
                 lane["who"] = p
-        elif p and p.ready and ready and e.clock > lane["t"]:
+        elif p and p.ready and ready and e.clock > lane["t"] and not (p.staff and x.mate and x.mate.leaving):
             p.phase, lane["who"] = "door", None
             lane["t"] = e.clock + e.rng.uniform(*pace)
 

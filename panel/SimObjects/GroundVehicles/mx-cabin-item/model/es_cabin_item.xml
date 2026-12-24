@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{e930d256-908e-5fc7-bef5-d8cdf767d1a9}">
+	<LODS>
+		<LOD minSize="0" ModelFile="es_cabin_item_LOD0.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_ITEM_1" Node="ES_ITEM_1"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 1 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_ITEM_2" Node="ES_ITEM_2"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 2 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_ITEM_3" Node="ES_ITEM_3"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 3 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_ITEM_4" Node="ES_ITEM_4"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 4 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_ITEM_5" Node="ES_ITEM_5"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 5 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_ITEM_6" Node="ES_ITEM_6"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 6 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_ITEM_7" Node="ES_ITEM_7"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 7 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_ITEM_8" Node="ES_ITEM_8"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 8 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_ITEM_9" Node="ES_ITEM_9"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 9 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_ITEM_10" Node="ES_ITEM_10"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 10 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_ITEM_11" Node="ES_ITEM_11"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 11 ==</VISIBILITY_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

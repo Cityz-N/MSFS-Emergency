@@ -14,6 +14,10 @@ A free mod for MSFS 2020 and 2024 that adds emergencies and unexpected events to
 - Optional voices for your crew, the services and you as the captain
 - Fire trucks, ambulances, police, a hazmat truck and their crews on the airport. No other add-on needed
 - Flames, smoke and fuel leaks on your aircraft, and evacuation slides
+- Something wrong with the aircraft? Engineers and airport ops walk round it, look underneath and come up to the cockpit
+- Runway inspections: airport ops drive along the runway and pick up what lies there
+- Stuck after an evacuation? Request a tug and steer it with four arrows
+- Water salutes: two jets meet over your way, mist drifts down and the taxiway gets wet
 - Crews, passengers and rescuers talk to each other, and you hear each of them from where they stand
 - Floating slides, rescue boats and helicopters if you come down on the water or away from an airport
 - Optional SimBrief import
@@ -43,7 +47,7 @@ Hear your crew and the services speak, each with their own voice. Press **Downlo
 
 1. Extract the zip into your Community folder. Use the `21-9-wide` or `32-9-wide` zip for an ultrawide screen.
 2. Run `msfs-emergency\MSFS Emergency companion\MSFS Emergency.exe`.
-3. Start MSFS and open MSFS Emergency from the toolbar.
+3. Start MSFS and open MSFS Emergency from the toolbar. It stays where you leave it, on your next flights too.
 
 Windows may show a warning because the app isn't signed. No account needed. For simulation use only.
 
@@ -111,16 +115,19 @@ You can cancel an event at any time, or report it as unrealistic and say what is
 - **When:** send them now, or have them wait at your arrival runway or gate
 - **Fire:** flames and smoke on an engine, a wing, the brakes, the APU or the ground. Events start them, or you do; fire trucks put them out, and firefighters on foot help with hoses and extinguishers. An engine, a wing or the APU takes longer than hot brakes. If a fire is not where it should be on your aircraft, move it in the panel; it is remembered
 - **Fuel leaks:** fuel runs out of a wing and spreads on the ground. Fire trucks cover it with foam, and the hazmat crew in protective suits closes the leak
-- **Smoke on board:** it comes out of the doors when they open. Firefighters with extinguishers go in
-- **Evacuation:** slides at the safe doors, with passengers who slide down and take a safe way to a meeting point. The cabin crew and pilots leave last. At an airport, buses fetch everybody once the danger is over. If an engine cannot be shut down, they leave by the doors away from the engines. A door whose slide would not reach the ground stays closed, and small aircraft have no slides. Also works after a landing on the belly or with one gear missing
+- **Smoke on board:** it comes out of the doors when they open. Firefighters with breathing masks and extinguishers go in, by the door you choose. You can ask for passengers, for up to three items, or for both. Often they come back with what caused it, such as a smoking laptop, a power bank, a suitcase or a phone in a bucket of water, put it down beside the aircraft and cool it. In the cabin there is a little smoke in the aisle
+- **Technical faults:** a hydraulic leak, stuck flaps, dead lights, a pressurisation fault, a jammed brake and more. Engineers and airport ops kneel beside the wheels, go under the belly, look at the flaps, lights, doors, engines and fan blades, and if you like come up to the cockpit. Then they tell you what they found. You can also send for them yourself, in the Dispatch tab. Up to five engineers and five from airport ops come, depending on the size of the aircraft
+- **Runway inspections:** before you line up, airport ops can close the runway until a given time. They drive along it, get out and pick up a suitcase, a strip of rubber, a metal part or a broken lamp. If you line up, they make way. In flight you are only told until when the runway at your destination is being inspected
+- **Tug:** the simulator's own pushback tug takes the nose wheel and moves the aircraft where you steer it, forward or backward, with four arrows in the panel, or in the pop-up when you right-click the icon. It turns the nose wheel by 1° at a time up to 15°, then by 5°. It needs an airport and an aircraft of at least 14 m
+- **Evacuation:** slides at the safe doors, with passengers who slide down and take a safe way to a meeting point. Crew members at the doors send them down, and at the bottom crew and passengers help the others up. The cabin crew and pilots leave last. At an airport, more vehicles come by themselves, and buses fetch everybody once the danger is over. If an engine cannot be shut down, they leave by the doors away from the engines. A door whose slide would not reach the ground stays closed, and small aircraft have no slides. Also works after a landing on the belly or with one gear missing
 - **On the water:** slides open at the doors above the water. Once everybody is out, they come off and float as rafts, with passengers in life vests on them, on the wings and in the water. Up to three rescue boats wait nearby, take everybody aboard and stay until nobody is left, while one or two helicopters circle with their searchlights on you
 - **Away from an airport:** six fire engines, six ambulances, police, a command car and a hazmat truck come across the fields. Airport vehicles stay at their airport. One or two helicopters circle with a searchlight, and one or two others lower a paramedic with a stretcher and winch injured people up
-- **Water:** cool the brakes or engines, or give a water salute
+- **Water:** cool the brakes or engines, or give a water salute. Its two jets run into each other over your way and break up into mist, and the ground stays wet for some minutes
 - **Your way stays free:** nothing stands in front of the aircraft unless the parking brake is set and the engines are off
-- **Passengers:** taken off by the rear stairs, or by police at the front doors or through the jetway, in handcuffs if they were violent. Whoever has fainted, or worse, is carried on a stretcher. Several crews can work at once, each at its own door. Everybody is seen inside the vehicle that takes them away
-- **Crews:** firefighters, police, paramedics, doctors, engineers and hazmat specialists, in different outfits. They open the doors, get out, walk around, use the stairs and enter the cabin. At night they carry torches and wear helmet lamps
+- **Passengers:** taken off by the door you choose, or by the usual one: the rear stairs, or for police the front doors or the jetway. In handcuffs if they were violent. At least two paramedics go in, with a doctor if it is serious. Whoever has fainted, or worse, is carried on a stretcher. Several crews can work at once, each at its own door. In the cabin they wait in the aisle near that door, and the same people sit in the vehicle that takes them away
+- **Crews:** firefighters, police, paramedics, doctors, engineers and hazmat specialists, in different outfits. They open the doors, get out, walk around, use the stairs and enter the cabin. At night they carry torches and wear helmet lamps; engineers use their torches by day too
 - **People talk:** crews give orders and ask how people feel, passengers and rescuers answer, and a crowd murmurs. In MSFS 2024 you hear everybody from where your camera is, in MSFS 2020 from the aircraft. Computer voices in English, included in the download, with their own volume slider
-- **Television:** one or two vans, each with a presenter and a camera operator, arrive a minute or two after you order an evacuation, film from a distance and interview passengers. Can be switched off
+- **Television:** one or two vans, each with a presenter and a camera operator, arrive a minute or two after you order an evacuation. At an airport they film from far away; elsewhere they come closer and interview passengers. Can be switched off
 - **Leaving:** they leave after the event. You can also send each vehicle, boat or helicopter home on its own
 - **Instant mode:** vehicles appear and disappear at once instead of driving
 
@@ -159,9 +166,11 @@ English only. The voices can be removed again with one button.
 <details>
 <summary><b>Customization</b></summary>
 
-- Light, dark, black or custom colours
+- Light, dark, black or custom colours, with sliders for the transparency of the panel, its boxes and the icon
 - Glass look, panel size and sound volume
 - An icon you can drag anywhere: click it to open the panel, right-click it for a quick look
+- A lock that keeps the panel on the same side of the icon
+- Slides or stairs not quite at your doors? Move them in the panel's settings; it is remembered for each aircraft
 - Start and close together with MSFS
 - Standard, 21:9 and 32:9 versions
 

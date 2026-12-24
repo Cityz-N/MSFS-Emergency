@@ -410,6 +410,23 @@ def passengers(root):
     return out
 
 
+def seated(root):
+    """GSX has each of its passengers sitting, too: {title: (title of that one, None, how far ahead of its middle the back is, how high the seat and the head are)}. Only those whose
+    file says clearly where they are, and no children."""
+    out = {}
+    for cfg in (c for d in dict.fromkeys((root / "Community", community(root))) for c in d.glob("fsdreamteam-passengers*/SimObjects/GroundVehicles/*/sim.cfg")) if root else ():
+        for t, model in re.findall(r"(?im)^\s*title\s*=\s*(\S+_SEATED)\s*$\s*^\s*model\s*=\s*(\S+)\s*$", cfg.read_text(errors="replace")):
+            try:
+                g = json.loads(min((cfg.parent / f"model.{model}").glob("*.gltf"), key=lambda f: f.name).read_text(encoding="utf-8"))
+                body = max((g["accessors"][p["attributes"]["POSITION"]] for m in g["meshes"] for p in m["primitives"]), key=lambda a: a["count"])
+                (_, y, z), (_, top, front) = body["min"], body["max"]
+            except (OSError, ValueError, KeyError):
+                continue
+            if y < 0.1 and 1.25 < top < 1.6 and 0.6 < front - z < 1.15:
+                out[t[:-7]] = (t, None, round(z, 3), 0.38, round(top, 2))
+    return out
+
+
 def sim_running():
     try:
         out = subprocess.run(["tasklist"], capture_output=True, text=True, errors="replace", creationflags=0x08000000).stdout.lower()

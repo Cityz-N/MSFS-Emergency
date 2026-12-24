@@ -20,6 +20,11 @@ k.change({"reset": True, "scale": 999})
 assert k.values()["bg"] == THEMES["custom"]["bg"] and c["scale"] == 160 and not k.snapshot()["edited"]
 k.change({"theme": "dark", "glass": True, "anim": True})
 assert k.snapshot()["glass"] and k.snapshot()["anim"]
+assert k.values()["icon_alpha"] == 1.0                 # solid until the slider is moved
+k.change({"set": {"icon_alpha": 0.3}})
+assert k.values()["icon_alpha"] == 0.3 and k.snapshot()["edited"] and clean({"icon_alpha": -2}) == {"icon_alpha": 0.0}
+k.change({"reset": True})
+assert k.values()["icon_alpha"] == 1.0
 assert clean(None) == {} and clean({"alpha": True, "bg": 3}) == {}
 
 with tempfile.TemporaryDirectory() as d:                                            # settings on the disk: a new installation, and who had an earlier version keeps their look

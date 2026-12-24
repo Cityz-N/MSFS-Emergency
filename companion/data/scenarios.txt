@@ -1,10 +1,12 @@
 # One scenario per line:  category ; phases ; severity ; title ; message        (category/tree names its conversation in dialogues.txt)
 # phases: g at the gate before departure, o taxiing out, c climb, r cruise, d descent, i taxiing in, p parked after the flight; A = c r d
 # After the category: @place = it happens there, and the services go there instead of to the aircraft: grass nextstand taxiway runway terminal behind
+#                     tree sweep = airport ops really drive along the runway, see companion/runway.py
 #                     *weather = only in that weather, here (for the destination: there): ice snow rain wind fog storm warm, sea = above water. One of several is enough
 # h = on the runway or lined up, before departure
 # F before the places: cargo flights only. P: passenger flights only (most are found from their words without it)
 # severity: 1 minor, 2 urgent, 3 emergency
+# {until} the time when a runway inspection is over, as 1435Z
 # {who} a random passenger, {seat} {row} random, {dest} {origin} from the flight plan, {near} nearest suitable airport, {n} 2..6, {min} 10..40, {eng} engine number, {side} left or right, {fir} a region on the way
 # --- medical
 med;Aohi;3;Chest pain;Captain, it's {who} in {seat}. Crushing chest pain, all down the left arm, grey and sweating. We've got a doctor here, and she thinks it's a heart attack.
@@ -136,12 +138,12 @@ tec;Aohi;2;Cabin lights failed;The lights aft of row {row} went out with a bang.
 tec;A;3;Passenger masks dropped;Captain, the masks have just dropped, from row {row} to the galley! But the cabin altitude looks normal to me.
 tec;A;2;Service door seal damaged;A strip of rubber is hanging from door {door}. The crew hear air moving.
 tec;A;2;Cabin phone failure;The cabin phones are dead. The purser will knock on the door with the agreed signal.
-tec;g;2;Bird found in the engine;A walk-around photo from the last station shows feathers in engine two. Maintenance wants to look inside.
+tec/inspect;g;2;Bird found in the engine;A walk-around photo from the last station shows feathers in engine two. Maintenance wants to look inside.
 tec*ice;goh;2;Wing not clean;A passenger who is a pilot says there is ice on the right wing. Please check before departure.
-tec;g;2;Tug hit the aircraft;The tug touched the nose gear while connecting. An engineer has to inspect it.
-tec;g;2;Catering truck dent;A catering truck scraped the fuselage next to door {door}. There is a dent as long as a hand.
-tec;i;2;Passengers hear grinding;There is grinding under the floor when you turn left. The crew say it was not there before landing.
-tec;p;2;Fluid dripping from the gear;Red fluid is dripping from the left main gear. The wheel chocks are in place.
+tec/inspect;g;2;Tug hit the aircraft;The tug touched the nose gear while connecting. An engineer has to inspect it.
+tec/inspect;g;2;Catering truck dent;A catering truck scraped the fuselage next to door {door}. There is a dent as long as a hand.
+tec/inspect;i;2;Passengers hear grinding;There is grinding under the floor when you turn left. The crew say it was not there before landing.
+tec/inspect;p;2;Fluid dripping from the gear;Red fluid is dripping from the left main gear. The wheel chocks are in place.
 tec;A;1;Entertainment system restart;All screens show the same cartoon in a language nobody knows. A restart takes {min} minutes.
 tec;A;1;Seat stuck flat;{seat} will not come back up for landing. The passenger can be moved.
 # --- outside hazards
@@ -249,9 +251,9 @@ fir;h;3;Smoke before take-off;Captain, don't go! There's smoke coming out of the
 sec;oh;3;Phone message from a passenger;Captain, {who} has just shown us their phone. The message says, don't take that flight. There's no name.
 crw;h;2;Cabin not ready;The purser calls: a crew member fell on the jump seat and the seat is broken. The cabin is not ready.
 tec;oh;2;Noise from a door;Door {door} rattles, and the crew hear air although it shows closed. They want you to know before take-off.
-haz@runway;h;2;Birds on the runway;Tower sees a large flock of birds halfway down the runway. A car is on its way to chase them off.
-haz@runway;h;2;Object on the runway;The flight that just left reports something on the runway, perhaps a piece of luggage.
-gnd@runway;h;2;Runway inspection;The airport wants to check the runway before the next departure. Wait where you are.
+haz/sweep@runway;go;2;Birds on the runway;Tower sees a large flock of birds halfway down the runway. Airport ops are chasing them off. Nobody departs until {until}.
+haz/sweep@runway;go;2;Object on the runway;The flight that just left reports something on the runway, perhaps a piece of luggage. Airport ops are going to get it. Nobody departs until {until}.
+gnd/sweep@runway;go;2;Runway inspection;Airport ops are inspecting the runway before the next departure. It is closed until {until}.
 gnd@runway;h;3;Vehicle on the runway;Stop! There's a van on the runway! Nobody let it on there, and it isn't answering me!
 pax;oh;1;Forgot the stove;{who} in {seat} is sure that they left the stove on at home and asks if you could turn around.
 dis;oh;2;Paper missing;A document for the cargo was not signed. Dispatch asks whether you would come back to the stand.
@@ -363,7 +365,7 @@ avi;d;2;Landing system receiver failed;Your instruments do not receive the landi
 avi;A;2;Ground warning keeps sounding;The terrain warning calls out although you are far above everything.
 avi;A;2;Smoke detector warning;The cargo smoke warning came on and went off again. Twice.
 avi;gohip;2;Auxiliary power unit stopped;The auxiliary power unit shut itself down, with a smell of oil.
-avi;goh;2;Warning light before departure;An amber light came on that was not there this morning.
+avi/inspect;goh;2;Warning light before departure;An amber light came on that was not there this morning.
 avi;oh;2;Take-off warning sounds;The take-off warning sounds, although everything is set correctly.
 avi;g;2;Battery does not charge;One of the main batteries does not charge any more.
 avi;r;2;Cosmic ray in the computer;A computer restarted by itself and forgot half of its settings. Maintenance blames the sun.
@@ -498,11 +500,11 @@ tec;A;2;Lights flicker;All the cabin lights flicker, and the screens go off with
 tec;A;2;Overhead bin fell open;The bins at row {row} do not stay closed. One hinge is broken.
 tec;A;2;Galley has no power;The aft galley is dead. Ovens, lights and the interphone, all at once.
 tec/spill;g;2;Fluid under the wing;The fuelling staff found a puddle under the {side} wing. It is not water.
-tec;g;2;Door does not close;Door {door} closes, but the handle does not go all the way down.
-tec;p;2;Lightning marks;An engineer found {n} burn marks on the nose. You were hit, and nobody noticed.
-tec;i;2;Panel lost on landing;The crew behind you saw a piece fall off when you touched down.
+tec/inspect;g;2;Door does not close;Door {door} closes, but the handle does not go all the way down.
+tec/inspect;p;2;Lightning marks;An engineer found {n} burn marks on the nose. You were hit, and nobody noticed.
+tec/inspect;i;2;Panel lost on landing;The crew behind you saw a piece fall off when you touched down.
 tec;A;1;Squeaking trolley;One trolley squeaks so badly that a baby at row {row} answers it.
-tec;A;1;Window shade jammed;The shade at {seat} is stuck down, and the passenger has paid for the view.
+avi/inspect;ip;2;Pressure did not go down;We've landed, and the pressure inside is still up. Nobody can open a door like this. Something's stuck.
 tec;A;1;Music does not stop;The boarding music is still playing. It is the same song, for the fortieth time.
 # --- hazards
 haz;r;2;Storm line ahead;A wall of storms is ahead, and the gap you were promised is closing.
@@ -735,7 +737,7 @@ sec;A;1;Locked briefcase;{who} in {seat} has a briefcase chained to the wrist. T
 # --- fire and smoke
 fir;A;3;Electric blanket on fire;Captain, there's an electric blanket on fire at {seat}! The passenger's fine. The seat isn't!
 fir;A;3;Fire behind the galley wall;Captain, the galley wall's going brown, right in front of me! And it's crackling!
-fir;A;3;Waste bin burning;Captain, the bin in the toilet's on fire! Somebody's cigarette! It's burning right up to the mirror!
+fir;Aohi;3;Power bank on fire;Captain, somebody's power bank just burst, and it's burning! Row {row}! It's spitting sparks, we can't get near it!
 fir;A;3;Smoke from under the floor;Captain, there's smoke coming up through the floor! All along the seat rails, at row {row}!
 fir;A;3;Burning hair dryer;Captain, {who} plugged a hair dryer into the seat. A hair dryer! And now the socket's on fire!
 fir;A;3;Screen melted;Captain, the screen at {seat} has melted, all over the table! There's black smoke everywhere!
@@ -744,15 +746,15 @@ fir;A;2;Heating element in the soup;{who} tried to heat soup with a small electr
 fir;A;2;Camera battery smoking;A camera battery in {seat} has swollen to the size of a bread roll, and it hisses.
 fir;A;2;Wireless earphones smoking;One of the earphones of {who} in {seat} is smoking. The other one still plays.
 fir;A;2;Smell of burning at the back;There is a burning smell near the last rows. The crew have opened every cupboard and found nothing.
-fir;A;2;Smoke alarm in the crew rest;The alarm in the crew rest has gone off, and there is a light haze.
+fir;g;3;Suitcase smoking at the gate;Captain, there's a suitcase smoking in the bin at row {row}! We've stopped boarding, but the aisle's full, and everybody wants to get past me!
 fir;A;2;Hoverboard hidden in a bag;A hoverboard in a bag at row {row} is getting hot. It should have been left at home.
-fir;A;2;Ashtray in the toilet smoulders;The ashtray that nobody uses any more has been used.
-fir;A;2;Incense in row nine;{who} in {seat} has lit incense against the fear of flying. The detector does not share the belief.
+fir;Agp;2;Backpack getting hot;There's a backpack under {seat}, and it's too hot to hold. The owner thinks there's a spare battery in it. Somewhere.
+fir;i;3;Tablet burning after landing;Captain, a tablet's on fire at {seat}! Everybody jumped up for their bags, and somebody's kicked it under the next row!
 fir/hold;A;3;Hold temperature rising;The forward hold's gone up twenty degrees in {min} minutes! That's not right, captain.
 fir/hold;A;2;Smoke detector in the hold failed;One of the two smoke detectors in the hold says fire, and the other one says nothing.
 fir/hold;A;3;Batteries in the hold;Captain, there's a box of batteries in your hold, and they've just been recalled. The others like it caught fire.
 fir/fumes;A;2;Smell of paint;The cabin smells of fresh paint since the climb, and {n} passengers feel sick.
-fir/fumes;A;2;Sweet smell from the vents;A sweet smell comes from the vents, like syrup. The first officer thinks of de-icing fluid.
+fir;Agohi;2;Smartwatch smoking;{who} in {seat} threw a smartwatch down the aisle. It's still smoking, and nobody wants to pick it up.
 fir/fumes;cd;2;Haze in the cabin;A light blue haze hangs under the ceiling since the engines changed power.
 fir/fumes;oh;2;Exhaust from the aircraft ahead;The exhaust of the aircraft in front of you fills the cabin. People are coughing.
 fir/outfire;ohi;3;Flames under the wing;There's somebody down there flashing their lights at us! Flames, they say! Under our {side} wing!
@@ -771,9 +773,9 @@ tec;A;2;Passenger hears a hiss;There is a thin, steady hiss from the wall at {se
 tec;A;2;Ceiling panel fell down;A ceiling panel at row {row} fell into the aisle. Cables are hanging down.
 tec;A;2;Emergency lights came on;The emergency lights are burning by themselves, and the batteries will not last for ever.
 tec;A;2;Galley floor is flooded;The water heater in the aft galley has burst, and the floor is under water.
-tec;A;2;Toilet flushes without end;The forward toilet has been flushing for {min} minutes, and howls.
+avi/inspect;g;2;Brake jammed at the stand;The tug's pulling, and we aren't moving. Every brake's off, except one on the {side}.
 tec;A;2;Cable on the wing;A passenger sees a cable hanging out of the {side} wing, waving.
-tec;A;2;Screw on the carpet;A child found a screw as long as a finger, and wants to know where it belongs.
+avi/inspect;goh;2;Spoiler does not lie flat;There's a spoiler standing up on the {side} wing, and the screen says it's down. One of them's lying.
 tec;A;2;Frost inside the cabin;The wall at door {door} is white with frost on the inside.
 tec;A;2;Strange shadow on the engine;Passengers say that there is something on engine {eng} that should not be there. It looks like a bag.
 tec;A;2;Slide pressure is low;The pressure of the emergency slide at door {door} is below the limit. The crew noticed it only now.
@@ -781,29 +783,29 @@ tec;A;2;Fire extinguisher is empty;The extinguisher in the aft galley is empty. 
 tec;A;2;Bad smell from the water;The water from the taps is brown, and smells of metal.
 tec;A;2;Handle came off;The handle of the aft toilet door came off in the hand of {who}. From the inside.
 tec;A;2;Window is covered in oil;The window at {seat} is brown on the outside, and it was clear before take-off.
-tec;A;2;Knocking in the wall;Something is knocking inside the wall at row {row}, when the aircraft turns.
-tec;A;2;Seat rail is bent;The seat at {seat} leans to the left. So does the passenger.
+avi/inspect;oi;2;Brake does not let go;I need a lot of power to get us moving. I think one brake on the {side} isn't letting go.
+avi/inspect;go;2;Speed shows sixty while parked;Look at that. We're standing still, and my side says sixty knots. There must be something in the tubes at the nose.
 tec;A;2;Public address has failed;The loudspeakers are silent. The crew are going from row to row, with their hands as a trumpet.
 tec;A;2;Wingtip light is broken;The glass of the light on the {side} wing tip is broken.
 tec;c;2;Cover left on the aircraft;The crew behind saw a red ribbon flying at your nose during take-off.
 tec;cd;2;Noise since the gear moved;Since the wheels moved, there is a knocking under row {row}.
 tec;g;2;Fuel cap is missing;The fueller cannot find the cap on the {side} wing.
-tec;g;2;Scratch along the fuselage;Somebody has left a scratch of three metres below the windows, and no note.
+avi/inspect;goh;2;Door light will not go out;Every door's closed, they've checked twice. But one light still says that a door's open.
 tec;g;2;Slide armed by mistake;A slide was armed when the door was about to be opened. It did not blow up, but it was close.
-tec;g;2;Nose wheel tyre is worn;A look at the nose wheel shows threads where there should be rubber.
-tec;g;2;Door sensor does not agree;Door {door} is closed, and the aircraft does not believe it.
+tec/inspect;p;2;Something hangs under the belly;The marshaller says that a cable's hanging out under the belly. It wasn't there this morning.
+tec/inspect;g;2;Door sensor does not agree;Door {door} is closed, and the aircraft does not believe it.
 tec;gp;2;Bird nest in the tail;An engineer found a bird nest near the tail. There is somebody at home.
-tec;gp;2;Dent from a ladder;A ladder fell against the fuselage next to door {door}.
-tec;p;2;Dirt on the fan blades;There are feathers and something red on the blades of engine {eng}.
-tec;i;2;Tail hit the runway;The tower thinks that your tail touched the runway. The crew at the back heard a scrape.
-tec;i;2;Hard landing;The computer has printed a report about the landing. It is a long one.
-tec;A;1;Table does not fold;The table at {seat} stays down, and the passenger is trapped behind lunch.
+tec/inspect;gp;2;Loose panel under the wing;The ramp crew found an open panel under the {side} wing. One of its screws was lying on the ground next to it.
+tec/inspect;p;2;Dirt on the fan blades;There are feathers and something red on the blades of engine {eng}.
+tec/inspect;i;2;Tail hit the runway;The tower thinks that your tail touched the runway. The crew at the back heard a scrape.
+tec/inspect;i;2;Hard landing;The computer has printed a report about the landing. It is a long one.
+avi/inspect;go;2;Rudder leans to one side;The rudder's pushed over to the {side}, and there's hardly any wind. I'm not touching the pedals.
 tec;A;1;Screens show the moving map of yesterday;According to the screens, you are over the ocean. It is the wrong ocean.
 tec;A;1;Reading lamp has a life of its own;The lamp at {seat} goes on when the one in row {row} goes off.
 tec;A;1;Toilet paper has run out;There is none left. The crew have started on the napkins, and look at the safety cards.
 tec;A;1;Seat sings;The seat at {seat} squeaks in a melody. Somebody has recognised it.
 tec;A;1;Air vent blows snow;The vent above {seat} makes tiny snowflakes. The children love it.
-tec;A;1;Lid of the bin opens by itself;The bin at row {row} opens every time the purser walks by.
+avi/inspect;ip;2;Engine used too much oil;Engine {eng} has used a lot more oil than the others. I'd like somebody to open it and have a look.
 # --- aircraft systems
 avi/engine;A;2;Engine speed goes up and down;Engine {eng} cannot decide. It speeds up and slows down, every few seconds.
 avi/engine;A;2;Engine bleed valve stuck;A valve on engine {eng} is stuck open, and the engine is hotter than its neighbour.
@@ -814,9 +816,9 @@ avi/engine;A;3;Engine cowling came open;The cowling on engine {eng} has come ope
 avi/engine;oh;2;Engine start valve stuck;The start valve of engine {eng} did not close after the start.
 avi/engine;oh;2;Something went into the engine;The ground crew thinks that a plastic bag went into engine {eng}.
 avi/gear;d;2;Landing gear came down very slowly;It took four times as long as usual. There are three greens, but nobody smiled.
-avi/gear;c;2;Gear lever is stuck;The gear lever does not move up. It feels locked.
+avi/inspect;go;2;Flaps stuck half way;I've moved the lever, and the flaps stopped half way. They won't go out, and they won't come back in.
 avi/gear;d;3;Gear warning during the approach;Listen to that horn! It says the wheels aren't down. The lights say they are. Which one do you believe?
-avi/gear;A;2;Gear door light;A light says that a gear door is not locked. There is a little more noise on the {side} side.
+avi/inspect;ip;2;Hydraulic leak after landing;We've lost half of the hydraulic fluid since the approach. It has to be going somewhere, and I'd like to know where.
 avi/gear;oi;2;Nose wheel shakes;The nose wheel shakes so much that you can hardly read the taxi chart.
 avi/flaps;d;2;Flaps move very slowly;The flaps move, but at the speed of a snail.
 avi/flaps;d;2;Flap lever came loose;The flap lever moves without any resistance, and the flaps do not care.
@@ -826,12 +828,12 @@ avi/flaps;cr;2;Spoiler stands up;One panel on the {side} wing is standing up by 
 avi/flaps;A;2;Rudder is limited;A message says that the rudder is limited. With crosswind, that matters.
 avi/tyre;c;2;Vibration until the wheels were up;It shook during the whole take-off run, and stopped when the wheels came up.
 avi/tyre;r;2;Two tyres low;Two tyres on the {side} side are far below their normal pressure.
-avi/tyre;oi;2;Brakes are grabbing;The brakes do nothing at first, and then everything at once.
+avi/inspect;ip;2;Flaps do not come back in;The lever's up, and the flaps are still hanging out. I've tried it twice. Somebody should look at them.
 avi/tyre;i;3;Brakes are red hot;The brakes are over six hundred degrees, and still going up!
 avi/tyre;d;2;Parking brake light stays on;The light says that the parking brake is set. In flight.
 avi/radio;A;2;Frequency full of music;Somebody is transmitting music on the frequency. It is not even good.
 avi/radio;r;2;No answer on the ocean frequency;The long-range radio brings only the sound of the sea.
-avi/radio;A;2;Speaker is broken;The loudspeaker has died, and one headset works on one side only.
+avi/inspect;go;2;Lights at the wing tip are dead;The lights on the {side} wing tip are dark. I've changed the switch position three times, and it doesn't care.
 avi/radio;A;2;Controller and you talk at the same time;Every call is cut off by another one. Nobody knows if you have been understood.
 avi/pressure;cr;2;Pressure goes up and down;The cabin pressure swings like a swing. Ears all over the cabin complain.
 avi/pressure;cr;3;Hole in the fuselage;There was a bang, and now I can see daylight, next to row {row}! It's a small hole, captain. But it's a hole!
@@ -861,20 +863,20 @@ avi;A;3;Burnt breaker;Do you smell that? A breaker's popped behind your seat, an
 avi;A;2;Cabin temperature cannot be controlled;The heating is at full power, and the knob does nothing.
 avi;A;2;Probe heating failed;One speed probe has lost its heating. There are clouds ahead.
 avi;A;2;Flight plan vanished;The navigation computer has thrown away the whole route, without asking.
-avi;r;2;Database is out of date;The navigation database expired yesterday. Two of the points on your route do not exist in it.
+avi/inspect;gohip;2;Landing lights went out;All the landing lights went out at the same moment. Every breaker's still in.
 avi;d;2;Radio altimeter counts too early;The voice calls "fifty, forty, thirty", at four thousand feet.
 avi;A;2;Compass swings;The standby compass turns around slowly, like somebody who is looking for something.
 avi;A;2;Water in the electronics;Water is dripping behind the overhead panel. Two lights have gone out.
 avi;A;2;Cockpit door does not lock;The lock of the cockpit door clicks open again and again.
 avi;A;2;Collision warning system failed;The system that sees other aircraft has switched itself off.
-avi;g;2;Data plate is missing;An inspector cannot find the small plate with the serial number of your aircraft.
+avi/inspect;go;2;Hydraulic leak before departure;Captain, the hydraulic fluid is going down, and we haven't even left yet. Something's leaking on the {side}.
 avi;gohip;2;Screens are too hot;The fans are silent, and the screens go dark one after the other because of the heat.
 avi;A;1;Cup holder broke;The cup holder is broken. The coffee is on the approach chart.
 avi;A;1;Pen fell behind the panel;Your favourite pen is now part of the aircraft.
 avi;A;1;Tablet wants an update;The tablet with the charts has started an update, and says: "{min} minutes left".
 avi;A;1;Fly in the cockpit;There is a fly in the cockpit. It has no licence, and no manners.
 avi;A;1;Voice of the aircraft changed;The warning voice suddenly speaks with a different accent.
-avi;A;1;Squeaking pedal;The right pedal squeaks whenever the first officer thinks.
+avi/inspect;go;2;Pressurisation fault before departure;Both pressure controllers show a fault. Like this we stay low, or we stay here. Could be a door seal, could be a valve.
 # --- hazards
 haz/weather;r;2;Turbulence at your level;Three crews in front of you have changed their level because of heavy turbulence.
 haz/weather;r;2;Line of storms ahead;There is a red line across the whole radar screen, with one thin gap in it.
@@ -908,7 +910,7 @@ haz;gohip;2;Gas leak at the airport;There is a smell of gas near the terminal. N
 haz*fog;gohip;2;Fog has come down;You cannot see the aircraft in front of you any more.
 haz@taxiway;oi;2;Deer beside the taxiway;{n} deer are standing beside the taxiway, and look at your lights.
 haz@taxiway;oi;2;Tortoise on the taxiway;A tortoise is crossing the taxiway. It has been informed.
-haz@runway;h;2;Hare on the runway;A hare is sitting on the centre line. The tower has asked it to vacate.
+haz/sweep@runway;go;2;Hare on the runway;A hare is sitting on the centre line. The tower has asked it to vacate. Airport ops are out there to ask it again, until {until}.
 haz;gp;2;Wasps at the cargo door;Wasps have moved in next to the cargo door, and the loaders have moved out.
 haz@terminal*ice;gp;2;Ice falls from the terminal roof;Large pieces of ice are sliding off the terminal roof beside your aircraft.
 haz;gp;2;Oil on the apron;A truck has lost its oil in front of your aircraft. It is as slippery as soap.
@@ -1010,7 +1012,7 @@ dst;cr;3;Destination closed: plane on its belly;There's an aircraft on its belly
 dst;cr;3;Destination closed: bridge collapsed;A taxiway bridge has come down at {dest}! Nobody's hurt. But nobody's going anywhere, either.
 dst;cr;3;Tornado near the airport;There's a tornado, a few miles from {dest}! The controllers are on their way down to the cellar!
 dst;cr;3;Tsunami warning;There's a tsunami warning for the coast at {dest}. Captain, that airport's two metres above the sea.
-dst;cr;2;Radar hacked;The computers at {dest} are locked, and somebody asks for money. Arrivals are guided by hand.
+avi/inspect;i;2;Shaking while braking;Did you feel that? The whole aircraft shook when we braked. It's stopped now, but I don't like it.
 dst;cr;2;Runway is being painted;Somebody has started to paint the runway at {dest}, one day too early. It is still wet.
 dst*snow;cr;2;Heavy snow at the destination;Ten centimetres of snow have fallen at {dest} within an hour. The ploughs cannot keep up.
 dst*ice*snow;cr;2;Runway is too slippery;Braking action at {dest} is reported as poor, by somebody who has just stopped at the very end.
@@ -1024,7 +1026,7 @@ dst;cr;2;Fighter jets on the runway;A military exercise has taken over {dest} fo
 dst*warm;cr;2;Balloon festival;The wind has turned, and forty hot air balloons are drifting towards {dest}.
 dst*ice;cr;2;Ice on the taxiways;You can land at {dest}, but nobody has been able to leave the runway since this morning.
 dst*warm;cr;2;Dust storm on its way;A dust storm will reach {dest} at about the same time as you.
-dst;cr;2;Water main burst;The runway at {dest} has a fountain in it. It is not for a salute.
+avi/inspect;oi;2;Bump under the nose wheel;We've just rolled over something. That was a hard bump, right under the nose wheel. I hope it's only the tyre.
 dst;cr;2;Approach lights failed;The approach lights at {dest} do not work, and the clouds are low.
 dst;cr;2;Terminal evacuated;The fire alarm has emptied the terminal at {dest}. Passengers are standing on the apron.
 dst;cr;2;Big race at the airport;{dest} rented its second runway to a car club. The other one is now closed as well, because of a car.
@@ -1105,12 +1107,12 @@ gnd@taxiway;oi;2;Lights of the taxiway are out;The lights ahead have gone out. A
 gnd@taxiway;oi;2;Bus crosses without looking;A bus full of passengers has stopped in the middle of your taxiway. The driver is on the phone.
 gnd@taxiway*wind;oi;2;Runaway container;An empty container is blowing along your taxiway. It is coming towards you.
 gnd@taxiway;oi;2;Barrier is closed;A gate has come down across the taxiway. It should not even be there.
-gnd;oi;2;Follow-me car got lost;The car that you are following has stopped, and the driver is looking at a map.
+avi/inspect;goip;2;Three warnings at once;Hydraulics, flaps and brakes, all complaining at the same time. Either it's very bad, or it's one small computer.
 gnd;i;2;Somebody crossed the runway in front of you;An aircraft has crossed the runway in front of you without permission. The tower wants everybody to stop.
 gnd;i;2;Lost on the airport;The sign says left, the chart says right, and Ground has gone quiet.
 gnd@taxiway;i;3;Aircraft on fire next to your taxiway;Hold it there! There's an aircraft burning beside the taxiway, and the fire trucks are about to cross in front of you!
 gnd;o;2;Flight ahead returns;The flight in front of you wants to go back. There is no room to turn, unless you move first.
-gnd@runway;h;2;Broken light on the runway;A light in the middle of the runway is broken, and there is glass around it.
+gnd/sweep@runway;go;2;Broken light on the runway;A light in the middle of the runway is broken, and there is glass around it. Airport ops are picking it up. The runway is closed until {until}.
 gnd@runway;h;2;Aircraft stopped on the runway;The flight ahead of you has stopped its take-off, and stands on the runway with hot brakes.
 gnd;oh;2;Cable across the holding point;Somebody has pulled a cable across the holding point. It is not on any chart.
 gnd/delay;g;2;Departures stopped;Nobody may leave for the moment. The tower is changing its computers.
@@ -1192,18 +1194,18 @@ avi/apufire;gohip;3;APU fire bottle did not help;APU fire! It shut down, I fired
 avi/apufire;gohip;2;APU fire light flickers;The APU fire light comes on for a second, goes out, and comes on again. No bell.
 avi/apufire;d;3;APU fire warning on the way down;APU fire! We only started it early to save time!
 # --- runways and taxiways closed for a while, and winter work
-gnd/closure@runway*ice;goh;2;Runway closed for salting;The runway is being salted. Tower expects to open it again in {min} minutes.
-gnd/closure@runway*snow;goh;2;Runway closed for snow clearing;Ploughs are on the runway, side by side. Nobody departs or lands for {min} minutes.
-gnd/closure@runway;goh;2;Runway closed for a quick inspection;The last crew felt a bump on the runway. It is closed while a car has a look.
-gnd/closure@runway*ice*snow;oh;2;Friction test on the runway;A car with a measuring wheel is testing how slippery the runway is. It opens again after that.
+gnd/closure@runway*ice;go;2;Runway closed for salting;The runway is being salted. Tower expects to open it again in {min} minutes.
+gnd/closure@runway*snow;go;2;Runway closed for snow clearing;Ploughs are on the runway, side by side. Nobody departs or lands for {min} minutes.
+gnd/sweep@runway;go;2;Runway closed for a quick inspection;The last crew felt a bump on the runway. It is closed until {until}, while airport ops have a look.
+gnd/sweep@runway*ice*snow;go;2;Friction test on the runway;Airport ops are testing how slippery the runway is. It is closed until {until}.
 gnd/closure@taxiway*ice;goi;2;Taxiway is being salted;A truck is salting the taxiway ahead of you. The surface behind it is still slippery.
 gnd/closure@taxiway*snow;goi;2;Ploughs on your taxiway;Two ploughs are clearing the taxiway ahead, and leave a wall of snow on both sides.
-gnd/closure@runway*snow;oh;2;Plough broke down on the runway;One of the snow ploughs has stopped in the middle of the runway. A second one is coming to pull it away.
-gnd/closure@runway*rain;oh;2;Standing water on the runway;There are deep puddles in the touchdown zone. A sweeper is pushing the water away.
-gnd/closure@runway;oh;2;Runway lights are being checked;An electrician is driving along the runway edge. It is closed for {min} minutes.
-gnd/closure@runway;oh;2;Rubber is being removed;A cleaning truck is still scrubbing old tyre marks off the runway. It should have been gone an hour ago.
+gnd/closure@runway*snow;o;2;Plough broke down on the runway;One of the snow ploughs has stopped in the middle of the runway. A second one is coming to pull it away.
+gnd/closure@runway*rain;o;2;Standing water on the runway;There are deep puddles in the touchdown zone. A sweeper is pushing the water away.
+gnd/closure@runway;o;2;Runway lights are being checked;An electrician is driving along the runway edge. It is closed for {min} minutes.
+gnd/closure@runway;o;2;Rubber is being removed;A cleaning truck is still scrubbing old tyre marks off the runway. It should have been gone an hour ago.
 gnd/closure@taxiway*wind;oi;2;Branches on the taxiway;The wind has blown branches onto the taxiway ahead. A car is on its way to pick them up.
-gnd/closure@runway;oh;2;Bird strike before you;The aircraft before you hit a bird during take-off. The runway has to be searched.
+gnd/sweep@runway;go;2;Bird strike before you;The aircraft before you hit a bird during take-off. Airport ops are searching the runway, until {until}.
 gnd/closure@taxiway;oi;2;Oil on the taxiway;Somebody has left a long trail of oil on the taxiway ahead. A crew is spreading sand on it.
 gnd/closure*fog;goh;2;One at a time in the fog;Tower cannot see the runway. Only one aircraft may move at a time, and there are {n} before you.
 gnd/closure*wind;goh;2;Waiting for the gusts to drop;The gusts are above the limits of most aircraft. Departures have been stopped for the moment.
@@ -1213,15 +1215,15 @@ haz/deice*ice;g;2;Ice below the wing tanks;The fuel is so cold that ice has form
 haz/deice*snow;g;2;Snow on top of the fuselage;There is a thick layer of snow on the roof of the aircraft. It will slide into the engines.
 dst/closed*snow;crd;2;Destination is clearing snow;{dest} has closed the runway to clear the snow. It opens again in about {min} minutes.
 dst/closed*ice;crd;2;Destination is salting the runway;{dest} has closed the runway for salting. The first arrivals are holding.
-dst/closed;crd;2;Runway inspection at the destination;An arrival at {dest} reported a bump on the runway. It is closed until somebody has looked.
-dst/closed*ice*snow;crd;2;Braking action is getting worse;The last arrival at {dest} reported poor braking. The runway is closed for a friction test.
+dst/swept;crd;2;Runway inspection at the destination;An arrival at {dest} reported a bump on the runway. A runway inspection is in progress until {until}.
+dst/swept*ice*snow;crd;2;Braking action is getting worse;The last arrival at {dest} reported poor braking. The runway is closed for a friction test until {until}.
 dst/closed*rain;crd;2;Puddles on the runway at the destination;There is standing water on the runway at {dest}. A sweeper is at work.
 dst/closed*wind;crd;2;Runway change at the destination;The wind has turned at {dest}. All arrivals wait while the traffic is turned around.
 dst/closed*fog;crd;2;Fewer landings in the fog;{dest} accepts only {n} arrivals an hour because of the fog.
-dst/closed;crd;2;Bird strike at the destination;The aircraft ahead of you hit birds on landing at {dest}. The runway is being searched.
+dst/swept;crd;2;Bird strike at the destination;The aircraft ahead of you hit birds on landing at {dest}. The runway is being searched until {until}.
 dst/closed*storm;crd;2;Lightning closes the apron;Nobody may work outside at {dest} because of lightning. All stands are full, and arrivals are holding.
 fir;g;3;Oven fire at the gate;Captain, the aft galley oven's on fire! We've stopped boarding, and row {row} is full of smoke!
-fir;g;3;Smoke from a seat during boarding;Captain, there's thick smoke coming out of {seat}! Something's burning inside it, and the aisle's packed!
+fir;g;3;Smoke from a seat during boarding;Captain, there's thick smoke coming out of {seat}! There's a phone burning inside it, and the aisle's packed!
 fir;i;3;Smoke in the cabin after landing;Captain, there's smoke at the back! We've emptied two extinguishers, and we still can't see where it's coming from!
-fir;p;2;Bin bag smoulders in the galley;The cleaners found a smouldering bin bag in the forward galley. The smoke hangs under the ceiling.
+fir;p;2;Forgotten laptop smoking;The cleaners have found a laptop down the side of {seat}. It's smoking, and nobody's coming back for it.
 fir;oh;3;Fire behind a side panel;Captain, the side panel at row {row} is burning! I'm holding the extinguisher on it, and it keeps coming back!

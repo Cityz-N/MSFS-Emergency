@@ -22,6 +22,7 @@
         <div id="em-capture"></div>
         <div id="em-wipe-icon" class="em-wipe"></div>
         <div id="em-wipe-card" class="em-wipe"></div>
+        <div id="em-wipe-spot" class="em-wipe"></div>
         <div id="em-bubble" class="idle" title="MSFS Emergency">
           <svg viewBox="0 0 24 24" class="em-glyph"><path d="M9.800 3h4.400v5.100l4.400-2.500 2.200 3.800L16.400 12l4.400 2.600-2.200 3.800-4.400-2.500V21H9.800v-5.100l-4.400 2.500-2.200-3.800L7.600 12 3.200 9.400l2.200-3.800 4.400 2.500z"/></svg>
           <span class="em-count hidden" id="em-count"></span>
@@ -34,11 +35,14 @@
           <div class="em-head" id="em-head">
             <span class="em-dot" id="em-dot"></span>
             <div class="em-tabs" id="em-tabs">
-              <div class="em-tab on" data-tab="dispatch">Dispatch</div>
-              <div class="em-tab" data-tab="water">Fire</div>
-              <div class="em-tab" data-tab="medical">Cabin</div>
               <div class="em-tab" data-tab="events">Events<i class="em-tabdot hidden" id="em-tabdot"></i></div>
+              <div class="em-tab on" data-tab="dispatch">Dispatch</div>
+              <div class="em-tab" data-tab="medical" title="Passengers and cabin">PAX</div>
+              <div class="em-tab em-tab-ic" data-tab="water" title="Fire / Water"><svg viewBox="0 0 24 24"><path class="em-flame" d="M13 1.500c.4 3-1 4.700-2.500 6.600C9 10 8.300 11.300 8.600 13.300 7.500 12.700 7 11.600 7 10.300 5 12.300 4 14.300 4 16.300 4 20 7.500 22.500 12 22.500s8-2.700 8-6.700c0-3-1.500-4.800-2.500-6.300-.2 1.500-.8 2.500-1.900 3C16 8.300 15.500 4 13 1.500z"/><path class="em-flame-in" d="M12.200 13c.2 1.800-2.700 2.900-2.700 5.500a2.700 2.700 0 0 0 5.400 0c0-2.300-1.500-3.500-2.700-5.500z"/></svg><svg class="em-slash" viewBox="0 0 10 24"><path d="M8.500 1.500L1.500 22.500"/></svg><svg viewBox="0 0 24 24"><path d="M12 1.500c3.700 5 7.300 8.900 7.300 13.700a7.300 7.300 0 0 1-14.600 0c0-4.800 3.600-8.700 7.300-13.700z"/></svg></div>
               <div class="em-tab" data-tab="map">Map</div>
+            </div>
+            <div class="em-icon-btn" id="em-lock" title="Lock where the card opens">
+              <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3.500v4.200h-4.200"/><rect x="9" y="11.500" width="6" height="4.800" rx="1"/><path class="em-unlocked" d="M10.500 11.500V10a1.500 1.500 0 0 1 2.900-.6"/><path class="em-locked" d="M10.500 11.500V10a1.500 1.500 0 0 1 3 0v1.500"/></svg>
             </div>
             <div class="em-icon-btn" id="em-gear" title="Settings">
               <svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>
@@ -90,15 +94,36 @@
             </div>
             <div class="em-steps hidden" id="em-going"></div>
             <div id="em-list"></div>
+            <div class="em-sec" data-sec="look" id="em-look-sec"><i></i><span>Have the aircraft checked</span><b class="grow" id="em-v-look"></b></div>
+            <div data-body="look" id="em-look-body">
+            <div class="em-hint">Engineers look closely at its parts, airport ops walk round it. Up to five of each for a big aircraft, once it stands with the engines off. In the cockpit too, if you like: then stairs come along.</div>
+            <div class="em-chips" id="em-looks"></div>
+            <div class="em-steps hidden" id="em-look-now"></div>
+            <div class="em-row"><div class="em-btn grow" id="em-look-go"></div></div>
+            </div>
+            <div id="em-tug">
+            <div class="em-steps hidden" id="em-tug-now"><div id="em-tug-1"></div><span id="em-tug-2"></span></div>
+            <div class="em-tugpad hidden" id="em-tug-pad">
+              <div class="em-keys"><div class="em-key" data-tug="forward" title="Forward: one knot faster"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></div></div>
+              <div class="em-keys">
+                <div class="em-key" data-tug="left" title="Further to the left"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 5l-7 7 7 7"/></svg></div>
+                <div class="em-key" data-tug="back" title="Slower, and backwards once it stands"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7"/></svg></div>
+                <div class="em-key" data-tug="right" title="Further to the right"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
+              </div>
+              <div class="em-row"><div class="em-btn grow" data-tug="straight">Straight</div><div class="em-btn grow rose" data-tug="stop">Stop</div></div>
+            </div>
+            <div class="em-row"><div class="em-btn grow" id="em-tug-go"></div></div>
+            </div>
           </div>
 
-          <!-- water -->
+          <!-- fire and water -->
           <div class="em-pane hidden" data-pane="water">
             <div class="em-sec" data-sec="fire"><i></i><span>Start a fire or a leak</span><b class="grow" id="em-v-fire"></b></div>
             <div data-body="fire">
             <div class="em-hint" id="em-fire-hint"></div>
             <div class="em-chips" id="em-fires"></div>
             <div class="em-row hidden" id="em-board-row"><div class="em-btn grow" id="em-board">Send firefighters on board</div></div>
+            <div class="em-chips hidden" id="em-board-exit"></div>
             <div class="em-row hidden" id="em-fire-row"><div class="em-btn grow" id="em-fire-off">Put everything out now</div></div>
             </div>
             <div class="em-sec" data-sec="spots"><i></i><span>Move a fire</span><b class="grow" id="em-v-spots"></b></div>
@@ -132,15 +157,17 @@
             </div>
           </div>
 
-          <!-- medical -->
+          <!-- passengers and cabin -->
           <div class="em-pane hidden" data-pane="medical">
             <div class="em-steps hidden" id="em-med-ev"></div>
             <div id="em-jobs"></div>
-            <div class="em-sec" data-sec="med"><i></i><span>Take passengers off</span><b class="grow" id="em-v-med"></b></div>
+            <div class="em-sec" data-sec="med"><i></i><span>Take passengers/items off</span><b class="grow" id="em-v-med"></b></div>
             <div data-body="med">
             <div class="em-hint" id="em-med-hint"></div>
             <div class="em-line" id="em-med-count"><span class="grow">Passengers</span>
               <div class="em-step" data-med="-1">-</div><span class="em-num" id="em-med-n">1</span><div class="em-step" data-med="1">+</div></div>
+            <div class="em-line" id="em-item-count"><span class="grow">Items</span>
+              <div class="em-step" data-item="-1">-</div><span class="em-num" id="em-item-n">0</span><div class="em-step" data-item="1">+</div></div>
             <div class="em-sub" id="em-med-whose">Who brings them out</div>
             <div class="em-seg" id="em-med-who">
               <div class="em-seg-btn" data-who="medic">Paramedics</div>
@@ -156,7 +183,7 @@
               <div class="em-seg-btn" data-cuffs="0">Calm</div>
               <div class="em-seg-btn" data-cuffs="1">In handcuffs</div>
             </div>
-            <div class="em-sub" id="em-exit-title">Which way</div>
+            <div class="em-sub" id="em-exit-title">Which door</div>
             <div class="em-chips" id="em-exit"></div>
             <div class="em-row"><div class="em-btn primary grow" id="em-med-go">Send stairs and ambulance</div></div>
             </div>
@@ -171,32 +198,10 @@
               <div class="em-seg-btn" data-eside="left">Left</div>
               <div class="em-seg-btn" data-eside="right">Right</div>
             </div>
-            <div class="em-sub" id="em-evac-who">How many people</div>
-            <div class="em-seg" id="em-evac-count">
-              <div class="em-seg-btn" data-ecount="20">20</div>
-              <div class="em-seg-btn" data-ecount="50">50</div>
-              <div class="em-seg-btn" data-ecount="0" id="em-evac-all">Everybody</div>
-            </div>
             </div>
             <div class="em-steps hidden" id="em-evac-steps"></div>
             <div class="em-row hidden" id="em-evac-rear"><div class="em-btn grow" id="em-evac-rear-go">The engines cannot be shut down</div></div>
             <div class="em-row"><div class="em-btn primary grow" id="em-evac-go">Evacuate the aircraft</div></div>
-            </div>
-            <div class="em-sec" data-sec="slides"><i></i><span>Slide position</span><b class="grow" id="em-v-slides"></b></div>
-            <div data-body="slides">
-            <div class="em-hint">In metres, remembered for this aircraft. Slides that are out move at once. Both sides move together.</div>
-            <div class="em-chips" id="em-doors"></div>
-            <div class="em-line"><span class="grow">Forward</span><div class="em-step" data-slide="f:-0.1">-</div><span class="em-num" id="em-d-f"></span><div class="em-step" data-slide="f:0.1">+</div></div>
-            <div class="em-line"><span class="grow">Away from the aircraft</span><div class="em-step" data-slide="r:-0.1">-</div><span class="em-num" id="em-d-r"></span><div class="em-step" data-slide="r:0.1">+</div></div>
-            <div class="em-line"><span class="grow">Height</span><div class="em-step" data-slide="h:-0.1">-</div><span class="em-num" id="em-d-h"></span><div class="em-step" data-slide="h:0.1">+</div></div>
-            <div class="em-row hidden" id="em-d-row"><div class="em-btn grow" id="em-d-back">Back to where they were</div></div>
-            </div>
-            <div class="em-sec" data-sec="stairs"><i></i><span>Stairs position</span><b class="grow" id="em-v-stairs"></b></div>
-            <div data-body="stairs">
-            <div class="em-hint">Remembered for this aircraft.</div>
-            <div class="em-line"><span class="grow">Height</span><div class="em-step" data-tune="h:-0.1">-</div><span class="em-num" id="em-t-h"></span><div class="em-step" data-tune="h:0.1">+</div></div>
-            <div class="em-line"><span class="grow">Gap to the door</span><div class="em-step" data-tune="d:-0.1">-</div><span class="em-num" id="em-t-d"></span><div class="em-step" data-tune="d:0.1">+</div></div>
-            <div class="em-line"><span class="grow">Forward</span><div class="em-step" data-tune="f:-0.1">-</div><span class="em-num" id="em-t-f"></span><div class="em-step" data-tune="f:0.1">+</div></div>
             </div>
           </div>
 
@@ -253,6 +258,24 @@
             <div class="em-sub">Theme</div>
             <div class="em-seg" id="em-theme"><div class="em-seg-btn" data-v="light">Light</div><div class="em-seg-btn" data-v="dark">Dark</div><div class="em-seg-btn" data-v="black">Black</div><div class="em-seg-btn" data-v="custom">Custom</div></div>
             <div class="em-line"><span class="grow">Panel size (%)</span><div class="em-step" data-scale="-5">-</div><span class="em-num" id="em-scale"></span><div class="em-step" data-scale="5">+</div></div>
+            <div id="em-fit">
+            <div class="em-sec" data-sec="slides"><i></i><span>Slide position</span><b class="grow" id="em-v-slides"></b></div>
+            <div data-body="slides">
+            <div class="em-hint">In metres, remembered for this aircraft. Slides that are out move at once. Both sides move together.</div>
+            <div class="em-chips" id="em-doors"></div>
+            <div class="em-line"><span class="grow">Forward</span><div class="em-step" data-slide="f:-0.1">-</div><span class="em-num" id="em-d-f"></span><div class="em-step" data-slide="f:0.1">+</div></div>
+            <div class="em-line"><span class="grow">Away from the aircraft</span><div class="em-step" data-slide="r:-0.1">-</div><span class="em-num" id="em-d-r"></span><div class="em-step" data-slide="r:0.1">+</div></div>
+            <div class="em-line"><span class="grow">Height</span><div class="em-step" data-slide="h:-0.1">-</div><span class="em-num" id="em-d-h"></span><div class="em-step" data-slide="h:0.1">+</div></div>
+            <div class="em-row hidden" id="em-d-row"><div class="em-btn grow" id="em-d-back">Back to where they were</div></div>
+            </div>
+            <div class="em-sec" data-sec="stairs"><i></i><span>Stairs position</span><b class="grow" id="em-v-stairs"></b></div>
+            <div data-body="stairs">
+            <div class="em-hint">Remembered for this aircraft.</div>
+            <div class="em-line"><span class="grow">Height</span><div class="em-step" data-tune="h:-0.1">-</div><span class="em-num" id="em-t-h"></span><div class="em-step" data-tune="h:0.1">+</div></div>
+            <div class="em-line"><span class="grow">Gap to the door</span><div class="em-step" data-tune="d:-0.1">-</div><span class="em-num" id="em-t-d"></span><div class="em-step" data-tune="d:0.1">+</div></div>
+            <div class="em-line"><span class="grow">Forward</span><div class="em-step" data-tune="f:-0.1">-</div><span class="em-num" id="em-t-f"></span><div class="em-step" data-tune="f:0.1">+</div></div>
+            </div>
+            </div>
             <div id="em-general">
             <div class="em-line" id="em-instant"><span class="grow">Vehicles appear at once</span><div class="em-switch" data-sw="instant"><i></i></div></div>
             <div class="em-line" id="em-sirens"><span class="grow">Sirens</span><div class="em-switch" data-sw="sirens"><i></i></div></div>

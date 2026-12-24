@@ -3,9 +3,11 @@
 # :name when Speaker (flags): text | other wording        flags: worse better hurt end, alone = nobody has to fetch them any more
 #    patient = nobody presses here; after 45 minutes the last answer is taken, not the first
 #    when: 0 at once, 4-9 minutes later, d = once descending or on the ground, l = after landing, p = parked,
-#          v:other = once the aircraft really descends, or ":other" if it does not, b = once the firefighters are back from inside
+#          v:other = once the aircraft really descends, or ":other" if it does not, b = once the firefighters are back from inside,
+#          i = once the engineers have had their look, r = once airport ops are off the runway again, u = at the time that was given as {until}
 # - {places} answer > next:weight, next   +action          places: g o h c r d i p, A = c r d, G = g o h i p
 #    actions: call (the event's vehicles, now or on arrival), call:police=1, evac, alt (list airports), board (firefighters go in with extinguishers),
+#             inspect (engineers and airport ops look at what the story is about), inspect:cockpit, inspect:all, inspect:story,cockpit ... (see companion/survey.py),
 #             later:tree (dispatch comes back with it), course:land or course:continue,
 #             open:simbrief (opens the latest flight plan in the browser; the question stays open, so the target is the place itself)
 # ~better / ~same / ~worse Speaker: text | text           news in between, when asked for or by itself
@@ -404,21 +406,22 @@
 :end_ok 0 Cabin crew (end): Good. I'll tell them it was nothing special. They won't believe me.
 
 [fire] for: fir; Passenger masks dropped; Chemical smell from a bag
-~better Cabin crew: I can breathe again back here, and the panel's cooling down.
-~same Cabin crew: You can still smell it, but there's no flame. | No change. I'm standing here with the extinguisher in my hand.
-~worse Cabin crew: The smoke's back, and it's coming from somewhere else now! | That wall's hot, captain. I can't keep my hand on it.
+~better Cabin crew: I can breathe again back here, and the panel's cooling down. | I can breathe again back here, and the {thing} is cooling down.
+~same Cabin crew: You can still smell it, but there's no flame. | No change. I'm standing here with the extinguisher in my hand. | No change. We're all staring at the {thing}, and it's doing nothing. Which is good.
+~worse Cabin crew: The smoke's back, and it's coming from somewhere else now! | That wall's hot, captain. I can't keep my hand on it. | The {thing} is smoking again! I can hear it crackle!
 ~crisis spreads
 :start
 - Fight it and keep watching > out:3, back
 - {A} Land as soon as possible > soon +call +alt
 - {A} Run the smoke checklist first > smoke
 - {G} Fire crews to the aircraft > crews +call
+- {G} Firefighters on board, with extinguishers > fought:4, reburn +call +board
 - {gohip} Evacuate > evac +evac
-:out 0 Cabin crew (better): It's out! We've got wet towels on it, and I'm checking it every five minutes. | Got it. It's out. My hands are shaking, but it's out.
+:out 0 Cabin crew (better): It's out! We've got wet towels on it, and I'm checking it every five minutes. | Got it. It's out. My hands are shaking, but it's out. | It's out! The {thing} is soaking wet, and so am I. I'm checking it every five minutes.
 - Continue, have it checked on arrival > later +call
 - {A} Land as soon as possible > soon +call +alt
 - {G} Fire crews to the aircraft > crews +call
-:back 0 Cabin crew (worse): It's started again, behind the panel! We've got one extinguisher left, captain.
+:back 0 Cabin crew (worse): It's started again, behind the panel! We've got one extinguisher left, captain. | The {thing} has started again! It's hissing at me, and we've got one extinguisher left, captain.
 - {A} Land as soon as possible > soon +call +alt
 - {A} Use the last extinguisher > gone:2, spreads
 - {G} Fire crews to the aircraft > crews +call
@@ -429,7 +432,7 @@
 :spreads 2-4 Cabin crew (worse hurt): The smoke's getting thicker, and they're coughing. We're moving everybody forward, right now.
 - {A} Land as soon as possible > soon +call +alt
 - {G} Evacuate > evac +evac
-:smoke 2-4 Cabin crew: There's less smoke than before. It could be a fan. It could be a light. I can't tell.
+:smoke 2-4 Cabin crew: There's less smoke than before. It could be a fan. It could be a light. I can't tell. | There's less smoke than before. But the {thing} is still too hot to touch.
 - {A} Land as soon as possible > soon +call +alt
 - Continue, have it checked on arrival > later +call
 :later 6-12 Cabin crew (better): Still nothing. It's cold when I touch it.
@@ -445,15 +448,15 @@
 - Come on board with extinguishers > fought:4, reburn +board
 - Use the camera first > inspect
 - Evacuate > evac +evac
-:inspect 3-6 Fire chief: Found it. It's warm, but it isn't burning. You were lucky.
-- Two of you on board with extinguishers, to be sure > fought +board
+:inspect 3-6 Fire chief: Found it. It's warm, but it isn't burning. You were lucky. | It's the {thing}, all right. It's hot, but it isn't burning. I'd feel a lot better with it out here.
+- Two of you on board with extinguishers, bring it out > fought +board
 - Passengers stay on board > allclear
 - Everybody off, normally > allclear
 - Evacuate > evac +evac
-:fought b Fire chief (better): My two are out, black as chimney sweeps. It's out, and we've opened up everything around it. | One extinguisher, that's all it took. What's left of it is sitting in a bucket out here.
+:fought b Fire chief (better): My two are out, black as chimney sweeps. It's out, and we've opened up everything around it. | One extinguisher, that's all it took. What's left of it is lying out here, in the foam. | We've got the {thing} out. It's on the ground, well away from you, and it can smoke as much as it likes now. | The {thing} is outside now. One of my crew looked at it, shook their head, and gave it another go with the extinguisher.
 - Passengers stay on board > allclear
 - Everybody off, normally > allclear
-:reburn b Fire chief (worse): We had it! Then it came back behind us. It's full of smoke in there now.
+:reburn b Fire chief (worse): We had it! Then it came back behind us. It's full of smoke in there now. | We got the {thing} out, but the seat it was on has caught fire! It's full of smoke in there now.
 - Go in again, with more people > fought +board
 - Everybody off, normally > allclear
 - Evacuate > evac +evac
@@ -554,7 +557,7 @@
 - Send somebody to look again > look
 - Ask maintenance control > mx
 - {A} Land as soon as possible > soon +alt +call
-- {G} Engineer to the aircraft > engineer +call
+- {G} Engineer to the aircraft > engineer +call +inspect
 :watch 6-12 Cabin crew: I'm keeping an eye on it. Both eyes, actually. | We check it every quarter of an hour, and I write it down.
 > same:3, worse
 :look 2-4 Cabin crew: I went back myself and took a photo. It isn't as bad as it sounded. But it's real.
@@ -566,7 +569,7 @@
 :worse 5-10 Cabin crew (worse): It's worse now. The passengers have noticed, and of course they're filming it.
 - {A} Land as soon as possible > soon +alt +call
 - Continue, engineer on arrival > booked +call
-- {G} Engineer to the aircraft > engineer +call
+- {G} Engineer to the aircraft > engineer +call +inspect
 :same 6-12 Cabin crew (better): No change at all. We've put a sticker next to it.
 - Engineer on arrival > booked +call
 - Write it in the log book > logged
@@ -580,6 +583,62 @@
 :repaired 3-7 Engineer (end better): Fixed and signed. One screw. It was one screw.
 :aog 3-7 Engineer (end worse): She's staying here tonight. I'm sorry, I really tried.
 :logged 0 Cabin crew (end): It's in the book. The next crew will be delighted.
+
+[inspect] for:
+~better First officer: The warning went out by itself. It'll be back, they always are. | It looks better than a minute ago. I don't trust it, but it looks better.
+~same First officer: No change. Same warning, same colour. | Still there. I've tapped on it twice, that's all I'm allowed to do.
+~worse First officer: Now there's a second warning under the first one. | It's getting worse while we're talking about it.
+~settled fixed allowed grounded towed logged
+:start
+- Engineers and airport ops, have a look at it, please > outside +call +inspect
+- All the way round, and one of you up to the cockpit > round +call +inspect:all,cockpit
+- Ask maintenance control first > mx
+- Reset it once > reset
+:outside 0 Airport operations: Copied, captain. We're bringing two engineers. Brakes on and engines off, please, then we'll come close. | We're on our way, with the engineers and a big lamp. They only go near her when the engines are off.
+> found:3, nothing:2, bad:2
+:round 0 Airport operations: The full tour, copied. Two of them walk round her, and two come up the stairs to you. | All the way round, copied. And somebody comes up to see your screens. Please leave the seat for them.
+> found:3, nothing:2, bad:2
+:found i Engineer: Found it, captain. One fitting has come loose, that's all. Ten minutes, and a new seal. | We know what it is. It's one worn part, and we've got a new one in the van.
+- Good, fix it, please > fixed:4, stubborn
+- Can we go like this? > allowed:2, grounded
+- Come up and explain it to me > shown +inspect:cockpit
+:nothing i Engineer (better): We've looked at everything twice. She's clean, dry and straight. I think it's only a sensor. | Nothing, captain. Whatever it was, it isn't out here. I'd say it's the sensor, not the aircraft.
+- Change the sensor > fixed:4, stubborn
+- Then have a look at my screens, too > shown +inspect:cockpit
+- {goh} Then we go, and we write it down > allowed
+- {ip} Then that's all for today > logged
+:bad i Engineer (worse): Captain, it's more than we thought. I can see daylight where I shouldn't. She isn't flying like this. | That's not a small one, I'm afraid. I've taken photos for you, and you won't like them.
+- How long will it take? > grounded
+- Look at the rest of her as well > rest +inspect:all
+- {oi} Then get us a tug, please > towed
+- {gp} Try to fix it here > stubborn:2, fixed
+:rest i Engineer: The rest of her's in good shape. It's only that one place. But that's the one that counts.
+- How long will it take? > grounded
+- Try to fix it here > stubborn:2, fixed
+- {oi} Then get us a tug, please > towed
+:shown i Engineer: See that line on the screen? That's all it is. The computer remembers something that's over. We can clear it from down there. | Nice office you've got. I've read the fault memory, and it says the same as my eyes did.
+- Clear it, and fix what you found > fixed:4, stubborn
+- We leave it like this, and write it down > logged
+:mx 1-3 Maintenance: We see the same warning on our side. It's a sensor, or it's real. Somebody's got to go and look. | That one again? Don't reset it five times, please. Let somebody look at it first.
+- Engineers and airport ops, have a look at it, please > outside +call +inspect
+- All the way round, and one of you up to the cockpit > round +call +inspect:all,cockpit
+- Reset it once > reset
+:reset 1-2 First officer: Off. Five seconds. And on again.
+> gone, back:3
+:gone 0 First officer (better): It's gone! But I'd still feel better if somebody had a look.
+- Yes, let them have a look > outside +call +inspect
+- No, that was all > logged
+:back 0 First officer (worse): It's back. And it's brought a friend.
+- Engineers and airport ops, have a look at it, please > outside +call +inspect
+- All the way round, and one of you up to the cockpit > round +call +inspect:all,cockpit
+:fixed 4-8 Engineer (end better): Done, tested and signed. And the old part goes into my collection. | All done, captain. We've tried it three times, and it worked three times.
+:stubborn 4-8 Engineer (worse): It won't come off. I need a bigger tool, and that one's in the hangar.
+- Get it, we'll wait > fixed:3, grounded
+- Then she stays here > grounded
+:allowed 1-2 Maintenance (end): You can go like that, by the book, for three days. It's in the log, and we'll do it tonight.
+:grounded 2-4 Maintenance (end worse): She stays here tonight, I'm sorry. The part's coming on the first flight in the morning.
+:towed 2-4 Airport operations (end): The tug's on its way. Keep the brakes on until they've got hold of you.
+:logged 0 First officer (end): It's in the log. The next crew gets a good story to read.
 
 [animal] for: ; Snake in a backpack; Scorpion in the cabin; Cat on the loose; Dog having a fit; Bees on the wing; Animal on the taxiway
 ~better Cabin crew: Something moved under row {row}. At least now we know where to look.
@@ -2494,6 +2553,44 @@
 :noother 0 Ground control: Not right now. It all goes through there.
 - We wait > work
 - Tell the passengers > told
+
+[sweep] for:
+~better Ground control: They're quicker than planned. | They're on the last bit already.
+~same Ground control: They're still out there, driving up and down. | Nothing new yet. They look at every metre of it.
+~worse Ground control: They want to go over one part of it a second time. | They've stopped again. That's never a good sign.
+:start
+- We wait, keep us informed > work
+- What are they looking for? > what
+- {g} We stay at the gate until then > work
+- Tell the passengers > told
+:what 0 Ground control: Anything that doesn't belong there. You'd be surprised how much a small piece of metal can do to an engine. | Things that fell off, things that flew in, and things that walked in.
+- Thank you, we wait > work
+- Rather them than me > work
+:told 0 Purser: They took it well. The ones on the right-hand side are all looking for the yellow car now. | Done. Somebody asked if it's lost property, and whether they can have it back.
+> work
+:work r Ground control: I've got airport ops on the radio. They've found {found}. | They're off the runway now. They've found {found}.
+> open
+:open 0 Ground control (end better): So the runway's open again. Thank you for your patience. | That's it, it's all yours again. Call me when you're ready.
+
+[swept] for:
+~better Dispatch: One half of it is done already. | They're on their last run, I hear.
+~same Dispatch: No change. Their notice still says {until}. | The cars are still out on the runway. The others are holding, too.
+~worse Dispatch: They've picked up a few pieces, and now they're looking for the rest. | They've sent a second car out there.
+:start
+- Thank you, keep us informed > wait
+- Slow down, we have time > wait
+- Hold if it is still closed when we get there > wait
+- Look at other airports > look +alt
+:look 0 Dispatch: I'm sending you what's open around there. I don't think you'll need it.
+- Continue, and hold if we have to > wait
+- We divert now > divert +course:land
+:wait u Dispatch: I've got their duty officer on the other line.
+> open:4, longer
+:open 0 Dispatch (end better): Good news, they've finished on time. The runway at {dest} is open again! | They're done, and {dest} is taking arrivals again. Enjoy the landing!
+:longer 0 Dispatch (worse): They need a few more minutes for the last part of it.
+> late
+:late 4-8 Dispatch (end better): Now it's really open. You're clear to go there, as far as I'm concerned.
+:divert 0 Dispatch (end): Understood. I'll tell everybody, and sort out the rest.
 
 [closed] for:
 ~better Dispatch: They've opened half of it already! | They've called the first one in.

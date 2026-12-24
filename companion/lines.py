@@ -69,9 +69,18 @@ class Lines:
     # ------------------------------------------------ where to stand
     def room(self, q):
         """Metres from somebody on foot to the aircraft. Under the wings of an airliner there is room to stand."""
+        return min(geo.poly_dist(q, h) for h in self.walls())
+
+    def walls(self):
+        """What the outline of the aircraft is for people on foot. It is asked for many times in a row and hardly ever changes."""
         c = self.e.craft
-        high = min(v[3] for k, v in c.targets().items() if k in ("wing_l", "wing_r"))
-        return min(geo.poly_dist(q, h) for i, h in enumerate(c.hull) if i not in ((1, 2) if high > 2.3 and c.sill > 2.2 else ()))
+        key = id(c.hull), id(c.hull[1]), len(c.hull), round(c.sill, 2)
+        if getattr(self, "walls_of", None) != key:
+            new, old = c.walls(), getattr(self, "known", ())
+            self.walls_of = key
+            if len(new) != len(old) or any(a is not b for a, b in zip(new, old)):              # the aircraft only settled a little: the map stays as it is
+                self.known = new
+        return self.known
 
     def look(self, u, key, aim, th, size):
         """(side of the truck, its outlet, where one takes the hose out, where one sprays from), or None."""
@@ -202,10 +211,9 @@ class Lines:
     def ground(self):
         """The map for people on foot, without the wings of an airliner: there is room under them."""
         c = self.e.craft
-        if getattr(self, "of", None) != (id(c.hull), id(c.hull[1]), len(c.hull)):
-            high = min(v[3] for k, v in c.targets().items() if k in ("wing_l", "wing_r")) > 2.3
-            self.map = Ground(SimpleNamespace(tail=c.tail, nose=c.nose, span=c.span, width=c.width, hull=[h for i, h in enumerate(c.hull) if i not in ((1, 2) if high else ())]))
-            self.of = id(c.hull), id(c.hull[1]), len(c.hull)
+        shape = self.walls()
+        if getattr(self, "of", None) is not shape:
+            self.of, self.map = shape, Ground(SimpleNamespace(tail=c.tail, nose=c.nose, span=c.span, width=c.width, hull=shape))
         return self.map
 
     def path(self, u, a, b, strict=True):
@@ -377,4 +385,10 @@ class Lines:
                 self.spray(x)
             if x.jet:
                 t = e.clock * 1.3 + x.jet.id
-                x.jet.hdg, x.jet.pitch = (x.jet.base[0] + 1.1 * math.sin(t * 0.8) + 0.4 * math.sin(t * 2.1)) % 360, x.jet.base[1] + 0.6 * math.sin(t * 1.1)
+                h, pitch = x.jet.base
+                if x.foam and x.key and not x.key.startswith("wing"):           # over the ground, to and fro, as far as the hands turn
+                    d = max(3.0, geo.dist(x.jet.pos, x.aim))
+                    side, up = e.fires.cover(x.key, t)
+                    h += max(-15.0, min(15.0, math.degrees(math.atan2(side, d))))
+                    pitch = -math.degrees(math.atan2(min(up, x.th + 1.2) - x.jet.h, d))
+                x.jet.hdg, x.jet.pitch = (h + 1.1 * math.sin(t * 0.8) + 0.4 * math.sin(t * 2.1)) % 360, pitch + 0.6 * math.sin(t * 1.1)

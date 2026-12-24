@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{07b95e18-1b72-5566-8ae9-42f5d4bf7035}">
+	<LODS>
+		<LOD minSize="0.4" ModelFile="wetb18.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_Grow"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Grow</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) (A:WAGON FRONT LINK ORIENTATION, number) 100 / flr 100 * - 100 min 0 max</ANIM_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

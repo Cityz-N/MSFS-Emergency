@@ -3,7 +3,7 @@
 A fire grows, burns until water has been on it for a while, and then steams for a moment. What it looks like is made by build/fire.py;
 here is only where it burns, how big it is, and when it is out. Fuel that leaks out of a wing is one of them (kind "fuel"): its puddle grows until
 foam covers it, then the leak is closed. In the air all this is only shown while that is switched on: see fly(). Smoke on board (kind "inside")
-is seen from outside only where a door is open, until firefighters went in and put the fire out."""
+is seen from outside only where a door is open, until firefighters went in and put the fire out; inside there is a little of it in the aisle, see cabin.py."""
 from __future__ import annotations
 
 import json
@@ -68,6 +68,7 @@ class Fire:
         self.pool, self.flow = None, 0.0        # fuel: where its puddle is, and how strongly it runs
         self.covered, self.closes = None, CLOSES        # seconds since the foam covers it; how long it takes until somebody closed it
         self.team = None                # the hazmat truck whose crew is at it
+        self.crew = False               # smoke that is only there because firefighters went on board
         self.want, self.vents, self.doors = 1.0, (1.0, 0.0), {}         # smoke on board: how thick it gets, where it comes out, {door: [how much, place]}
         self.objs = {}
 
@@ -84,6 +85,18 @@ class Fires:
     def foams(self, key):
         """Burning or leaking fuel gets foam, everything else water."""
         return key.startswith(("leak", "gnd", "wing"))
+
+    def cover(self, key, t):
+        """Foam has to lie on all of it: (metres to the side of the middle, height above the ground) that is aimed at, at the moment t. Mostly it sweeps over
+        the ground, and every now and then it goes up to where the fuel runs out, or to the wing that burns."""
+        f, targets = self.all.get(key), self.e.craft.targets()
+        size = (f.size * (max(0.25, f.level) ** 0.5 if f.kind == "fuel" else 1.0)) if f else self.e.craft.fire_size(key)
+        top = targets["wing" + key[4:]][3] if key[:4] in ("leak", "wing") and "wing" + key[4:] in targets else 0.3
+        top = top if key.startswith("wing") else max(0.3, top * 0.62)            # under the wing, not over it
+        a = math.sin(2 * math.pi * t / 19) + (0.55 if key.startswith("wing") else -0.15)
+        up = max(0.0, min(1.0, 0.5 + a * 1.6))
+        up = up * up * (3 - 2 * up)
+        return size * 0.36 * math.sin(2 * math.pi * t / 8.5) * (1 - 0.75 * up), 0.15 + (top - 0.15) * up
 
     def outside(self):
         """Those with a place that can be pointed at."""
@@ -136,6 +149,23 @@ class Fires:
             f = self.all["cabin"] = Fire("cabin", "Smoke on board", 1.0, "inside", None, event)
         f.want, f.vents = share, vents
         return True
+
+    def for_crew(self):
+        """Firefighters go on board, so there is something to be found there: its smoke comes out of the door that they open."""
+        f = self.all.get("cabin")
+        if not self.e.config.get("flames", True) or f and f.out is None and not f.fades:
+            return
+        if f:                               # it was out, and it still smells
+            f.out, f.fades, f.want, f.event = None, False, max(0.5, f.want), None
+        elif not self.smoke_inside(0.65, (1.0, 1.0) if self.e.craft.freighter else (1.0, 0.0)):
+            return
+        self.all["cabin"].crew = True
+
+    def crew_gone(self):
+        """They turned back: smoke that was only there for them thins out."""
+        f = self.all.get("cabin")
+        if f and f.crew and f.out is None:
+            f.fades = True
 
     def fought(self):
         """Firefighters inside have found it."""
@@ -378,8 +408,13 @@ class Fires:
             if d[0] <= 0.0:
                 del f.doors[k]
         most = sorted((k for k in f.doors if f.vents[f.doors[k][1][3]] > 0), key=lambda k: (-f.vents[f.doors[k][1][3]], -f.doors[k][0]))[:DOORS]
-        for k in set(f.objs) - set(most):
+        within = e.cabin.smoke() if f.vents[0] > 0 else []          # and a little of it in the cabin itself
+        for k in set(f.objs) - set(most) - {q[0] for q in within}:
             f.objs.pop(k).dead = True
+        for k, p, h, level, along in within:
+            self.put(f, k, "MX Smoke Cabin", p, h, along, 99.0 * min(1.0, f.level * f.vents[0]) * (1.0 if k == "in 0" else 0.8))
+            if k in f.objs:
+                f.objs[k].alt = level
         for k in most:
             how, (fwd, right, sill, cargo) = f.doors[k]
             side = 1 if right > 0 else -1

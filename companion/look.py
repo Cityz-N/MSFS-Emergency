@@ -4,8 +4,8 @@ from __future__ import annotations
 import re
 
 COLOURS = ("bg", "bg2", "box", "accent", "text", "icon_bg", "icon_fg")
-NUMBERS = {"alpha": (0.05, 1.0), "box_alpha": (0.05, 1.0), "icon_idle": (0.05, 1.0), "grad_dir": (0, 360), "grad_size": (0, 100)}
-REST = {"grad": False, "grad_dir": 160, "grad_size": 100, "icon_idle": 0.12}
+NUMBERS = {"alpha": (0.05, 1.0), "box_alpha": (0.05, 1.0), "icon_alpha": (0.0, 1.0), "icon_idle": (0.05, 1.0), "grad_dir": (0, 360), "grad_size": (0, 100)}
+REST = {"grad": False, "grad_dir": 160, "grad_size": 100, "icon_alpha": 1.0, "icon_idle": 0.12}         # icon_alpha: only what is behind the symbol, so that it never disappears
 THEMES = {
     "dark": {"bg": "#050e17", "bg2": "#16406e", "box": "#0b1826", "accent": "#96aaff", "text": "#e6e9f0", "icon_bg": "#0b1826", "icon_fg": "#96aaff", "alpha": 0.94, "box_alpha": 1.0},
     "black": {"bg": "#000000", "bg2": "#3a3a3a", "box": "#0e0e0e", "accent": "#96aaff", "text": "#e6e9f0", "icon_bg": "#0e0e0e", "icon_fg": "#96aaff", "alpha": 0.94, "box_alpha": 1.0},

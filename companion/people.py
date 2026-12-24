@@ -18,8 +18,10 @@ class Obj:
         self.h, self.pitch, self.bank, self.state, self.frame, self.speed = h, 0.0, 0.0, state, None, 0.0
         self.sim_id = None          # set by the driver once the sim has created it
         self.failed = False
+        self.on = None              # inside a vehicle, this one: h is above the ground where that one stands
         self.fly = None             # a helicopter: h is above the ground under it ("own") or around the aircraft ("round"), smoothed over hills
         self.dead = False
+        self.ahead, self.flip = 0.0, False      # the simulator's own tug: its model's origin is that far ahead of its middle; it also drives with its other end first
 
 
 class Person:
@@ -28,13 +30,18 @@ class Person:
     def __init__(self, title, at, hdg, walk=1.0, stand=0.0, speed=1.35, frames=None, idle=None):
         self.obj = Obj(title, at[:2], hdg, at[2] if len(at) > 2 else 0.0, stand)
         self.walk, self.stand, self.speed, self.frames, self.idle = walk, stand, speed, frames, idle
-        self.way, self.done, self.load, self.climb = [], None, 0, 0.0
+        self.way, self.done, self.climb = [], None, 0.0
+        self.load = int(title.startswith(("MX Engineer", "MX Ops")))         # what they carry; the maintenance crew has its torches in the hand by day too
+        self.twin = None            # the same passenger sitting: (title, frame, where the back is, how high the seat and the head are), see Unit.take_in
         self.prop = False           # a thing that stands there, not somebody
+        self.hold = False           # lets a vehicle pass, see Engine.let_pass
         self.wait = 0.0             # seconds until anybody sees them: still inside, the door is just opening
         self.face = None            # where to look once they stand
         self.shift = (Obj.n * 37 % 9) / 20          # shifts the movement, so that two of them never walk in step; the model reads it behind the comma
         if frames:
             self.obj.frame = float((idle or frames)[0])
+        else:
+            self.obj.state = stand + 10 * self.load
 
     def go(self, way, done=None):
         self.way, self.done = [w if len(w) > 2 else (*w, 0.0) for w in way], done
@@ -44,6 +51,9 @@ class Person:
             self.wait -= dt
             return
         o = self.obj
+        if self.hold and self.way and not self.frames:
+            o.state = self.stand + 10 * self.load + self.shift
+            return
         move = self.speed * dt
         while self.way and move > 0:
             x, y, h = self.way[0]
@@ -83,6 +93,10 @@ class Stretcher(Person):
 
     def __init__(self, at, hdg, speed=1.2):
         super().__init__("MX Medics", at, hdg, speed=speed)
+        self.low, self.up, self.trail = self.obj.h, 0.0, [(*self.obj.pos, self.obj.h)]
+
+    def turn_round(self):
+        """In the cabin it is level all around: what was behind it is ahead of it now."""
         self.low, self.up, self.trail = self.obj.h, 0.0, [(*self.obj.pos, self.obj.h)]
 
     def behind(self, far):

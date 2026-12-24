@@ -16,6 +16,9 @@ import time
 from pathlib import Path
 
 import geo
+import items
+import runway
+import survey
 
 DATA = Path(__file__).resolve().parent / "data" / "scenarios.txt"
 TALK = DATA.with_name("dialogues.txt")
@@ -40,7 +43,7 @@ CATS = {
 }
 # Passenger and cargo flights. A story marked P in its places is for passenger flights only, F for cargo flights only. Unmarked stories
 # go on cargo flights only if nothing in them needs passengers, and their conversation is one of these (answers in them can be marked too).
-CARGO_TREES = {"engine", "apufire", "gear", "flaps", "radio", "systems", "spill", "fo_minor", "newroute", "deice", "company", "reroute", "cg_ill", "cg_smoke", "cg_load", "cg_dgr",
+CARGO_TREES = {"inspect", "engine", "apufire", "gear", "flaps", "radio", "systems", "spill", "fo_minor", "newroute", "deice", "company", "reroute", "cg_ill", "cg_smoke", "cg_load", "cg_dgr",
                "cg_live", "cg_cool", "cg_door", "cg_paper"}
 PAX_ONLY = re.compile(r"(?i)\{(who|seat|row)\}|passenger|cabin|purser|boarding|galley|aisle|meal|toilet|lavator|overhead|\bbins?\b|trolley|jetway|baby|child|infant|business class|economy")
 PAX_TALK = {"x_windows", "x_connect", "x_family", "x_details", "f_call", "f_patient", "f_police", "f_hours", "f_crewtalk", "f_bill", "f_thanks", "f_count"}
@@ -240,6 +243,8 @@ class Director:
         self.phase = Phase()
         self.met = set()                        # who came by already during this evacuation
         self.aboard = None                      # firefighters in the aircraft: "busy", "done", or nobody is seen
+        self.looked = None                      # engineers who look at the aircraft: the same
+        self.swept = None                       # airport ops on the runway: "busy", "done", "broken" off for the pilot, or nobody is seen
         self.s = {"hours": 0.0, "since": 0.0, "dice": None, "count": 0, "seen": {}, "rate": "normal", "pct": 12, "flight": "auto", "planned": [], "active": None, "calm": None, "max3": 1, "grave": {"n": 0, "flown": False, "at": 0.0}, "later": [], "off_phases": "", "off_cats": [], "off_sev": [], "born": time.time()}
         old = []
         if path and Path(path).exists():
@@ -469,12 +474,29 @@ class Director:
         """Not at this height: flaps and wheels belong to the first and last part of a flight, losing the pressure to high altitudes."""
         if x["tree"] == "apufire" and not (self.plan or {}).get("apu", True):       # nothing to burn there
             return False
+        if x["tree"] == "swept" and self.phase.cur != "d":      # closed for half an hour, hours before the arrival: nobody would care
+            left = self.eta()
+            return left is not None and left < 50
         agl = (self.ac or {}).get("agl")
         if agl is None or self.ac_ground():
             return True
         if x["tree"] == "pressure":
             return agl > 14000
         return agl < 13000 or "r" in x["ph"] or not (x["tree"] in ("gear", "flaps", "tyre") or "take-off" in x["title"])
+
+    def eta(self):
+        """Minutes to the destination, or None."""
+        ac, to = self.ac or {}, (self.plan or {}).get("dest_pos")
+        if not to or ac.get("ground", True) or ac.get("gs", 0) < 80 or ac.get("lat") is None:
+            return None
+        return math.hypot(*geo.Frame(ac["lat"], ac["lon"]).xy(*to)) / (ac["gs"] * 0.5144) / 60 * 1.15
+
+    def clock(self, minutes):
+        """("1435Z", seconds until then): about that many minutes from now, by the clock of the simulator."""
+        now = (self.ac or {}).get("zulu")
+        now = (time.time() if now is None else now) % 86400 / 60
+        end = math.ceil((now + minutes) / 5) * 5
+        return f"{end // 60 % 24:02d}{end % 60:02d}Z", (end - now) * 60
 
     def words(self):
         r = self.rng
@@ -513,31 +535,39 @@ class Director:
         sender = x.get("by") or sender
         if self.cargo and sender == "Cabin crew":
             sender = "First officer"
-        w = {**self.words(), **(words or {}), "what": (words or {}).get("what") or x["title"]}
+        tree = self.tree_of(x)
+        left = self.eta() if tree == "swept" else None
+        until, lasts = self.clock(self.rng.choice((12, 15)) if tree == "sweep" else min(self.rng.choice((10, 15, 20, 25)), max(8.0, (left or 99) - 4)))
+        finds = runway.find(x["title"] + " " + x["text"], self.rng)
+        w = {"until": until, "found": finds[0], **self.words(), **(words or {}), "what": (words or {}).get("what") or x["title"]}
         p_eng = int((self.plan or {}).get("engines") or 2)
         count = 0
         if who and who != "fire" and ("{who}" in x["text"] or x["cat"] in ("med", "inj", "unr")):
             count = min(4, w["n"]) if "{n} passengers" in x["text"] else 2 if "Two " in x["text"] else 1
         if x["cat"] == "crw" and not CREW_ILL.search(x["title"] + " " + x["text"]):
             units, who, count = {}, "", 0
-        if x.get("tree") in ("reroute", "newroute", "coffee"):
+        if x.get("tree") in ("reroute", "newroute", "coffee", "sweep"):        # airport ops are on their way to the runway already
             units = {}
         if x["cat"] in ("tec", "avi") and x["sev"] < 3 and self.last in "gp":           # at the stand somebody has to look at it, nobody has to put it out
             units = {"engineer": 1} if x["cat"] == "tec" else {"engineer": 1, "command": 1}
+        if self.tree_of(x) == "inspect":                # nobody has to be saved: they look at it, wherever it stands
+            units = {"engineer": 1, "ops": 1}
         if self.tree_of(x) == "spill":                  # foam, somebody to close it, and somebody to look at it afterwards
             units = {"crash": 2 if x["sev"] == 3 else 1, "hazmat": 1, "engineer": 1}
         elif units and HAZMAT.search(x["title"]):
             units = {**units, "hazmat": 1}
+        thing = items.find(x["cat"], x["title"] + " " + x["text"])            # what firefighters can carry out, and what the others call it
+        if thing:
+            w["thing"] = thing[0]
         raw = x["title"] + " " + x["text"]              # on which side of the aircraft it is, if the story says so
         sided = w["side"] if "{side}" in raw else ("left" if w["eng"] <= max(2, p_eng) / 2 else "right") if "{eng}" in raw else ""
         lying = x["cat"] == "inj" and set(x["ph"]) <= set("gp") and not INDOORS.search(x["title"] + " " + x["text"])
-        tree = self.tree_of(x)
         carry = who == "medic" and bool(count) and not lying and tree != "birth" and (x["sev"] == 3 or bool(CARRIED.search(raw)))
         p = self.plan or {}
         e = {"n": s["count"] + 1, "id": x["id"], "cat": x["cat"], "kind": name, "from": sender, "sev": x["sev"], "title": self.fill(x["title"], w), "text": self.fill(x["text"], w),
              "ph": x["ph"], "units": units, "spot": x.get("spot", ""), "burns": x["cat"] == "fir" or bool(BURNING.search(x["title"])), "at": None, "time": time.time(), "words": w, "sided": sided, "age": 0.0, "asked": False, "alternates": [],
              "off": {"who": who if count else "", "count": count, "how": "ground" if lying and count else "stretcher" if carry or x["sev"] == 3 and who == "medic" else "walk", "carry": carry},
-             "tree": tree, "node": "start", "talk": [], "left": PATIENCE[x["sev"]], "wait": None, "end": "", "hurt": 0, "note": "",
+             "until": lasts, "sweep": "asked" if tree == "sweep" else "", "finds": finds, "thing": thing, "carried": False, "tree": tree, "node": "start", "talk": [], "left": PATIENCE[x["sev"]], "wait": None, "end": "", "hurt": 0, "note": "",
              "stack": [], "course": "", "mood": max(-1.0, min(1.0, self.rng.gauss(0, 0.45))), "trend": "", "worst": x["sev"], "turns": [0, 0], "used": [], "asides": 0, "still": 0.0,
              "news": self.rng.uniform(*NEWS[x["sev"]]), "ping": None, "quiet": 0.0, "asked_news": 0, "hurried": False, "crisis": False, "place": self.last, "path": ["start"],
              "flight": f"{p.get('origin') or '?'} - {p.get('dest') or '?'}" if p.get("origin") or p.get("dest") else ""}
@@ -635,6 +665,8 @@ class Director:
                 a["course"] = act[8:]
             elif act == "+board":
                 a["board"] = "asked"                # see run.py: they go in as soon as the aircraft stands
+            elif act.startswith("+inspect"):        # engineers and airport ops look at it: at what the answer names, or at what the story is about
+                a["inspect"] = (act[9:].replace(",", " ") or "story").replace("story", survey.guess(a["title"] + " " + a["text"]))
             elif act == "+alt" and not self.ac_ground():
                 a["alternates"] = a["alternates"] or self.where(a["cat"] == "dst")
             elif act.startswith("+call") or act == "+evac":
@@ -684,8 +716,10 @@ class Director:
             a["wait"] = {"for": w}
         elif w[0] == "v":
             a["wait"] = {"for": "v", "left": 150.0, "else": w[2:]}
-        elif w == "b":
-            a["wait"] = {"for": "b", "left": self.rng.uniform(150, 300), "long": 0.0}
+        elif w in "bi":
+            a["wait"] = {"for": w, "left": self.rng.uniform(150, 300), "long": 0.0}
+        elif w in "ru":                         # until the time that was given, or until airport ops are off the runway
+            a["wait"] = {"for": w, "left": max(20.0, a.get("until", 300.0) - a["age"]), "long": 0.0}
         else:
             lo, hi = w.split("-")
             a["wait"] = {"for": "time", "left": 60 * self.rng.uniform(float(lo), float(hi))}
@@ -704,13 +738,18 @@ class Director:
             a["sev"], a["trend"] = max(1, a["sev"] - 1), "better"
             a["turns"][0] += 1
 
+    def apt(self, texts):
+        """Those that go with this story: what names the thing that burns, if there is one."""
+        named = [t for t in texts if "{thing}" in (t if isinstance(t, str) else t[1])]
+        return named if named and "thing" in self.s["active"]["words"] else [t for t in texts if t not in named]
+
     def arrive(self):
         """The next line is spoken."""
         a = self.s["active"]
         n = self.trees[a["tree"]][a["node"]]
         a["wait"], a["hurried"], a["quiet"], a["ping"] = None, False, 0.0, None
         bad = 1 if "worse" in n["flags"] else -1 if "better" in n["flags"] else 0
-        self.say(n["by"], self.rng.choice(n["text"]), worse=0 if a["stack"] else bad)
+        self.say(n["by"], self.rng.choice(self.apt(n["text"])), worse=0 if a["stack"] else bad)
         if not a["stack"] and a["tree"][:2] != "f_":
             self.turn(a, bad)
         a["left"] = self.patience()
@@ -761,10 +800,12 @@ class Director:
             a["path"].append(ex["crisis"])
             self.arrive()
             return
-        fresh = [x for x in ex[kind] if x[1] not in a["used"]]
+        def new(kind):
+            return [x for x in self.apt(ex[kind]) if x[1] not in a["used"]] or [x for x in ex[kind] if "{thing}" not in x[1] and x[1] not in a["used"]]
+        fresh = new(kind)
         if not fresh and kind != "same":
-            kind, fresh = "same", [x for x in ex["same"] if x[1] not in a["used"]]
-        by, text = self.rng.choice(fresh or ex["same"])
+            kind, fresh = "same", new("same")
+        by, text = self.rng.choice(fresh or self.apt(ex["same"]))
         a["used"].append(text)
         self.say(by, text, worse={"better": -1, "same": 0, "worse": 1}[kind])
         self.turn(a, {"better": -1, "same": 0, "worse": 1}[kind])
@@ -869,6 +910,12 @@ class Director:
         if not set(a["ph"]) & set(AIR) and ph and ph in AIR:            # a gate story must not follow the aircraft into the air
             self.say(a["from"], "We sorted that out on the ground, before departure.")
             self.finish()
+        elif a["tree"] == "swept" and ph and ph in "ip" and not a["stack"]:
+            self.say(a["from"], "They were off the runway again just before you came in.")
+            self.finish()
+        elif self.swept == "broken" and a["tree"] == "sweep" and not a["stack"]:
+            self.say(a["from"], "The cars have left the runway for you. They'll check the rest of it once you're gone.")
+            self.finish()
         elif w and ph:                                                  # nothing new on short final or during the take-off
             ground = ph in "goh" and not self.phase.flown
             a["quiet"] += dt
@@ -894,10 +941,17 @@ class Director:
                             a["news"] = 1e9
             elif w["for"] == "v" and (self.ac or {}).get("vs", 0) < -1000:
                 self.arrive()
-            elif w["for"] == "b" and self.aboard:           # really on their way: until they are back outside
+            elif w["for"] in "bi" and (self.aboard if w["for"] == "b" else self.looked):           # really on their way: until they are back outside
                 w["long"] += dt
-                if self.aboard == "done" or w["long"] > 900:
-                    self.aboard = None
+                if (self.aboard if w["for"] == "b" else self.looked) == "done" or w["long"] > 900:
+                    if w["for"] == "b":
+                        self.aboard = None
+                    else:
+                        self.looked = None
+                    self.arrive()
+            elif w["for"] == "r" and self.swept in ("busy", "done"):
+                w["long"] += dt
+                if self.swept == "done" or w["long"] > 1200:
                     self.arrive()
             else:
                 w["left"] -= dt

@@ -79,6 +79,9 @@ CONE = {"A330": 1.1, "A340": 1.4, "A350": 1.3, "A380": 1.8, "A300": 0.8, "A310":
 APU_UP = {"B787": 1.4, "B777": 1.1, "B757": 1.15, "B737": 1.5, "B736": 1.5, "B738": 1.5, "B739": 1.5, "B747": 2.8, "B748": 2.8, "A330": 2.6, "A340": 2.2, "A380": 2.9}
 
 
+HIGH_WING = {"AT7": 2.1, "DH8": 2.3, "BAE146": 2.1}           # the wing is on top of the cabin: metres above its floor
+
+
 def pair(key):
     """(what a place on the aircraft shares its correction with, 1 or -1: which way is outwards). What the pilot moves on one side moves on the other."""
     if key.endswith(("_l", "_r")):
@@ -271,6 +274,7 @@ class Aircraft:
         self.gear = {"L": (-1.2 * k, -lat), "R": (-1.2 * k, lat)}
         self.nose_gear = self.nose - BODY.get(key, (0, self.length * 0.1 if self.length < 22 else 5.1))[1]
         self.right_doors, self.firsts = [], {}        # firsts: side -> the first door there, if known
+        self.props = key in ("AT7", "DH8")
         self.fan_first = False          # GSX names the front of an engine, everybody else about its middle
         self.sure_doors, self.engine_up, self.freighter = [], {}, False        # doors that somebody measured; engine -> (metres above the floor at a door, where that door is), while the ground is not known
         self.stand, self.down, self.normal = None, None, None         # (height of the reference point, nose up) on its wheels, measured; how it lies when not, see lying(); heights on its wheels
@@ -289,6 +293,7 @@ class Aircraft:
         motors: (number, 0 piston, 1 jet, 5 turboprop ..., places of them), as the simulator says; (0, None, []) if it did not."""
         n, kind, _ = motors
         n, prop = n or (1 if self.span < 12.5 else 2), kind in (0, 5) if kind is not None else self.span < 14
+        self.props = self.props or not self.key and prop
         if self.key or self.span > 30 or n > 2:
             return
         if prop and self.span < 22:             # long wings and a short body
@@ -353,9 +358,23 @@ class Aircraft:
                 r = min(1.2, self.span * 0.05) + self.span * 0.012
                 self.hull.append([(fwd + r * 1.8, right - r), (fwd + r * 1.8, right + r), (fwd - r * 1.8, right + r), (fwd - r * 1.8, right - r)])
 
+    def intake(self, n):
+        """How far ahead the front of engine n is. Engines at the tail, or without an outline of their own: a little ahead of their middle."""
+        f, r, _ = self.engines[n - 1]
+        own = [h for h in self.hull[3:] if geo.poly_dist((f, r), h) < 0.5]
+        return max(p[0] for p in own[0]) if own else f + self.fire_size("eng") * 0.8
+
     def clearance(self, p):
         """Metres from a point (forward, right) to the aircraft."""
         return min(geo.poly_dist(p, h) for h in self.hull)
+
+    def walls(self):
+        """The outlines that nobody on foot gets through, the fuselage first. Under the wings and the tailplane of an airliner there is room to stand, and
+        under engines that hang as high as those of a turboprop."""
+        t = self.targets()
+        high = min(t["wing_l"][3], t["wing_r"][3]) > 2.3 and (self.sill > 2.2 or self.key in HIGH_WING)
+        over = [h for h in self.hull[3:] if any(geo.poly_dist((f, r), h) < 0.5 and up - self.fire_size("eng") / 2 > 1.85 for f, r, up in self.engines)]
+        return [h for i, h in enumerate(self.hull) if not (high and i in (1, 2)) and h not in over]
 
     def within(self, p, margin):
         """clearance(p) < margin, much faster: one metre further is at most one metre more or less, so what is known close by nearly always settles it."""
@@ -691,7 +710,8 @@ class Aircraft:
     def targets(self):
         """id -> (label, forward, right, height)"""
         def over(p):
-            return max(0.4, self.floor(p[0]) + self.roll(p[1])) if self.down else self.floor(p[0])
+            top = HIGH_WING.get(self.key, 0.0)
+            return max(0.4, self.floor(p[0]) + top + self.roll(p[1])) if self.down else self.floor(p[0]) + top
         out = {**{k: (*v, 0.5) for k, v in self.legs.items()},
                "wing_l": ("Left wing", *self.wing_mid[-1], over(self.wing_mid[-1])), "wing_r": ("Right wing", *self.wing_mid[1], over(self.wing_mid[1]))}
         if self.nose_gear is not None:

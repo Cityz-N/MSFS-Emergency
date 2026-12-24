@@ -26,6 +26,12 @@ Life vests on! This way!
 Pull the red handle, then step in!
 Stay low! Lower!
 Forget your bag, take my hand!
+[cabin help]
+I've got you! Up, and run!
+Hands! Give me your hands!
+Straight ahead! To my colleague over there!
+Up you come! Don't stop at the bottom!
+The next one's coming! Move, move!
 [cabin guide]
 Over here! Come to me!
 Follow my voice! That's it!
@@ -58,6 +64,15 @@ Children in the middle, that's where it's warm!
 Look after the person next to you.
 
 # ---------------------------------------------------------------- pilots
+[pilot door]
+Go, go, go! Sit and slide!
+Everything stays here! Just go!
+One after the other! Keep it moving!
+That's it! Straight down, and run!
+[pilot raft]
+Life vest on? Good! Out you go!
+One after the other! Take your time, but don't stop!
+Sit down and shuffle to the end! Make room!
 [pilot wait]
 Is everybody off? > cabin: Everybody, captain. I checked every row.
 How many are we? > cabin: Nearly there, captain. They keep moving about.
@@ -80,6 +95,13 @@ Here I go!
 Whoa!
 Oh no, oh no, oh no!
 Woohoo!
+[folk help]
+Give me your hand!
+Up you get!
+I've got you! This way!
+Keep going, don't stop here!
+Careful! There you go!
+Mind your step. Are you okay? > folk: Yes, yes! Thank you!
 [folk run]
 Come on, keep going!
 This way, this way!
@@ -259,6 +281,12 @@ Check your air. Now check mine.
 [fire back]
 All clear inside.
 It's out. Let's get some air in there.
+[fire thing]
+Got it! Make room, it's still hot!
+Don't touch it. These things can start again.
+Put it down over here, well away from the aircraft.
+Who takes something like that on a plane? > fire: Somebody who's having a very bad day.
+Stand back a bit. Let it cool.
 [fire help]
 This way, folks, follow me.
 Hold on to the rail. That's it.
@@ -297,6 +325,44 @@ Careful, that's still warm.
 Take a photo of this one. They'll never believe us.
 That panel's got to come off.
 Nothing bent. I like that.
+[engineer look]
+Tell the captain that nothing's bent and nothing's loose.
+Somebody write this down, please. > ops: Got it.
+I've seen worse. I've also seen better.
+Here's where it comes from. It's only a fitting.
+[engineer wheel]
+No drips here. Dry as a bone.
+The pads are warm, but they aren't stuck.
+Can you roll her a hand further? No? Fine, I'll crawl.
+Hold the lamp a bit lower, please. > engineer: Like that?
+[engineer up]
+That one's a finger lower than the other side.
+Can you see that screw from where you are? > engineer: Which one? There are hundreds.
+One lamp's gone. I've got a new one in the van.
+It looks fine from here. Let's take a closer look anyway.
+[engineer fan]
+No nicks, no dents. These blades are fine.
+Eighteen, nineteen, twenty... all there. And all straight.
+Shine it in here, please. > engineer: There. Can you see anything?
+Nothing went through this one. Clean as a whistle.
+That's a very clean engine. Somebody looks after it.
+I always count them twice. > engineer: And? Same number?
+[engineer talk]
+So, what do we tell the captain? > engineer: The truth. It's one small part.
+Good. Everybody's seen everything?
+[engineer go]
+Right, up we go. Mind your head at the door.
+Let's see what the captain's got on the screens.
+[engineer back]
+The fault memory's clear again.
+Nice people up there. They offered us coffee.
+[ops look]
+Operations to tower, the engineers are having a look at it now.
+How long do you need? I've got people asking. > engineer: Ten minutes. Then ask me again.
+I'm taking pictures for the report.
+Watch your head under there!
+[ops talk]
+What can I tell the tower? > engineer: Tell them we're nearly done.
 [hazmat idle]
 Readings are normal here.
 Nobody past this line without a suit, please.

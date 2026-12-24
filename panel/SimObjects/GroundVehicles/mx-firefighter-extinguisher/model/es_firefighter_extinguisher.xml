@@ -10,6 +10,15 @@
 		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
 		<Component ID="ES_BOARDS_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_BOARDS</ANIM_NAME><ANIM_LENGTH>486</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 10 % 2.5 &gt; if{ (E:SIMULATION TIME, second) 30 * 120 % 366 + } els{ (A:WAGON FRONT LINK ORIENTATION, number) near 10 % 1.5 &gt; if{ (E:SIMULATION TIME, second) 30 * (A:WAGON FRONT LINK ORIENTATION, number) 450 * + 120 % 236 + } els{ (A:WAGON FRONT LINK ORIENTATION, number) near 10 % 0.5 &gt; if{ (E:SIMULATION TIME, second) 30 * (A:WAGON FRONT LINK ORIENTATION, number) 97 * + 26 % 200 + } els{ (E:SIMULATION TIME, second) 30 * (A:WAGON FRONT LINK ORIENTATION, number) 450 * + 180 % } } }</ANIM_CODE></UseTemplate></Component>
 		<Component ID="ES_AIMS" Node="ES_AIMS"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 10 % 2.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_CARRIES" Node="ES_CARRIES"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 &lt;</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_BRINGS_1" Node="ES_BRINGS_1"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 / flr 1 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_BRINGS_2" Node="ES_BRINGS_2"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 / flr 2 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_BRINGS_3" Node="ES_BRINGS_3"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 / flr 3 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_BRINGS_4" Node="ES_BRINGS_4"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 / flr 4 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_BRINGS_5" Node="ES_BRINGS_5"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 / flr 5 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_BRINGS_6" Node="ES_BRINGS_6"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 / flr 6 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_BRINGS_7" Node="ES_BRINGS_7"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 / flr 7 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_BRINGS_8" Node="ES_BRINGS_8"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 / flr 8 ==</VISIBILITY_CODE></UseTemplate></Component>
 		<Component ID="ES_BOARDS_LAMP_GLASS" Node="ES_BOARDS_LAMP_GLASS"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 60 } els{ 0 }</EMISSIVE_CODE></UseTemplate></Component>
 	</Behaviors>
 </ModelInfo>

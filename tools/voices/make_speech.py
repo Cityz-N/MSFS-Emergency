@@ -14,7 +14,9 @@ from pathlib import Path
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "companion" / "events.py").is_file())
 sys.path.insert(0, str(ROOT / "companion"))
 import events  # noqa: E402
+import items  # noqa: E402
 import pronounce  # noqa: E402
+import runway  # noqa: E402
 import voices  # noqa: E402
 
 PLAN = {"origin": "LFPG", "dest": "EGLL", "alt": "EDDF", "callsign": "AFR1234", "pax": 180, "engines": 4}
@@ -49,13 +51,13 @@ def main():
         d.plan = PLAN
     for x in texts():
         if "{" in x:
-            changing += [d.fill(x, {**d.words(), "what": "chest pain", "near": "LFPG"}) for d in ds]
+            changing += [d.fill(x, {**d.words(), "what": "chest pain", "near": "LFPG", "until": f"{(len(changing) + 7 * i) % 24:02d}{5 * (len(changing) + i) % 60:02d}Z", "found": runway.NAMES[(len(changing) + i) % len(runway.NAMES)], "thing": items.NAMES[(len(changing) + i) % len(items.NAMES)]}) for i, d in enumerate(ds)]
         for s in re.split(r"(?<=[.!?])\s+", x):
             if "{" not in s:
                 fixed += voices.sentences(s)
     fixed = list(dict.fromkeys(fixed))
     more = [s for x in dict.fromkeys(changing) for s in voices.sentences(x) if s not in set(fixed)]
-    extra = [voices.number(n) for n in range(0, 1000)] + voices.NATO + "left right man woman year old hundred thousand point percent".split() + [f for v in events.FIRS.values() for f in v.split(",")]
+    extra = [voices.number(n) for n in range(0, 1000)] + voices.NATO + "left right man woman year old hundred thousand point percent".split() + [f for v in events.FIRS.values() for f in v.split(",")] + items.NAMES + runway.NAMES
     for lang in (voices.US, voices.GB):
         say[lang], votes = {}, collections.defaultdict(collections.Counter)
         for i, s in enumerate(fixed + more + extra):

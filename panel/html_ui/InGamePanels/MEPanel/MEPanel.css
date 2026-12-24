@@ -46,18 +46,35 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-count { position: absolute; right: -0.35em; top: -0.3em; min-width: 1.5em; height: 1.5em; line-height: 1.5em; border-radius: 0.75em; font-size: 0.8em; text-align: center; background-color: #ff8a8a; color: #2a0707; }
 
 /* card */
-#em-card { position: absolute; left: 100px; top: 380px; width: 26em; background-color: var(--bg); border-radius: 1.1em; border: 1px solid var(--rim); pointer-events: auto; overflow: hidden; }
+/* The ground of the card and of the peek is painted by ::before, never by the box itself: MSFS 2024 paints a translucent box with round corners
+   twice if a text in it changes after half a second of rest (measured in the simulator). That left darker patches and made the panel blink. */
+#em-card::before, #em-peek::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: -1; pointer-events: none; border-radius: inherit; background-color: var(--bg); }
+#em-card { position: absolute; left: 100px; top: 380px; width: 27em; border-radius: 1.1em; border: 1px solid var(--rim); pointer-events: auto; overflow: hidden; }
 .em-head { display: flex; align-items: center; padding: 0.6em 0.7em 0.6em 0.9em; background-color: var(--surface); border-bottom: 1px solid var(--line); cursor: move; }
 .em-dot { width: 0.6em; height: 0.6em; border-radius: 50%; background-color: var(--muted); margin-right: 0.5em; flex-shrink: 0; }
 .em-dot.on { background-color: var(--mint); }
 .em-dot.err { background-color: var(--rose); }
 .em-tabs { display: flex; flex-grow: 1; }
-.em-tab { position: relative; padding: 0.35em 0.5em; margin-right: 0.1em; border-radius: 0.6em; color: var(--muted); cursor: pointer; }
+.em-tab { position: relative; padding: 0.35em 0.48em; margin-right: 0.1em; border-radius: 0.6em; color: var(--muted); cursor: pointer; }
 .em-tab:hover { background-color: var(--surface-2); }
 .em-tab.on { background-color: var(--surface-2); color: var(--text); }
 .em-icon-btn { width: 2em; height: 2em; border-radius: 0.6em; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
 .em-icon-btn:hover, .em-icon-btn.on { background-color: var(--surface-2); }
 .em-icon-btn svg { width: 1.2em; height: 1.2em; stroke: var(--muted); stroke-width: 2; fill: none; stroke-linecap: round; }
+.em-icon-btn svg, .em-tab svg { pointer-events: none; }                      /* a press on a line of the symbol is a press on the button */
+.em-tab-ic { display: flex; align-items: center; }
+.em-tab-ic svg { width: 1.2em; height: 1.2em; fill: var(--water); }
+.em-flame { fill: #f2701d; } .em-flame-in { fill: #ffd36b; }
+/* flame, stroke and drop are drawn from 1.5 to 22.5 of 24: one line above, one below */
+.em-tab-ic .em-slash { width: 0.5em; margin: 0 0.1em; fill: none; stroke: var(--muted); stroke-width: 2; }
+.em-tab-ic.on .em-slash { stroke: var(--text); }
+/* where the card opens: the shackle closes when that is locked, as in Clearway */
+#em-lock.on svg { stroke: var(--accent); }
+#em-lock .em-locked { display: none; }
+#em-lock.on .em-locked { display: inline; }
+#em-lock.on .em-unlocked { display: none; }
+#em-fit { margin: 0.5em 0; border-bottom: 1px solid var(--line); }
+#em-fit [data-body] { padding-bottom: 0.4em; }
 .em-status { display: flex; justify-content: space-between; padding: 0.5em 1em; font-size: 0.86em; color: var(--muted); border-bottom: 1px solid var(--line); }
 .em-phase { color: var(--text); }
 .em-notice { margin: 0 0.8em 0.8em; padding: 0.55em 0.8em; border-radius: 0.7em; background-color: var(--accent-soft); color: var(--text); font-size: 0.9em; }
@@ -91,6 +108,13 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-unit.on { border-color: var(--accent); }
 .em-step { width: 1.8em; height: 1.8em; line-height: 1.75em; text-align: center; border-radius: 0.5em; background-color: var(--surface-2); cursor: pointer; flex-shrink: 0; }
 .em-step:hover { background-color: var(--line); }
+.em-keys { display: flex; justify-content: center; margin: 0.45em 0 0; }
+.em-key { width: 3.4em; height: 2.5em; margin: 0 0.23em; border-radius: 0.6em; background-color: var(--surface-2); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.em-key:hover { background-color: var(--line); }
+.em-key svg { width: 1.35em; height: 1.35em; fill: none; stroke: var(--text); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.em-tugpad.off .em-key, .em-tugpad.off .em-btn { opacity: 0.4; }
+#em-tug-2, #em-pk-2 { min-height: 2.8em; line-height: 1.4em; }
+#em-peek .em-key { height: 2.3em; }
 .em-num { min-width: 1.6em; text-align: center; padding: 0 0.2em; }
 .em-line { display: flex; align-items: center; padding: 0.25em 0; font-size: 0.95em; }
 .em-veh { display: flex; align-items: center; font-size: 0.88em; padding: 0.35em 0.2em; border-top: 1px solid var(--line); }
@@ -145,7 +169,7 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 #em-bubble.alert .em-glyph { fill: var(--amber); }
 #em-bubble.alert.s3 { border-color: var(--rose); }
 #em-bubble.alert.s3 .em-glyph { fill: var(--rose); }
-#em-peek { position: absolute; width: 23em; box-sizing: border-box; padding: 0.7em 0.9em 0.8em; background-color: var(--bg); border: 1px solid var(--rim); border-left: 0.25em solid var(--amber);
+#em-peek { position: absolute; width: 23em; box-sizing: border-box; padding: 0.7em 0.9em 0.8em; border: 1px solid var(--rim); border-left: 0.25em solid var(--amber);
   border-radius: 0.9em; pointer-events: auto; cursor: pointer; }
 #em-peek.s3 { border-left-color: var(--rose); }
 #em-peek.s1 { border-left-color: var(--accent); }
@@ -183,7 +207,7 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-first { margin-top: 0; }
 
 /* glass look: light on top of any theme */
-#em-root.glass #em-card::before, #em-root.glass #em-peek::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; border-radius: inherit;
+#em-root.glass #em-card::after, #em-root.glass #em-peek::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; border-radius: inherit;
   background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.07) 30%, rgba(255, 255, 255, 0.02) 58%, rgba(255, 255, 255, 0.09) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 0 2.2em rgba(255, 255, 255, 0.06); }
 #em-root.glass #em-card { border-color: rgba(255, 255, 255, 0.32); border-top-color: rgba(255, 255, 255, 0.8); border-radius: 1.35em; }

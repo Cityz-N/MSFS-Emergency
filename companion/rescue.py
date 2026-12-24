@@ -21,6 +21,8 @@ REACH, FLOOR, STEP = 3.6, 0.62, 0.40    # its after deck, where people come aboa
 CREW = ((-3.15, -0.55, -160.0), (-3.95, 0.50, -200.0))          # its two sailors, as in the model: metres ahead of its middle, to the right, turned to the right
 LOW, HOOK = 18.0, (0.25, 1.46)          # as in the models: skids above the ground while it winches; the cable: ahead and right of its middle
 OUT_THERE = {"engine": 6, "ambulance": 6, "police": 2, "command": 1, "hazmat": 1}         # who comes by road to an evacuation in open country: no airport is near, so everybody comes from town
+AT_HOME = ((250, {"crash": 3, "engine": 2, "ambulance": 4, "police": 2, "command": 1, "ops": 1}), (120, {"crash": 2, "engine": 2, "ambulance": 3, "police": 2, "command": 1, "ops": 1}),
+           (30, {"crash": 2, "engine": 1, "ambulance": 2, "police": 1, "ops": 1}), (0, {"crash": 1, "ambulance": 1, "police": 1}))          # and at an airport, from so many seats on: those who are there already count
 
 
 def approach(value, goal, step):
@@ -233,19 +235,22 @@ class Boat:
 
 
 class Search:
-    """Flies left-hand circles around the aircraft, its searchlight on it."""
+    """Its searchlight on the aircraft, which is always on its left: the first one flies left-hand circles around it, the second one hovers further out on
+    the other side and shifts slowly to and fro. So they never meet, and nobody follows anybody."""
     FAST, SLOW = 38.0, 14.0
+    SWAY, TIME = 26.0, 100.0                                # degrees around the aircraft to either side, and seconds there and back
 
     def __init__(self, team, wait, second=False):
         self.t, self.wait, self.obj, self.phase, self.second = team, wait, None, "waiting", second
         c = team.e.craft
-        self.r = max(78.0, c.length * 0.55 + 52) + 24 * second          # the second one further out, and so 19 m higher: they never meet
-        self.h = self.r * 0.81                              # so that the light, 25 degrees below its own floor, meets the aircraft
+        self.r = max(78.0, c.length * 0.55 + 52) + 36 * second
+        self.h = self.r * (0.466 if second else 0.81)       # so that the light, 25 degrees below its own floor, meets the aircraft: the one that circles leans towards it
         self.v, self.bank, self.aim, self.gone, self.b, self.on = self.FAST, 0.0, 0.0, 0.0, 0.0, 0.0
+        self.hdg, self.off, self.mid, self.come, self.go_, self.out = 0.0, None, 0.0, 0.0, 0.0, 0.0        # off: since when it wants to go home
 
     @property
     def label(self):
-        return {"waiting": "Getting ready", "coming": "On the way", "circling": "Circling, light on you", "leaving": "Going home"}[self.phase]
+        return {"waiting": "Getting ready", "coming": "On the way", "circling": "Hovering, light on you" if self.second else "Circling, light on you", "leaving": "Going home"}[self.phase]
 
     def tick(self, dt):
         e = self.t.e
@@ -253,10 +258,24 @@ class Search:
             self.wait -= dt
             if self.wait > 0:
                 return
-            self.b = (e.hdg + 180 * self.second) % 360      # reaches the circle ahead of the nose, from the right: the pilots see it come. The second one comes from the other side
+            other = next((x for x in self.t.search if x is not self and x.obj and x.phase != "leaving"), None)
+            if self.second:                                 # opposite the place where the first one reaches its circle, and from out there
+                self.b = self.mid = ((other.first if other else e.hdg) + 180 + e.rng.uniform(-20, 20)) % 360
+                self.come = (self.b + e.rng.choice((-1, 1)) * e.rng.uniform(15, 40)) % 360
+                self.hdg = (self.come + 180) % 360
+            else:                                           # reaches the circle more or less ahead of the nose, from the right: the pilots see it come
+                self.b = (other.mid + 180 if other else e.hdg + e.rng.uniform(-45, 45)) % 360
+                self.come, self.hdg = (self.b + 90) % 360, (self.b - 90) % 360
+            self.first = self.b
             self.left, self.phase = 0.0 if e.config["instant"] else 1300.0, "coming"
             self.obj = Obj(SEARCH, e.pos, 0.0, self.h)
             self.obj.fly = "round"
+        if self.off is not None and self.phase == "circling" and self.free_to_go():
+            self.phase = "leaving"
+            self.go_ = max(((self.b + self.t.e.rng.uniform(15, 75)) % 360 for _ in range(6)), key=lambda h: min(30.0, self.t.apart(h))) if self.second else self.hdg
+            self.t.exits.append(self.go_)
+        if self.second:
+            return self.hover(dt)
         o, turning = self.obj, self.phase == "circling"
         if self.phase == "coming":
             self.v = min(self.FAST, math.sqrt(self.SLOW ** 2 + 2 * 1.1 * self.left))
@@ -274,16 +293,63 @@ class Search:
             self.at = geo.step(self.at, self.b - 90, self.v * dt)
             if self.gone > 1600:
                 o.dead = True
-        self.bank = approach(self.bank, math.degrees(math.atan(self.v ** 2 / 9.81 / self.r)) if turning else 0.0, 7 * dt)
-        self.aim = approach(self.aim, 100.0 if turning else 0.0, 30 * dt)
-        o.pos, o.hdg, o.speed = (e.pos[0] + self.at[0], e.pos[1] + self.at[1]), (self.b - 90) % 360, self.v
-        o.bank, o.pitch, o.state, o.h = round(self.bank, 2), 4.0 * min(1.0, max(0.0, self.v - 18) / 20), round(self.aim, 1), self.h + min(40.0, self.gone * 0.08)
+        self.hdg = (self.b - 90) % 360
+        self.show(dt, math.degrees(math.atan(self.v ** 2 / 9.81 / self.r)) if turning else 0.0, turning)
+
+    def hover(self, dt):
+        """The second one: straight to its place, round with the light towards the aircraft, and slowly to and fro."""
+        want, rate = self.hdg, 26.0
+        if self.phase == "coming":
+            self.v = min(self.FAST, 0.5 + math.sqrt(2 * 0.9 * max(0.0, self.left)))
+            self.left -= self.v * dt
+            self.at = geo.step(geo.step((0.0, 0.0), self.b, self.r), self.come, max(0.0, self.left))
+            if self.left <= 0:
+                self.phase = "circling"
+        elif self.phase == "circling":
+            self.on += dt
+            want = (self.b - 90) % 360
+            if abs(geo.turn(self.hdg, want)) < 12 or self.on > 15:          # turned round: from now on it shifts
+                self.gone += dt
+            s = min(1.0, self.gone / 12)
+            self.b = (self.mid + self.SWAY * s * math.sin(2 * math.pi * self.gone / self.TIME)) % 360
+            at = geo.step((0.0, 0.0), self.b, self.r)
+            self.v = geo.dist(self.at, at) / dt if dt > 0 else 0.0
+            self.at = at
+        else:
+            want, rate = self.go_, min(26.0, 460 / max(1.0, self.v))
+            self.v = min(45.0, max(self.v, 0.5) + 2.0 * dt)
+            self.at = geo.step(self.at, self.hdg, self.v * dt)
+            self.out += self.v * dt
+            if self.out > 1600:
+                self.obj.dead = True
+        self.hdg = (self.hdg + max(-rate * dt, min(rate * dt, geo.turn(self.hdg, want)))) % 360
+        self.show(dt, 0.0, self.phase == "circling", min(40.0, self.out * 0.08) if self.phase == "leaving" else 0.0)
+
+    def show(self, dt, bank, on, up=None):
+        e, o = self.t.e, self.obj
+        self.bank = approach(self.bank, bank, 7 * dt)
+        self.aim = approach(self.aim, 100.0 if on else 0.0, 30 * dt)
+        o.pos, o.hdg, o.speed = (e.pos[0] + self.at[0], e.pos[1] + self.at[1]), self.hdg, self.v
+        o.bank, o.pitch, o.state = round(self.bank, 2), 4.0 * min(1.0, max(0.0, self.v - 18) / 20), round(self.aim, 1)
+        o.h = self.h + (min(40.0, self.gone * 0.08) if up is None else up)
+
+    def free_to_go(self):
+        """The one that circles does not fly off through the place of the one that hovers. It is round once in half a minute."""
+        out = self.b - math.degrees(math.acos(min(1.0, self.r / (self.r + 36))))
+        return self.second or self.t.e.clock > self.off + 60 or self.t.apart((self.b - 90) % 360) > 25 and all(abs(geo.turn(out, x.b)) > 32 for x in self.t.search if x.second and x.phase in ("coming", "circling") and x.obj)
 
     def leave(self):
         if not self.obj:
             self.obj = Obj(SEARCH, (0.0, 0.0), 0.0)
             self.obj.dead = True
-        self.phase = "leaving"
+            self.phase = "leaving"
+        elif self.phase == "coming":                        # turns round out there, or goes home from its place
+            if self.left > 500:
+                self.phase, self.go_ = "leaving", (self.come + 25) % 360
+                self.t.exits.append(self.go_)
+            self.off = self.t.e.clock
+        elif self.off is None and self.phase != "leaving":
+            self.off = self.t.e.clock
 
 
 class Medical:
@@ -295,7 +361,9 @@ class Medical:
         self.crew, self.who, self.pct, self.load, self.got, self.v = None, None, 0.0, 0, 0, self.FAST
         self.h, self.at, self.hdg, self.time = self.HIGH, (0.0, 0.0), 0.0, 0.0
         self.hurt = []                                      # those it is here for, see Rescue.medical_people
-        self.goal = self.course = None
+        self.goal = self.course = self.way = self.home = None       # way, home: how it comes and goes, see Rescue.air_way
+        self.come = self.exit = None                        # from which direction, and where to
+        self.bank = self.left = 0.0
 
     @property
     def label(self):
@@ -313,8 +381,9 @@ class Medical:
             self.wait -= dt
             if self.wait > 0:
                 return
+            self.way = Route(t.air_way(self))
+            self.left, self.phase = 0.0 if e.config["instant"] else self.way.length, "coming"
             self.hdg = self.course
-            self.left, self.phase = 0.0 if e.config["instant"] else self.FAR, "coming"
             self.obj = Obj(MEDICAL, self.goal, self.hdg, self.h)
             self.obj.fly = "own"
         o = self.obj
@@ -322,10 +391,10 @@ class Medical:
             want = min(self.FAST, 0.6 + math.sqrt(2 * 0.9 * max(0.0, self.left)))
             self.v = approach(self.v, want, 2.5 * dt)
             self.left = max(0.0, self.left - self.v * dt)
-            self.at = geo.step(self.goal, self.hdg, -self.left)
+            self.at, self.hdg = self.way.pose(self.way.length - self.left, 30.0)
             self.h = LOW + (self.HIGH - LOW) * min(1.0, self.left / 170)
             if self.left <= 0.02:
-                self.v = 0.0
+                self.v, self.hdg, self.at = 0.0, self.course, self.goal
                 self.go("lower", 1)
         elif self.phase == "lower":
             if self.time > 2:
@@ -358,8 +427,11 @@ class Medical:
             self.pct = max(0.0, self.pct - dt * 8)
             self.v = min(42.0, self.v + 2.2 * dt)
             self.h = min(70.0, self.h + 2.0 * dt)
-            self.at = geo.step(self.at, self.hdg, self.v * dt)
-            if geo.dist(self.at, self.goal) > 1600:
+            if self.home is None:                       # its own way out, from wherever it is
+                self.home, self.left = Route(t.air_way(self, True)), 0.0
+            self.left += self.v * dt
+            self.at, self.hdg = self.home.pose(self.left, 30.0)
+            if self.left > 1700:
                 o.dead = True
         if self.phase in ("fetch", "back", "lift") and self.pct > 55:       # out of their way
             self.pct = max(55.0, self.pct - dt * 9)
@@ -367,7 +439,10 @@ class Medical:
             self.crew.obj.dead = True
             self.who = self.crew = None
             self.phase, self.load = "leaving", 0
-        o.pos, o.hdg, o.speed, o.h = self.at, self.hdg % 360, self.v, self.h
+        o.pos, o.speed, o.h = self.at, self.v, self.h
+        lean = geo.turn(o.hdg, self.hdg) / dt if dt > 0 and self.phase in ("coming", "leaving") else 0.0           # degrees a second to the right
+        self.bank = approach(self.bank, -math.degrees(math.atan(math.radians(max(-20.0, min(20.0, lean))) * self.v / 9.81)), 9 * dt)
+        o.hdg, o.bank = self.hdg % 360, round(self.bank, 2)
         o.pitch = round(6.0 * min(1.0, self.v / 30) - 5.0 * (self.phase == "coming" and self.v < 28) * min(1.0, self.v / 8), 1)
         o.state = 60.0 * self.load + round(self.pct / 2, 2)             # as the model reads it
 
@@ -427,6 +502,7 @@ class Rescue:
         self.gap, self.since, self.until, self.over, self.event = 2.5, None, None, None, None
         self.called = False                 # for this evacuation, by itself
         self.text = ""
+        self.exits = []                     # the directions in which helicopters have left
 
     @property
     def on(self):
@@ -462,7 +538,7 @@ class Rescue:
                 self.boats.append(Boat(self, 6.0 + 9.0 * k + e.rng.uniform(0, 4)))
             if n > len(have):
                 new.append(f"{n - len(have)} rescue boats" if n - len(have) > 1 else "a rescue boat")
-        here = [x for x in self.search if x.phase != "leaving"]
+        here = [x for x in self.search if x.phase != "leaving" and x.off is None]
         more = many("search", PAIR, self.pair()) - len(here)
         for k in range(more):
             self.search.append(Search(self, 4.0 + 16.0 * k, any(not x.second for x in here)))
@@ -481,7 +557,7 @@ class Rescue:
 
     def send_home(self, who, i=None):
         """One of them: "search", "medical" (number i, else the last one), "boat" (number i, else the one with the least to do) or "boats"."""
-        e, fly = self.e, [x for x in {"search": self.search, "medical": self.medical}.get(who, ()) if x.phase != "leaving"]
+        e, fly = self.e, [x for x in {"search": self.search, "medical": self.medical}.get(who, ()) if x.phase != "leaving" and getattr(x, "off", None) is None]
         if fly:
             x = next((x for x in fly if getattr(self, who).index(x) == i), fly[-1])
             x.leave()
@@ -541,19 +617,47 @@ class Rescue:
         self.finish()
 
     def by_itself(self):
-        """An evacuation on the water or in open country: they come without being asked, unless that is switched off."""
+        """An evacuation: help comes without being asked, unless that is switched off. On the water boats and helicopters, in open country helicopters and
+        everybody from town, at an airport as many vehicles as such an aircraft needs."""
         e, ev = self.e, self.e.evac
-        if not ev.on:
+        if not ev.on or ev.packing:
             self.since, self.called = None, False
             return
-        if self.called or not e.config["rescue"] or not e.afloat and not e.wild:
+        if self.called or not e.config["rescue"]:
             return
         self.since = e.clock if self.since is None else self.since
         if e.clock - self.since > 8:
             self.called = True
+            if not e.afloat and not e.wild:
+                self.more_vehicles()
+                return
             self.call({}, ev.event)
             if e.wild and not (e.around and (e.mission or {}).get("mine")):         # whoever the pilot chose is enough
                 e.dispatch({"where": "now", "units": dict(OUT_THERE)}, ev.event)
+
+    def more_vehicles(self):
+        """At an airport: whoever is still missing, seen from the size of the aircraft. Not when the pilot has said since the evacuation began who is to come."""
+        e, ev = self.e, self.e.evac
+        m = e.mission or {}
+        if not e.airport or m.get("mine") and m.get("since", 0.0) >= self.since:
+            return
+        n = min(ev.seats(), 30) if (getattr(ev, "order_", None) or {}).get("crew") else ev.seats()           # a freighter: only its pilots
+        want = e.real(next(w for least, w in AT_HOME if n >= least))
+        here = [u.kind for u in e.fleet if not u.scene and u.leaving is None]
+        fire = [k for k in want if k in ("crash", "engine")]                    # one fire truck is as good as another
+        spare = sum(here.count(k) for k in ("crash", "engine")) - sum(min(here.count(k), want[k]) for k in fire)
+        for k in reversed(fire):
+            less = min(spare, max(0, want[k] - here.count(k)))
+            want[k], spare = want[k] - less, spare - less
+        want = {k: q for k, q in want.items() if q > here.count(k)}
+        if not want:
+            return
+        e.mission = e.mission or {"where": "now", "want": {}, "label": "", "phase": "onscene"}
+        e.parked_at = e.parked_at or e.pos
+        new = e.ensure_units(want, False, ev.event or 0, False)
+        if new:
+            e.station(new)
+            e.note(f"More help is on its way to the evacuation: {len(new)} vehicles" if len(new) > 1 else f"More help is on its way to the evacuation: {new[0].name}")
 
     def finish(self):
         """Who has nothing left to do goes home."""
@@ -854,6 +958,38 @@ class Rescue:
         b.sail(pts, "coming")
         b.goal = goal
 
+    # ------------------------------------------------ the ways through the air
+    def apart(self, h):
+        """Degrees between h and the nearest direction in which another helicopter has left."""
+        self.exits = self.exits if self.search or self.medical else []
+        return min((abs(geo.turn(h, x)) for x in self.exits), default=180.0)
+
+    def air_way(self, m, out=False):
+        """How medical helicopter m comes to its place, or leaves it (out): from a direction of its own, away from those of all the others, and in a wide
+        curve onto the last straight part. Never over the aircraft."""
+        e, c = self.e, self.e.craft
+        used = [(x.come, 1.0) for x in self.search if x.obj] + [(x.come, 1.0) for x in self.medical if x is not m and x.come is not None] + [(d, 1.0) for d in self.exits]
+        used += [(m.come, 0.5)] if out and m.come is not None else []
+        at, h = (m.at, m.hdg) if out else (m.goal, m.course)
+        best = None
+        for a in range(0, 360, 10):
+            to = a + e.rng.uniform(-4, 4)
+            turns = abs(geo.turn(h if out else h + 180, to))            # how much of a curve that is
+            if turns > 125:
+                continue
+            joint = geo.step(at, h, 150 if out else -250)
+            pts = geo.fillet([at, joint, geo.step(joint, to, 1700 if out else 1100)], 130.0 if out else 150.0)
+            over = sum(c.within(e.l(p), 16) for p in Route(pts, 15.0).pts[2:40])
+            cost = 200 * over + turns * 0.12 + sum(k * max(0.0, 75 - abs(geo.turn(to, d))) for d, k in used) + 100 * (out and self.apart(to) < 25) + e.rng.uniform(0, 12)
+            if best is None or cost < best[0]:
+                best = (cost, to % 360, pts)
+        if out:
+            m.exit = best[1]
+            self.exits.append(best[1])
+            return best[2]
+        m.come = best[1]
+        return best[2][::-1]
+
     # ------------------------------------------------ the medical helicopter
     def medical_people(self, m):
         """Chooses where helicopter m hovers, and its heading: against the wind if the way there is free. The injured lie between it and the aircraft."""
@@ -912,6 +1048,6 @@ class Rescue:
         e = self.e
         ll = lambda x: {"x": round(x.obj.pos[0]), "y": round(x.obj.pos[1]), "hdg": round(x.obj.hdg)} if x.obj else {}
         n = self.waiting() if self.boats else 0
-        row = lambda x: {"label": x.label, "leaving": x.phase == "leaving" or bool(getattr(x, "away", False)), **ll(x)}
+        row = lambda x: {"label": x.label, "leaving": x.phase == "leaving" or bool(getattr(x, "away", False)) or getattr(x, "off", None) is not None, **ll(x)}
         return {"boats": [row(b) for b in self.boats], "search": [row(x) for x in self.search], "medical": [row(x) for x in self.medical], "pair": self.pair() if e.craft else 1,
                 "saved": self.saved, "left": n, "usual": self.usual() if e.craft else MOST, "hurt": sum(len(x.hurt) for x in self.medical)}

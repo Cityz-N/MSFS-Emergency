@@ -4,6 +4,7 @@ from __future__ import annotations
 import collections
 import ctypes as C
 import logging
+import math
 import re
 import struct
 import threading
@@ -13,6 +14,7 @@ from pathlib import Path
 
 import airport as airports
 import weather
+import geo
 from engine import NATIVE
 from aircraft import base_folder, profile_stamp
 from diversions import R_ALL, R_LENGTH, Book
@@ -23,7 +25,7 @@ HERE = Path(__file__).resolve().parent
 UNUSED = 0xFFFFFFFF
 RECV = {1: "exception", 2: "open", 3: "quit", 6: "file", 8: "data", 12: "assigned", 15: "system", 18: "airports", 28: "facility", 29: "facility_end"}
 D_USER, D_TITLE, D_POINTS, D_MOVE, D_STATE, D_FRAME, D_GROUND, D_FACILITY, D_DOORS, D_GOAL = range(1, 11)
-D_JETWAY, D_RAMP, D_PODS, D_WALK, D_TCAS = 40, 41, 42, 43, 44            # 11 is D_LENGTH of diversions.py
+D_JETWAY, D_RAMP, D_PODS, D_WALK, D_TCAS, D_TOW = 40, 41, 42, 43, 44, 45            # 11 is D_LENGTH of diversions.py
 R_USER, R_TITLE, R_POINTS, R_LOADED, R_AIRPORTS, R_DOORS, R_CHECK, R_PODS, R_ALIVE, R_FLIGHT = range(1, 11)
 E_FLIGHT = 10            # our number for the simulator's message that another flight was loaded
 R_CREATE, R_GROUND, R_REMOVE, R_FACILITY, R_JETWAY = 10000, 2000000, 4000000, 6000000, 6900000
@@ -33,7 +35,7 @@ USER = ["PLANE LATITUDE|degrees", "PLANE LONGITUDE|degrees", "PLANE HEADING DEGR
         "GENERAL ENG COMBUSTION:3|bool", "GENERAL ENG COMBUSTION:4|bool", "ABSOLUTE TIME|seconds", "WING SPAN|meters", "GROUND ALTITUDE|feet",
         "PLANE ALT ABOVE GROUND|feet", "VERTICAL SPEED|feet per minute", "CAMERA STATE|enum",
         "TIME OF DAY|enum", "AMBIENT TEMPERATURE|celsius", "AMBIENT PRECIP STATE|mask", "SURFACE CONDITION|enum", "AMBIENT WIND VELOCITY|knots", "AMBIENT VISIBILITY|meters", "AMBIENT WIND DIRECTION|degrees",
-        "PLANE ALTITUDE|feet", "PLANE PITCH DEGREES|degrees", "PLANE BANK DEGREES|degrees", "SURFACE TYPE|enum", "SIMULATION TIME|seconds",
+        "PLANE ALTITUDE|feet", "PLANE PITCH DEGREES|degrees", "PLANE BANK DEGREES|degrees", "SURFACE TYPE|enum", "SIMULATION TIME|seconds", "ZULU TIME|seconds",
         "IS GEAR RETRACTABLE|bool", "GEAR CENTER POSITION|percent over 100", "GEAR LEFT POSITION|percent over 100", "GEAR RIGHT POSITION|percent over 100"]
 MENUS = (11, 12, 13, 14, 15, 21, 32)        # CAMERA STATE: waiting, world map, hangar, menu. 32 is the main menu of MSFS 2024 (seen there, not documented)
 MOVE = ["PLANE LATITUDE|degrees", "PLANE LONGITUDE|degrees", "PLANE ALTITUDE|feet", "PLANE PITCH DEGREES|degrees",
@@ -50,7 +52,7 @@ FACILITY = {
 }
 
 
-FIXED = ("MX Water", "MX Flames", "MX Smoke", "MX Steam", "MX Slide", "MX Raft", "MX Foam", "MX Fuel", "MX Behind", "MX Hose")
+FIXED = ("MX Water", "MX Flames", "MX Smoke", "MX Steam", "MX Slide", "MX Raft", "MX Foam", "MX Fuel", "MX Behind", "MX Hose", "MX Wet", "MX Damp")
 
 
 class INITPOS(C.Structure):
@@ -233,6 +235,7 @@ class SimLink(threading.Thread):
         self.define(D_WALK, [*MOVE, "VELOCITY BODY Y|meters per second"])        # people on foot: place and step in one message
         self.define(D_GROUND, ["GROUND ALTITUDE|feet"])
         self.define(D_TCAS, ["TRANSPONDER STATE:1|number"])
+        self.define(D_TOW, ["VELOCITY BODY X|feet per second", "VELOCITY BODY Z|feet per second", "ROTATION VELOCITY BODY Y|radians per second"])       # the pilot's own aircraft on the tug
         self.call("SubscribeToSystemEvent", E_FLIGHT, b"FlightLoaded")
         for i, n in enumerate(("FREEZE_LATITUDE_LONGITUDE_SET", "FREEZE_ALTITUDE_SET", "FREEZE_ATTITUDE_SET"), 1):
             self.call("MapClientEventToSimEvent", i, n.encode())
@@ -329,7 +332,8 @@ class SimLink(threading.Thread):
                     kind = next((k for k, t in NATIVE.items() if t == r["obj"].title), None)
                     if kind:                        # not in this simulator after all: another vehicle comes the next time
                         self.e.native, self.e.missing = self.e.native - {kind}, self.e.missing | {kind}
-                    self.e.note(f"The sim could not create {r['obj'].title}. Restart the simulator if the vehicles were only just installed.", "warn")
+                    if not r["obj"].ahead:
+                        self.e.note(f"The sim could not create {r['obj'].title}. Restart the simulator if the vehicles were only just installed.", "warn")
             elif str(what).startswith("length request "):
                 self.book.failed(int(what.split()[2]))
             elif str(what).startswith("facility "):
@@ -566,7 +570,7 @@ class SimLink(threading.Thread):
 
     # ------------------------------------------------ every frame
     def frame(self, v):
-        lat, lon, hdg, gs, ground, brake, e1, e2, e3, e4, now, span, gnd, agl, vs, cam, tod, temp, precip, surface, wind, vis, wind_from, alt, pitch, bank, under, flown, folds, *legs = v
+        lat, lon, hdg, gs, ground, brake, e1, e2, e3, e4, now, span, gnd, agl, vs, cam, tod, temp, precip, surface, wind, vis, wind_from, alt, pitch, bank, under, flown, zulu, folds, *legs = v
         self.framed = time.time()
         self.glow = {1: 0.0, 3: 1.0}.get(int(tod), 0.4) * self.e.config.get("water_glow", 100)      # the water's own weak light: by night only
         self.night = int(tod) == 3
@@ -615,13 +619,16 @@ class SimLink(threading.Thread):
             ac = {"lat": lat, "lon": lon, "hdg": hdg, "gs": gs, "ground": bool(ground), "brake": bool(brake),
                          "engines": any((e1, e2, e3, e4)), "running": (bool(e1), bool(e2), bool(e3), bool(e4)), "door": bool(self.door_open), "doors": self.doors, "agl": agl, "vs": vs, "cam": int(cam), "wind": (wind_from, wind),
                          "height": (alt - gnd) * 0.3048, "alt": alt, "pitch": -pitch, "bank": bank, "gear": tuple(legs) if folds else None, "water": int(under) == 2 and (bool(ground) or agl < 16 and gs < 4 and abs(vs) < 120)}        # it may float without counting as on the ground
-            ac["sea"] = int(under) == 2
+            ac["sea"], ac["zulu"] = int(under) == 2, zulu
             ac["weather"] = weather.words(temp, wind, vis, rain=bool(int(precip) & 4), snow=bool(int(precip) & 8) or bool(ground) and int(surface) == 3, icy=bool(ground) and int(surface) == 2)
             ac["nowhere"], ac["night"] = self.nowhere, self.night
             self.e.tick(ac, dt)
             self.hook(ac, dt)
             self.user_ground = gnd
             self.sync()
+            tow = self.e.tug.push() if dt > 0 else None          # nothing while the simulator is paused
+            if tow:
+                self.put(D_TOW, 0, tow[1] * 3.28084, tow[0] * 3.28084, math.radians(tow[2]))
 
     def put_away(self, flown, cam):
         """After a flight MSFS 2024 leaves the aircraft where it was, also in its main menu, and only stops the flight's clock. The same may be true
@@ -681,34 +688,39 @@ class SimLink(threading.Thread):
         now = time.time()
         for oid, o in objs.items():
             r = self.live.get(oid)
-            lat, lon = air.ll(*o.pos)
+            hdg, speed = (o.hdg + 180, -o.speed) if o.flip else (o.hdg, o.speed)
+            lat, lon = air.ll(*(geo.step(o.pos, hdg, o.ahead) if o.ahead else o.pos))
             if r is None:
                 if waiting >= 4:
                     continue
                 waiting += 1
                 self.live[oid] = {"obj": o, "sim": None, "ground": None, "alt": None, "last": None, "state": None, "frame": None, "t": now}
-                p = INITPOS(lat, lon, self.user_ground, 0, 0, o.hdg, 1, 0)
+                p = INITPOS(lat, lon, self.user_ground, 0, 0, hdg % 360, 1, 0)
                 self.call("AICreateSimulatedObject", o.title.encode(), p, R_CREATE + oid)
                 self.sent(("create", oid))
                 continue
             if r["sim"] is None or o.failed:
                 continue
             g = r["ground"] if r["ground"] and not flat else self.user_ground
-            if o.fly:                               # over hills: slowly up and down, never lower than the ground, and the one that circles never lower than the aircraft wants it
+            if o.on:                                # in a vehicle: exactly as high as that one
+                r["alt"] = (self.live.get(o.on.id) or r)["alt"] or g
+            elif o.fly:                             # over hills: slowly up and down, never lower than the ground, and the one that circles never lower than the aircraft wants it
                 g = max(self.user_ground, g + (40 - o.h) * 3.28084) if o.fly == "round" else g
                 r["alt"] = g if r["alt"] is None else r["alt"] + (g - r["alt"]) * min(1.0, 0.03 if g > r["alt"] else 0.015)
             else:
                 r["alt"] = g if r["alt"] is None or abs(r["alt"] - g) > 3 else r["alt"] + (g - r["alt"]) * 0.25     # soften mesh steps
-            row = (lat, lon, o.alt if o.alt is not None else r["alt"] + o.h * 3.28084, o.pitch, o.bank, o.hdg % 360, o.speed * 3.28084)
-            if o.frame is not None:                 # people: thirty times a second is as often as their steps change
+            row = (lat, lon, o.alt if o.alt is not None else r["alt"] + o.h * 3.28084, o.pitch, o.bank, hdg % 360, speed * 3.28084)
+            if o.frame is not None and not o.on:    # people: thirty times a second is as often as their steps change
                 step, moved = float(int(o.frame)), row != r["last"]
                 if now - r["t"] > 1.0 or now - r["t"] > (0.028 if moved else 0.06) and (moved or step != r["frame"]):
                     self.put(D_WALK, r["sim"], *row, step)
                     r["last"], r["t"], r["frame"] = row, now, step
             elif row != r["last"] or now - r["t"] > 1.0:
-                self.put(D_MOVE, r["sim"], *row)
+                self.put(*((D_WALK, r["sim"], *row, float(o.frame)) if o.frame is not None else (D_MOVE, r["sim"], *row)))
                 r["last"], r["t"] = row, now
-            state = (self.glow * 0.4 if " Arch " in o.title else self.glow) if " Water " in o.title else o.state      # the big arch is close to the eye: dimmer
+            state = self.glow if " Water " in o.title else o.state
+            if " Water Arch " in o.title:           # since when it runs, and its light in steps from 0 to 6: see build/salute.py
+                state = round(min(100.0, self.glow) * 0.06) * 40 + round(o.state, 2)
             if o.title.startswith(("MX Flames ", "MX Behind Flames")):    # their own light has to be much stronger by day
                 state = o.state + (100.0 if self.night else 0.0)
             if o.title == NATIVE["stairs"]:         # its own steps: the angle first, then the height, not all at once
@@ -742,7 +754,8 @@ class SimLink(threading.Thread):
         self.put(D_TCAS, sim, 0.0)          # no transponder: a vehicle has none, and an aircraft's TCAS has nothing to show (build/tcas_check.py)
         o = r["obj"]                        # how high the ground is there, when it changes: often for what drives, seldom for what stands still
         period, every = (2, 4) if o.frame is not None else (4, 0) if o.title.startswith(FIXED) else (2, 1)
-        self.call("RequestDataOnSimObject", R_GROUND + oid, D_GROUND, sim, period, 1, 0, every, 0)
+        if not o.on:
+            self.call("RequestDataOnSimObject", R_GROUND + oid, D_GROUND, sim, period, 1, 0, every, 0)
 
     def open_door(self):
         """Best effort: many add-on aircraft only open doors from their own tablet."""

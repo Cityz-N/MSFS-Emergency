@@ -81,12 +81,13 @@ for tn, t in trees.items():
     problems += [f"{k} never ends" for k in set(t) - good]
     if problems:
         check(False, f"{tn}: {problems}")
-units = {"crash", "engine", "ambulance", "police", "command", "hazmat", "ops", "bus"}
+units = {"crash", "engine", "ambulance", "police", "command", "hazmat", "ops", "bus", "engineer"}
+looks = {k for k, _ in events.survey.WORDS} | {"all", "story"}
 for tn, t in trees.items():
     for n in t.values():
         for q in n["ask"]:
             for a in q["acts"]:
-                ok = a in ("+call", "+evac", "+alt", "+board", "+course:land", "+course:continue", "+open:simbrief") and (a != "+open:simbrief" or t[q["to"][0][0]] is n and "patient" in n["flags"]) or a.startswith("+later:") and a[7:] in trees or a.startswith("+call:") and all(p.split("=")[0] in units and p.split("=")[1].isdigit() for p in a[6:].split(","))
+                ok = a in ("+call", "+evac", "+alt", "+board", "+course:land", "+course:continue", "+open:simbrief") and (a != "+open:simbrief" or t[q["to"][0][0]] is n and "patient" in n["flags"]) or a.startswith("+later:") and a[7:] in trees or a == "+inspect" or a.startswith("+inspect:") and set(a[9:].split(",")) <= looks or a.startswith("+call:") and all(p.split("=")[0] in units and p.split("=")[1].isdigit() for p in a[6:].split(","))
                 if not ok:
                     check(False, f"{tn}: action {a}")
 

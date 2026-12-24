@@ -1,6 +1,7 @@
 """The TV teams: one or two vans come by themselves a minute or two after an evacuation has begun (not on the water), each with a presenter and somebody
-with a camera. They report with the aircraft behind them, ask somebody who is out already how it was, and leave when there is nothing more to see. They also
-come when the pilot asks for them in Dispatch."""
+with a camera. They report with the aircraft behind them, and leave when there is nothing more to see. An airport is no public place: there they stay well
+away from the aircraft and the passengers. In open country they come closer and ask somebody who is out already how it was. They also come when the pilot
+asks for them in Dispatch."""
 from __future__ import annotations
 
 import random
@@ -11,6 +12,7 @@ from people import Person
 
 SOON, LATE = 60.0, 120.0        # seconds after the order
 FACES = ("MX Reporter", "MX Reporter 2")
+GAP = 65.0                      # metres that they keep from the aircraft at an airport
 
 
 class News:
@@ -54,6 +56,8 @@ class News:
         e, ev, c, ap = self.e, self.e.evac, self.e.craft, self.e.airport
         used, st, best = [e.place_of(x) for x in e.units if x is not u], e.at_stand(), None
         others = [x for x in ap.stands if x is not st and geo.dist(x.pos, e.pos) < 260]
+        if not e.wild:
+            return self.far_spot(u, used, st, others)
         for s in list(ev.spots) or [-1, 1]:
             meet = ev.spots[s]["at"] if s in ev.spots else None
             for f in range(int(c.tail) - 24, int(c.wing_te if st else c.nose - 4), 6):
@@ -66,6 +70,31 @@ class News:
                     if best is None or cost < best[0]:
                         best = (cost, p)
         return (best[1], e.hdg) if best else None
+
+    def far_spot(self, u, used, st, others):
+        """At an airport: 65 to 120 m from the aircraft, well away from the passengers and from everybody who works there, on no runway and no taxiway."""
+        e, c, ap = self.e, self.e.craft, self.e.airport
+        meet, half = [g["at"] for g in e.evac.spots.values()], c.span / 2
+        ways = [(a, b, w) for a, b, k, w, _ in ap.lines if k != 3 and geo.seg_point(e.pos, a, b)[0] < c.length + 160]
+        near = [e.place_of(x) for x in e.around if x is not u and x.kind != "tv"]
+        for least, apart in ((GAP, 45.0), (45.0, 32.0), (30.0, 22.0)):          # closer only where there is no other place
+            best = None
+            for f in range(int(c.tail) - 110, int(c.wing_te if st else c.nose + 60), 9):
+                for r in range(-int(half) - 120, int(half) + 121, 9):
+                    gap = c.clearance((f, r))
+                    if not least <= gap <= 125:
+                        continue
+                    p = e.w(f, r)
+                    if any(geo.dist(p, q) < apart for q in meet) or ap.on_runway(p, 30) or any(geo.dist(p, x.pos) < x.radius + 6 for x in others) or not e.free(p, used, 13.0):
+                        continue
+                    road = min((geo.seg_point(p, a, b)[0] - w / 2 for a, b, w in ways), default=20.0)
+                    cost = 0.6 * abs(gap - 85) + 0.12 * min((abs(geo.dist(p, q) - 80) for q in meet), default=0.0) + 3.0 * max(0.0, 7 - road) + 0.5 * max(0.0, road - 45)
+                    cost += sum(max(0.0, 26 - geo.dist(p, q)) for q in near) + 0.1 * abs(e.l(u.pos)[1] - r) * (abs(e.l(u.pos)[1]) < 400)
+                    if best is None or cost < best[0]:
+                        best = (cost, p)
+            if best:
+                return best[1], (geo.heading(best[1], self.subject(best[1])) + 90) % 360             # side on, so that the team stands clear of it
+        return None
 
     # ------------------------------------------------ the team
     def deploy(self, u):
@@ -93,7 +122,9 @@ class News:
         self.teams[u] = SimpleNamespace(camera=men[0], first=men[1], men=men, door=door, next=e.clock + 45, guest=None, going=False)
 
     def guest(self, u, t):
-        """Somebody who waits at the edge of the crowd, and can be reached straight across the apron."""
+        """Somebody who waits at the edge of the crowd, and can be reached straight across the grass. Not at an airport: there nobody lets them through."""
+        if not self.e.wild:
+            return None
         e, best, asked = self.e, None, [x.guest for x in self.teams.values()]          # not whoever the other team is talking to
         for p in e.evac.folk:
             if p.phase != "wait" or p.since < 4 or any(p is x for x in asked):

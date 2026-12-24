@@ -9,6 +9,9 @@ def load(data):
     """pilots, cabin (crew) and folk (passengers), and the same with life vests: vest_pilots, vest_cabin, vest_folk. sailor: the crew of a rescue boat. Each of them: {"title", "role", "walk": (first, last frame), "idle", "run", ...}"""
     d = json.loads((data / "actors.json").read_text(encoding="utf-8"))
     rows = [{**{k: tuple(v) if isinstance(v, list) else v for k, v in row.items()}, "title": t, "role": next((r for w, r in (("Pilot", "pilot"), ("Cabin", "cabin"), ("Sailor", "sailor")) if w in t), None)} for t, row in d["people"].items()]
+    for r in rows:
+        if "chair" in r:                        # how they sit in a vehicle, see Unit.take_in
+            r["sits"] = (r["title"], float(r["chair"]), *r["seat"])
     out = SimpleNamespace(climb=d["climb"], mount=d["mount"], sits=d["sits"], sailor=next(r for r in rows if r["role"] == "sailor"))
     for name, role in (("pilots", "pilot"), ("cabin", "cabin"), ("folk", None)):
         for vest in (False, True):
@@ -21,4 +24,4 @@ def staff(n, freighter=False):
     if freighter:
         return 0, n
     pilots = min(2, n // 3)
-    return 0 if n < 22 else max(1, min(16, round((n - pilots) / 50))), pilots
+    return 0 if n < 22 else max(1, min(16, round((n - pilots) / 38))), pilots

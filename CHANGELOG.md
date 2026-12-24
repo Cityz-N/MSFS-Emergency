@@ -1,5 +1,73 @@
 # Changelog
 
+## 3.9.0
+
+- Nothing to make again if you come from 3.1.0 or later
+- **MSFS 2024: no more darker patches in a see-through panel.** The simulator painted parts of it twice when a text changed after a short rest. The panel is built in another way now, so that this no longer happens. The small window beside the icon had the same fault
+- **Lock where the panel opens.** A new button in the panel's header keeps the panel on the same side of the icon, wherever you drag it. Off until you press it
+- **Tabs in a new order:** Events, Dispatch, PAX, fire and water, Map. PAX is the former Cabin tab, and a flame and a drop stand for the former Fire tab
+- The positions of the slides and the stairs are now in the panel's settings, behind the button with the two sliders
+- Tug: left and right now turn the nose wheel by 1° up to 15°, then by 5° each time
+- "Request tug" has the same colour as "Dispatch now"
+- **A new water salute.** Each truck's jet leaves the nozzle solid. A veil of mist hangs under each of them, thickest right below the jet. Over the aircraft's way they run into each other and break up into fine mist, which sinks slowly and spreads out on the ground. What is left of the jets comes down here and there on the other side. When the trucks turn the water on, it flies out from the nozzle, and when they turn it off, the last of it still comes down. Smoother in the light, without dark smudges, and lighter on the graphics card
+- **The salute wets the ground.** A few seconds after the water comes down, the taxiway under it gets dark and shiny. It stays wet for some minutes, then dries. Not in rain, snow or ice
+
+## 3.8.0
+
+- Nothing to make again if you come from 3.1.0 or later
+- **Request a tug.** When the aircraft cannot move by itself, for example after an evacuation, call the simulator's own pushback tug in the Dispatch tab. It takes the nose wheel, and you steer with four arrows, in the panel or in the small window that a right click on the icon opens:
+  - Forward starts at 5 kt, each click adds 1 kt. Backward takes 5 kt off above 10 kt and 1 kt below, and pushes the aircraft back once it stands
+  - Left and right turn the nose wheel in steps of 1° up to 10°, then of 10° up to 60°. Hold a button to repeat it. There are buttons for straight ahead and for stop
+  - To couple it, set the parking brake and shut the engines down. Then release the brake to be moved. The brake also stops the tug
+  - It takes slides, stairs and hoses out of the way first and waits for people on foot. Not for aircraft shorter than 14 m, and only at airports
+- **Runway inspections.** Before you line up, airport ops can close the runway for a while: they drive along it, stop, get out and pick up what they find, such as a suitcase, a strip of rubber, a metal part or a broken lamp. Dispatch or the ground controller tells you until when, for example 1435Z. If you line up, they leave the runway for you, and no new inspection begins. In flight you are only told that the runway at your destination is being inspected, and until when
+- **Bigger inspection teams.** The larger the aircraft, the more people come: up to five engineers and five from airport ops. Engineers look closely at wheels, engines and doors. Airport ops walk round and look at the aircraft from a few metres away
+- **Inspections end properly.** When they have seen everything, they get back in, and vehicles that came only for this drive home. Before, both vehicles stayed, and the panel went on saying what they were looking at
+- **Passengers and items.** In the Cabin tab, choose how many passengers and how many items (up to three) to bring out. Each item is something that burns or gets too hot
+- Firefighters who only lead passengers out no longer wear breathing masks
+- **Icon transparency.** A new slider for each theme, in the settings under Appearance
+- The panel no longer leaves patches of another colour behind buttons, and the vehicle list no longer blinks when a distance changes
+- When you stand on a runway, services that you ask for come to the aircraft instead of driving onto the runway ahead of you
+
+## 3.7.0
+
+- Nothing to make again if you come from 3.1.0 or later
+- **Inside the cabin.** Whoever needs help waits in the aisle near the door that the crew uses, with somebody of the cabin crew beside them: passengers who can walk stand there, the others lie on the floor. If something burns, it lies there with an extinguisher and a little smoke. The crews stay visible while they work in there, and the police put the handcuffs on inside. Aircraft with a narrow cabin, such as business jets, stay as they were
+- **The same people.** Who gets out of the aircraft is who sits in the ambulance, the police car or the fire engine afterwards
+- **MSFS 2024: the icon stays.** MSFS 2024 forgets which add-on panels were open. The icon now opens by itself on your next flight, unless you closed it. MSFS 2020 always did this
+- **Engineers inspect the engines.** They look into each engine and at its fan blades, or at the propeller, once it has stood still for a while. If you start an engine meanwhile, they get out of the way
+- Engineers and airport ops use their torches by day too
+- In the Cabin tab, "Take passengers off" is now "Take passengers/items off"
+- Small jets: the stretcher waits at the foot of the steps until the doctor is in
+
+## 3.6.0
+
+- Nothing to make again if you come from 3.1.0 or later
+- **Firefighters bring it out.** When they go on board, they can come back with what caused the smoke: a laptop, a phone in a bucket of water, a suitcase, a backpack, a camera, a scooter, a hair dryer or a power bank. It smokes in the hand and on the ground. One puts it down away from the aircraft, the other cools it with the extinguisher, and they keep an eye on it
+- In a story about such a thing, the cabin crew and the fire chief call it by its name, and that is what the firefighters bring out
+- Six new stories about things that burn or get too hot, in place of weaker ones: still 1160 in total
+- In a fire story on the ground, you can send firefighters on board straight away
+- **Engineers get closer.** They kneel right beside the wheels and go under the fuselage to look at the nose wheel and the belly
+- The panel paints only what has changed. Before, the whole card was painted again each time the mouse moved onto a button, which could make it blink
+- An evacuation is always for everybody on board. The choice of 20 or 50 people is gone
+- ATR, Dash 8 and BAe 146: a wing fire burns up at the wing, and people walk under it
+
+## 3.5.0
+
+- Nothing to make again if you come from 3.1.0 or later
+- **Technical faults on the ground.** 33 stories in which something about the aircraft is not right: a hydraulic leak, flaps that stick, dead lights, a pressurisation fault, a jammed brake, a hard landing and more. Engineers and airport ops drive up, walk round the aircraft, crouch beside the wheels, look up at the flaps and lights, and come up to the cockpit if you ask them to. Then they tell you what they found. Twenty of these stories are new, in place of weaker ones: still 1160 in total
+- **Have the aircraft checked** whenever you like, in the Dispatch tab: all the way round, or only what you choose
+- **Choose the door** by which passengers leave and firefighters go on board, also with the engines running. A door that cannot be used says why
+- **Helping hands.** During an evacuation, crew members stand in the doorways and send people down the slides. At the bottom, crew and passengers help the others to their feet
+- More vehicles come by themselves when you evacuate at an airport
+- Passengers on the wings spread out over most of the wing after a landing on the water
+- At least two paramedics go on board. A doctor comes as the third one if it is serious
+- When firefighters are sent on board, smoke comes out of the open door. Their breathing masks can also be seen from further away
+- Firefighters sweep their foam over the leak and the fuel on the ground
+- The television team keeps its distance at airports, and doesn't interview anybody there
+- Helicopters come from different directions, each on its own way
+- Crews on foot wait for vehicles that drive past
+
 ## 3.4.0
 
 - Nothing to make again if you come from 3.1.0 or later

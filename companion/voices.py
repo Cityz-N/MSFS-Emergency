@@ -111,6 +111,7 @@ def clean(text):
     """The words as somebody says them: 14C is fourteen Charlie, LFPG is Lima Foxtrot Papa Golf."""
     letters = lambda s: " ".join(NATO[ord(c) - 65] if c.isalpha() else ONES[int(c)] for c in s)
     text = text.replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"').replace('"', "").replace(" - ", ", ").replace("%", " percent")
+    text = re.sub(r"\b(\d{4})Z\b", lambda m: " ".join(ONES[int(c)] for c in m[1]) + " Zulu", text)
     text = re.sub(r"\b(\d{1,2})([LR])\b", lambda m: number(m[1]) + (" left" if m[2] == "L" else " right"), text)
     text = re.sub(r"\b(\d{1,2})([A-K])\b", lambda m: number(m[1]) + " " + NATO[ord(m[2]) - 65], text)
     text = re.sub(r"\b[A-Z]{2,3}\d{1,4}[A-Z]{0,2}\b", lambda m: letters(m[0]), text)

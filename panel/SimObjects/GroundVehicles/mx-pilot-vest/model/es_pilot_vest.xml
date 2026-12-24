@@ -8,6 +8,6 @@
 	</LODS>
 	<Behaviors>
 		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
-		<Component ID="ES_ACT_PILOT_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_ACT_PILOT</ANIM_NAME><ANIM_LENGTH>976</ANIM_LENGTH><ANIM_CODE>(A:VELOCITY BODY Y,m/s)</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_ACT_PILOT_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_ACT_PILOT</ANIM_NAME><ANIM_LENGTH>1088</ANIM_LENGTH><ANIM_CODE>(A:VELOCITY BODY Y,m/s)</ANIM_CODE></UseTemplate></Component>
 	</Behaviors>
 </ModelInfo>

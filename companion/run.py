@@ -35,6 +35,7 @@ from audio import Player  # noqa: E402
 from ears import Ears  # noqa: E402
 import events  # noqa: E402
 import gatefinder  # noqa: E402
+import items  # noqa: E402
 import simbrief  # noqa: E402
 import simstart  # noqa: E402
 import testfield  # noqa: E402
@@ -45,13 +46,13 @@ from diversions import Book, suitable  # noqa: E402
 from look import Look  # noqa: E402
 
 PORT = 8802
-VERSION = "3.4.0"
+VERSION = "3.9.0"
 PANEL = (HERE if getattr(sys, "frozen", False) else HERE.parent) / "panel" / "html_ui" / "InGamePanels" / "MEPanel"      # the exe carries its own copy
 WEB = HERE / "web"
 PAGES = {"/settings": "settings.html", "/settings.js": "settings.js", "/settings.css": "settings.css", "/app.ico": "app.ico", "/app.png": "app.png"}
 TYPES = {".ico": "image/x-icon", ".png": "image/png", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".ttf": "font/ttf", ".svg": "image/svg+xml"}
 SITES = {"simbrief": "https://dispatch.simbrief.com/options/latest"}        # "Edit Flight" in SimBrief's own menu: the latest plan, ready to change
-NEEDS = ("dispatch", "follow", "form", "hose", "salute", "medical", "fire", "evacuate", "rescue")        # commands that move vehicles
+NEEDS = ("dispatch", "follow", "form", "hose", "salute", "medical", "fire", "evacuate", "rescue", "tug")        # commands that move vehicles
 log = logging.getLogger("app")
 
 
@@ -66,8 +67,8 @@ class FakeSim(threading.Thread):
         lnm = airports.lnm_path()
         engine.airport = airports.from_lnm(lnm, args.airport) if lnm and args.airport != "TEST" else testfield.field()
         self.book, self.year = None if lnm and args.airport != "TEST" else Book(known=testfield.NEAR), None
-        engine.gsx = [{"title": "FSDT_Passenger_CASUAL_F_0027", "walk": (176, 274), "idle": (0, 100), "stoop": 526}]
-        engine.cuffed = [{"title": "MX Cuffed CASUAL_M_0026", "walk": (155, 260), "idle": (0, 140), "stoop": None}]
+        engine.gsx = [{"title": "FSDT_Passenger_CASUAL_F_0027", "walk": (176, 274), "idle": (0, 100), "stoop": 526, "sits": ("FSDT_Passenger_CASUAL_F_0027_SEATED", None, -0.51, 0.38, 1.32)}]
+        engine.cuffed = [{"title": "MX Cuffed CASUAL_M_0026", "walk": (155, 260), "idle": (0, 140), "stoop": None, "sits": ("FSDT_Passenger_CASUAL_M_0026_SEATED", None, -0.247, 0.38, 1.32)}]
         ap = engine.airport
         s = ap.stand(args.stand) or next((s for s in ap.stands if s.type in (8, 9, 10)), ap.stands[0])
         self.p, self.h, self.gs, self.path, self.s, self.target = s.pos, s.heading, 0.0, None, 0.0, 0.0
@@ -105,6 +106,17 @@ class FakeSim(threading.Thread):
                           "brake": self.brake and self.gs < 0.1, "door": self.door, "agl": self.agl, "vs": self.vs, "cam": 2, "weather": self.weather, "nowhere": True, **self.sea}
                     self.e.tick(ac, d)
                     self.hook(ac, d)
+                    self.towed(d)
+
+    def towed(self, d):
+        """The tug moves the pretend aircraft."""
+        t = self.e.tug.push() if not self.brake else None
+        if t:
+            self.path, self.gs = None, abs(t[0])
+            self.p = geo.step(geo.step(self.p, self.h, t[0] * d), self.h + 90, t[1] * d)
+            self.h = (self.h + t[2] * d) % 360
+        elif not self.path and self.ground:
+            self.gs = 0.0
 
     def control(self, q):
         """Test page only: move the pretend aircraft."""
@@ -143,6 +155,8 @@ class FakeSim(threading.Thread):
             self.p, self.path, self.gs, self.sea = geo.step(self.p, 40, 1000 * float(q.get("km", 7))), None, 0.0, {}
         elif do == "engines":
             self.engines = bool(q.get("on"))
+        elif do == "brake":
+            self.brake = bool(q.get("on"))
 
     def open_door(self):
         self.door = True
@@ -209,13 +223,16 @@ class App:
         e.gsx = vehicles.passengers(self.sim.root)
         extra = self.garage.dressed(self.sim.year) if self.garage and e.gsx else {}
         e.cuffed = extra.get("cuffed", [])
+        sits = vehicles.seated(self.sim.root) if e.gsx else {}
+        for g in [*e.gsx, *e.cuffed]:
+            g["sits"] = sits.get("FSDT_Passenger_" + g["title"].split()[-1].replace("FSDT_Passenger_", ""))
         made = self.garage and self.garage.made(self.sim.year)
         lack = {"crash", "stairs", "ops"} - set(made["made"] if made else ()) if self.garage else set()
         files = bool(self.garage and any(s["base"] for s in self.garage.sims))
         e.native = lack - ({"stairs"} if files or self.sim.year != 2024 else set())      # the simulator's own ones, as they are; its stairs do not reach a door by themselves
         e.missing = lack - e.native
         e.lacking = "Press Make the extras in the settings, with the simulator closed" if files else "The ones of MSFS were not found on this PC"
-        log.info("%d GSX passengers found, %d in handcuffs%s", len(e.gsx), len(e.cuffed), ", no " + " ".join(sorted(e.missing)) if e.missing else "")
+        log.info("%d GSX passengers found, %d of them can sit in a vehicle, %d in handcuffs%s", len(e.gsx), len(sits), len(e.cuffed), ", no " + " ".join(sorted(e.missing)) if e.missing else "")
 
     def hook(self, ac, dt):
         """After every engine tick, on the simulator thread with the lock held."""
@@ -303,6 +320,8 @@ class App:
             e.handed = False
             d.handed_over()
         self.board()
+        self.look_round()
+        self.sweep()
         self.follow_event()
         d.scene(self.around() if self.full else set())
 
@@ -323,25 +342,75 @@ class App:
         if not now or a["end"]:
             d.aboard = None
         elif now == "asked":
-            go = e.board_start() if self.full else False
+            if a.get("carried"):                    # they have been in there before: that one is outside already
+                a["thing"], a["carried"] = None, False
+                a["words"].pop("thing", None)
+            go = e.board_start(a.get("thing")) if self.full else False
             d.aboard = None if go is False else "busy"
             a["board"] = "in" if go else "" if go is False else now
         elif not any(m["who"] == "board" for m in e.jobs):
-            a["board"], d.aboard = "", "done"
+            a["board"], d.aboard, a["carried"] = "", "done", bool(a.get("thing"))
+
+    def thing(self):
+        """What firefighters bring out when the pilot sends them in: what the story is about, or anything. None: nothing they could carry."""
+        a = self.director.s["active"]
+        if a and not a["end"] and (a["cat"] == "fir" or a["tree"] == "fire"):
+            return a.get("thing")
+        return items.some(self.engine.rng)
+
+    def look_round(self):
+        """An answer sends engineers and airport ops to look at the aircraft: they start as soon as it stands."""
+        d, e = self.director, self.engine
+        a = d.s["active"]
+        now = (a or {}).get("inspect")
+        if not now or a["end"]:
+            d.looked = None
+        elif now != "busy":
+            go = e.survey.start(now, a["n"]) if self.full else False
+            d.looked = None if go is False else "busy"
+            a["inspect"] = "busy" if go else "" if go is False else now
+        elif not e.survey.on:
+            a["inspect"], d.looked = "", "done"
+
+    def sweep(self):
+        """A story about something on the runway: airport ops drive along it at once, and get out of the way when the pilot lines up there."""
+        d, e = self.director, self.engine
+        a = d.s["active"]
+        now = (a or {}).get("sweep")
+        if not now or a["end"]:
+            d.swept = None
+            return
+        if now == "asked":
+            now = "busy" if self.full and e.sweep_rwy.start(a["finds"], a["n"]) else "told"
+        elif now == "busy" and not e.sweep_rwy.on:
+            now = "broken" if e.sweep_rwy.broken else "done"
+        elif now == "told" and self.lined_up():
+            now = "broken"
+        a["sweep"], d.swept = now, now
+
+    def lined_up(self):
+        e = self.engine
+        return bool(e.airport and e.ac and e.ac["ground"] and e.airport.on_runway(e.pos, 3))
 
     def fetch(self, q):
         """Passengers off the aircraft. Who fainted, or worse, is always carried."""
         who, how, a = q.get("who", "medic"), q.get("how", "walk"), self.director.s["active"]
         if a and a["off"]["who"] == "medic" and a["off"].get("carry") and who in ("medic", "fire") and how != "ground":
             who, how = "medic", "stretcher"
-        self.engine.medical_start(q.get("count", 1), how, who if who != "board" else "medic", q.get("exit"), bool(q.get("cuffs")))
+        serious = None if not a or a["off"]["who"] != "medic" or a["sev"] == 2 else a["sev"] == 3
+        e, n, things = self.engine, int(q.get("count", 1)), max(0, min(3, int(q.get("items") or 0)))
+        if n > 0 or not things:
+            e.medical_start(n, how, who if who != "board" else "medic", q.get("exit"), bool(q.get("cuffs")), serious)
+        for k in range(things):                 # one after the other; the first one is what the story is about, if it is about one
+            own = a.get("thing") if a and not a["end"] and not k and not a.get("carried") else None
+            e.medical_start(0, "walk", "board", q.get("exit") if n <= 0 else None, item=own or items.some(e.rng, True))
 
     def call(self, a, want):
         """The services for an event: to the aircraft, or to the place where it happens."""
         e = self.engine
         if not a:
             return e.ask_on_arrival(want)
-        if a.get("spot") and ac_down(e):
+        if a.get("spot") and ac_down(e) and not (a["spot"] == "runway" and self.lined_up()):         # nobody drives onto the runway in front of a pilot who is ready to go
             a["at"] = a.get("at") or e.pick_spot(a["spot"])
             if a["at"]:
                 return e.attend(a["at"], a["title"], want, a["n"], a.get("burns", False))
@@ -380,6 +449,14 @@ class App:
         s["full"], s["vehicles"] = self.full, {**self.garage.snapshot(), "on": self.full} if self.garage else None
         s.update(version=VERSION, connected=bool(self.sim.connected), icao=getattr(self.sim, "want_icao", None))
         return s
+
+    def inspect(self, what):
+        """The pilot's own order: engineers look at the aircraft."""
+        e = self.engine
+        if what == "stop":
+            return e.survey.stop("Stopped")
+        if e.survey.start(what[:80]) is not True:
+            e.note("Engineers only come to an aircraft that stands at an airport, with nobody on the slides", "warn")
 
     def arrival(self, icao=""):
         """Runways and stands of the airport where the services have to wait: the destination, or another one."""
@@ -440,8 +517,9 @@ class App:
             "hose": lambda: (e.fires.rest(str(q.get("target"))) if not q.get("on", True) else None, e.hose(str(q.get("target")), bool(q.get("on", True)))), "water_off": lambda: (e.fires.rest(), e.stop_water()), "fire": lambda: self.fire(q),
             "evacuate": lambda: e.evac.cannot_stop() if q.get("rear") and e.evac.wait else self.evacuate("rear" if q.get("rear") else q.get("side"), q.get("count")), "pack": e.evac.pack,
             "rescue": lambda: (e.rescue.send_home(q["who"], q.get("i")) if q.get("who") else e.rescue.home()) if q.get("go") == "home" else e.rescue.call(q),
+            "tug": lambda: e.tug.order(str(q.get("do")), bool(q.get("hold"))),
             "salute": lambda: e.start_salute(str(q.get("where") or "ahead"), q.get("at")),
-            "medical": lambda: self.fetch(q), "board": lambda: e.medical_start(0, "walk", "board", q.get("exit")),
+            "medical": lambda: self.fetch(q), "board": lambda: e.medical_start(0, "walk", "board", q.get("exit"), item=self.thing()), "inspect": lambda: self.inspect(str(q.get("what") or "all")),
             "event": lambda: self.event(q), "look": lambda: (self.look.change(q), e.save()), "medical_stop": lambda: e.end_medical("Stopped", q.get("id")),
             "door": self.door, "door_go": lambda: [m.update(hold="go") for m in e.jobs if m["step"] == 5 and q.get("id") in (None, m["id"])],
             "tune": lambda: e.set_tune(q.get("h"), q.get("d"), q.get("f")), "spot": lambda: e.set_spot(str(q.get("target")), None if q.get("back") else q),

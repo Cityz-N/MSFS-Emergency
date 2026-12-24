@@ -19,9 +19,9 @@ STEP = 0.35                                 # seconds between two looks around
 MOST = 4                                    # voices at once; the murmur of the others comes on top
 TALK, CALL, INSIDE = 60.0, 150.0, 30.0      # metres: how far somebody who talks, or calls, is worth playing; and from inside the cockpit
 WOMEN = {"Cabin Crew", "Cabin Crew 2", "Paramedic 2", "Doctor 2", "Hazmat Specialist", "Reporter", "Person 4", "Person 5", "Person 6"}
-WHO = (("Firefighter", "fire"), ("Policeman", "police"), ("Paramedic", "medic"), ("Medic", "medic"), ("Doctor", "doctor"), ("Engineer", "engineer"), ("Hazmat", "hazmat"), ("Reporter", "reporter"),
+WHO = (("Firefighter", "fire"), ("Policeman", "police"), ("Paramedic", "medic"), ("Medic", "medic"), ("Doctor", "doctor"), ("Engineer", "engineer"), ("Ops", "ops"), ("Hazmat", "hazmat"), ("Reporter", "reporter"),
        ("Camera", "camera"), ("Injured", "injured"), ("Cabin", "cabin"), ("Pilot", "pilot"), ("Sailor", "sailor"))
-MOVES = re.compile(r"^(Firefighter( Extinguisher)?|Policeman|Paramedic|Doctor|Engineer|Hazmat Specialist)( \d)?$")            # they move their hands when their state is 2
+MOVES = re.compile(r"^(Firefighter( Extinguisher| Escort)?|Policeman|Paramedic|Doctor|Engineer|Ops Agent|Hazmat Specialist)( \d)?$")            # they move their hands when their state is 2
 NEXT_TO = {"folk": 9.0, "injured": 6.0}     # metres: who answers; the others may be further away
 
 
@@ -108,7 +108,8 @@ class Chatter:
             if sea and ev.sea.left or ev.left and not sea:
                 for i, x in enumerate(ev.sea.rafts if sea else ev.exits):          # the cabin crew behind each door
                     if (x.air if sea else x.state) >= 100 or not (sea or x.model):
-                        out.append((f"door{i}", "cabin", ["raft"] if sea else ["door"] if x.model else ["low"], 0.30, None, e.w(x.f, x.side * (x.out - 0.6)), x.sill + 1.4, None))
+                        whens, mate = ["raft"] if sea else ["door"] if x.model else ["low"], getattr(x.mate, "obj", None)
+                        out.append((mate.id, role_of(mate.title), whens, 0.30, mate, None, 0.0, None) if mate else (f"door{i}", "cabin", whens, 0.30, None, e.w(x.f, x.side * (x.out - 0.6)), x.sill + 1.4, None))
             for p in ev.folk:
                 role = p.kind.get("role")
                 if sea:
@@ -124,6 +125,8 @@ class Chatter:
                     add(p, ["slide"] * (not role), 0.05)
                 elif p.phase == "run":
                     add(p, ["run"] * (not role), 0.035)
+                elif p.phase == "help":
+                    add(p, ["help"], 0.16)
                 elif p.phase == "wait":
                     guide = role == "cabin" and ev.coming(p.exit.side, True)
                     add(p, (["guide"] if guide else ["wait"]) + around * (not role), 0.4 if guide else {"cabin": 0.13, "pilot": 0.08}.get(role, 0.02))
@@ -145,7 +148,10 @@ class Chatter:
                 if p.prop or id(p) in busy or p.way:
                     continue
                 who = role_of(p.obj.title)
-                if who == "fire":
+                looks = e.survey.doing(p)
+                if looks:
+                    add(p, [looks, "look"], 0.11)
+                elif who == "fire":
                     works = id(p) in men or u.jet
                     spill = u.target in hot and u.target.startswith("leak") or fuel and not burning
                     add(p, ["foam"] if spill else ["water"] if works and burning else ["after"] if scene == ["after"] else ["idle"], 0.09 if works else 0.04)
@@ -166,8 +172,10 @@ class Chatter:
                     add(p, ["carry"] if p.load == 2 else ["walk"] if m["how"] != "stretcher" else [], 0.13)
                 elif who == "police":
                     add(p, ["cuffs"] if m.get("cuffs") else ["walk"], 0.13)
+                elif who == "engineer":
+                    add(p, ["back"], 0.13)
                 elif who == "fire":
-                    add(p, ["help"] if m["count"] else ["back"] if m.get("out") is not None else ["go"], 0.13)
+                    add(p, ["help"] if m["count"] else ["thing"] * bool(m.get("item")) + ["back"] * (not m.get("item") or m["stage"].startswith("Going")) if m.get("out") is not None else ["go"], 0.13)
         for t in e.news.teams.values():
             first, there = t.first, t.guest and not t.first.way
             for p in t.men:
@@ -218,7 +226,7 @@ class Chatter:
             rows = [c for c in rows if c["voice"] == own]
         t = self.e.clock
         if text is None:
-            wait = 9.0 if whens[0] in ("door", "low", "raft", "guide", "climb") else 45.0
+            wait = 9.0 if whens[0] in ("door", "low", "raft", "guide", "climb", "help") else 45.0
             rows = sorted((c for c in rows if t - self.told.get((who, c["text"]), -1e9) > wait), key=lambda c: self.told.get((who, c["text"]), -1e9))
         return self.rng.choice(rows[:max(1, (len(rows) + 1) // 2)]) if rows else None
 

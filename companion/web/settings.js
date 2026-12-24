@@ -38,7 +38,7 @@ function preview(v, glass) {
   p.querySelector(".p-head").style.background = box.style.background = rgba(v.box, v.box_alpha);
   p.querySelector("em").style.color = v.accent;
   btn.style.background = v.accent; btn.style.color = lum(v.accent) > 0.3 ? "#0b1020" : "#fff";
-  icon.style.background = v.icon_bg; icon.style.borderColor = mix(v.icon_bg, v.icon_fg, 0.35); icon.querySelector("svg").style.fill = v.icon_fg;
+  icon.style.background = rgba(v.icon_bg, v.icon_alpha); icon.style.borderColor = mix(v.icon_bg, v.icon_fg, 0.35); icon.querySelector("svg").style.fill = v.icon_fg;
   icon.title = "With vehicles out"; idle.title = "With nobody out"; idle.style.opacity = v.icon_idle;
   $("hard").hidden = contrast(v.text, mix("#7a93ad", v.grad ? mix(v.bg, v.bg2, 0.5) : v.bg, v.alpha)) >= 3;
 }
