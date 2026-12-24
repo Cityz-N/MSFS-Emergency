@@ -46,7 +46,7 @@ from diversions import Book, suitable  # noqa: E402
 from look import Look  # noqa: E402
 
 PORT = 8802
-VERSION = "3.9.0"
+VERSION = "3.9.1"
 PANEL = (HERE if getattr(sys, "frozen", False) else HERE.parent) / "panel" / "html_ui" / "InGamePanels" / "MEPanel"      # the exe carries its own copy
 WEB = HERE / "web"
 PAGES = {"/settings": "settings.html", "/settings.js": "settings.js", "/settings.css": "settings.css", "/app.ico": "app.ico", "/app.png": "app.png"}

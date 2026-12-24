@@ -47,7 +47,7 @@ Hear your crew and the services speak, each with their own voice. Press **Downlo
 
 1. Extract the zip into your Community folder. Use the `21-9-wide` or `32-9-wide` zip for an ultrawide screen.
 2. Run `msfs-emergency\MSFS Emergency companion\MSFS Emergency.exe`.
-3. Start MSFS and open MSFS Emergency from the toolbar. It stays where you leave it, on your next flights too.
+3. Start MSFS and click MSFS Emergency in the toolbar. A small round icon appears on the left of the screen: click it to open the panel, or drag it anywhere. It fades while nothing is going on, and lights up under the mouse.
 
 Windows may show a warning because the app isn't signed. No account needed. For simulation use only.
 

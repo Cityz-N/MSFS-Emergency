@@ -59,6 +59,7 @@
   var want = prefs.want || { crash: 1, engine: 1, ambulance: 1, police: 1, command: 0, ops: 0, bus: 0 };
   var mode = prefs.mode || "now", runway = null, stand = null, group = null, page = 0;
   var place_ = "ahead", picking = false, pan = null, medWho = "medic", medCuffs = 0, STORIES = null, evCat = "", evId = "", evPage = 0, evWhen = "now", evParts = "", allTalk = false, medKey = "";
+  var found = !!(load("MSFSEM_FOUND", 0) || load("MSFSEM_POS", null) || load("MSFSEM_PREFS", null));     // the icon was clicked before: until then it does not fade, or new users miss it
   var peek = null, peekSeen = "", peekTimer = null, peekHover = false, lastRight = 0;     // peek: { mode: "news" or "hand", key }
   var LOOKS = [["all", "All the way round"], ["wheels", "Wheels"], ["brakes", "Brakes"], ["flaps", "Flaps"], ["lights", "Lights"], ["doors", "Doors"], ["engine", "Engines"], ["belly", "Belly"], ["tail", "Tail"], ["cockpit", "Cockpit"]];
   var looks = { all: 1 };                                         // what engineers are asked to look at
@@ -243,9 +244,9 @@
   function render() {
     var ok = !!(S && S.connected), a = ok && S.aircraft, ap = ok && (S.airport || S.rescue && { icao: "" }), n = S ? S.units.length : 0, b = el("em-bubble");
     var ev = S && S.events.active, news = !!(ev && S.events.unseen);
-    b.classList.toggle("idle", !open && !news && !n && !(S && S.rescue && S.rescue.boats.concat(S.rescue.search, S.rescue.medical).length) && !(S && S.evac && S.evac.stage));
+    b.classList.toggle("idle", found && !open && !news && !n && !(S && S.rescue && S.rescue.boats.concat(S.rescue.search, S.rescue.medical).length) && !(S && S.evac && S.evac.stage));
     b.classList.toggle("busy", n > 0);
-    b.classList.toggle("error", !S);
+    b.classList.toggle("error", !S && found);
     b.classList.toggle("alert", news);
     b.classList.toggle("s3", news && ev.sev === 3);
     show(el("em-tabdot"), !!ev);
@@ -1062,6 +1063,7 @@
   }
   function toggle() {
     open = !open;
+    if (!found) { found = true; save("MSFSEM_FOUND", 1); }
     if (!open) fold = {};                                        // everything folded again the next time
     show(el("em-card"), open);
     render(); replace(); poll();
@@ -1128,6 +1130,7 @@
   function start() {
     if (started) return;
     started = true;
+    if (!found) el("em-bubble").classList.remove("idle");
     drag(el("em-bubble"), toggle); drag(el("em-head"), null);
     tap(el("em-close"), toggle);
     tap(el("em-gear"), function () { setTab(tab !== "settings" ? "settings" : full() ? "dispatch" : "events"); });

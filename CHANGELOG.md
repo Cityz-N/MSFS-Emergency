@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.9.1
+
+- Nothing to make again if you come from 3.1.0 or later
+- **The round icon is easier to find.** After you click MSFS Emergency in the toolbar for the first time, the icon on the left of the screen stays clearly visible until you click it. After that it fades while nothing is going on, as before
+- The program is built in another way, so that fewer antivirus programs raise a false alarm
+
 ## 3.9.0
 
 - Nothing to make again if you come from 3.1.0 or later
