@@ -180,6 +180,39 @@ for sea in (False, True):
     got = {d.choose("haz", "r")["tree"] for _ in range(1500)}
     check(("seek" in got) == sea, f"{'above water: the coast guard may ask' if sea else 'above land: no coast guard'}")
 
+print("The company doctor, and other aircraft in trouble")
+cruise = ac(ground=False, gs=450, agl=35000)
+advice = {}
+for title, sev in (("Fainted passenger", 2), ("Cardiac arrest", 3)):
+    got = {}
+    for seed in range(300):
+        d = events.Director(seed=seed)
+        d.phase.flown = True
+        d.tick(cruise, 1)
+        d.fire({**next(x for x in d.all if x["title"] == title), "sev": sev})
+        a = d.s["active"]
+        d.answer(next(i for i, l in d.answers() if "MedLink" in l))
+        for _ in range(400):
+            if a["node"].startswith("ml_"):
+                break
+            q = [x for x in d.answers() if "Tell me" not in x[1]]
+            if q:
+                d.answer(d.rng.choice(q)[0])
+            else:
+                d.follow(a, 10, "r")
+        got[a["node"]] = got.get(a["node"], 0) + 1
+    advice[sev] = got
+check(advice[3].get("ml_divert", 0) > 200 and set(advice[2]) == {"ml_go", "ml_wait", "ml_divert"} and advice[2]["ml_divert"] < 150, f"the doctor's advice follows how serious it is: {advice}")
+others = [x for x in d.all if d.tree_of(x) in events.OTHERS]
+check(len(others) >= 25 and {ph for x in others for ph in x["ph"]} >= set("gohcrdi"), f"{len(others)} stories about somebody else")
+for x in others:
+    d = events.Director(seed=1)
+    d.tick(ac() if x["ph"][0] in "goip" else cruise, 1)
+    d.fire(x)
+    a = d.s["active"]
+    if a["from"] != events.OTHERS[a["tree"]] or bool(a["units"]) != bool(x["spot"]):
+        check(False, f"{x['title']}: {a['from']}, {a['units']}")
+
 print("Your example: restrain and keep on board")
 d = events.Director(seed=4)
 cruise = ac(ground=False, gs=450, agl=35000)

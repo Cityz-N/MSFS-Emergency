@@ -1,5 +1,29 @@
 # Changelog
 
+## 4.0.0
+
+- Nothing to make again if you come from 3.1.0 or later
+- **Other aircraft around you.** The Map tab shows the aircraft within 5 nm with their callsigns, on the map and in a list that folds out. Pick up to three of them, then use Dispatch, PAX and Fire / Water for them as for your own. A row at the top says whom your orders go to
+  - An aircraft that moves gets only what can wait at a fixed place, such as beside its runway or its stand, or what can follow it. If it gets out of reach, its vehicles and crews disappear
+  - Its doors open if its model has any. If not, their place is worked out from its size
+  - All aircraft share the vehicles, crews, passengers and objects that there are for one. When one is finished, the others get its share
+  - Only you see it: nothing is sent to other pilots
+  - With a lot of traffic, the map stays light: the airport is drawn once instead of at every update, and everything moves smoothly in between
+- **The company's doctor.** In a medical event you can call MedLink. The doctor asks what your crew sees, or talks to a doctor on board, then advises you to continue, to wait and call again, or to divert
+- **27 stories about other aircraft in trouble.** Somebody else has an emergency, and you wait, hold, go around or divert. 1187 stories in all
+- **Have the aircraft checked:** choose engineers, airport ops or both. New: the wings, with their leading and trailing edges
+- **A tug for small aircraft:** they get the simulator's small pusher, which one person handles. Before, they were too small for a tug
+- **New versions:** when the program starts, its Windows notification tells you if there is one, from the version after this on. Click it to open the download page. Silent without internet, and it can be switched off in the settings
+- Crews and passengers disappear for a moment when an aircraft moves over them
+- **More fires than fire trucks:** up to four firefighters from each truck take care of the others on foot, with an extinguisher for brakes and small fires, and a hose for big ones where it reaches. They go first to where nobody is yet
+- Small aircraft with twin tail booms: vehicles keep clear of the tail, not only of the cabin
+- Vehicles that drive off wait for people who walk ahead of them
+- The program frees its memory as soon as vehicles and crews have left. Before, it could grow by 80 MB in a session with many of them
+- **The panel in your browser.** For a second screen, or if the panel does not open in the simulator: right-click the icon next to the clock and choose "Open the panel in the browser", or press "Open the panel" in the settings. The same tabs and buttons, larger and always open. It works on the PC that runs MSFS Emergency, also while the panel in the simulator is open
+- **If the panel does not open:** "Check my setup" now has a line about it, and "Copy report" says what the panel did: loaded, started, icon clicked, shown or not, and errors. It stays on your PC until you send it to somebody
+- MSFS 2020: the panel remembers the vehicles you chose, the map's zoom and the lock again. It read them too early after loading
+- An error in one part of the panel no longer keeps the rest from opening
+
 ## 3.9.1
 
 - Nothing to make again if you come from 3.1.0 or later

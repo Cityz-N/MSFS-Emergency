@@ -23,10 +23,12 @@ from vehicles import simulators
 log = logging.getLogger("sim")
 HERE = Path(__file__).resolve().parent
 UNUSED = 0xFFFFFFFF
-RECV = {1: "exception", 2: "open", 3: "quit", 6: "file", 8: "data", 12: "assigned", 15: "system", 18: "airports", 28: "facility", 29: "facility_end"}
+RECV = {1: "exception", 2: "open", 3: "quit", 6: "file", 8: "data", 9: "around", 12: "assigned", 15: "system", 18: "airports", 28: "facility", 29: "facility_end"}
 D_USER, D_TITLE, D_POINTS, D_MOVE, D_STATE, D_FRAME, D_GROUND, D_FACILITY, D_DOORS, D_GOAL = range(1, 11)
-D_JETWAY, D_RAMP, D_PODS, D_WALK, D_TCAS, D_TOW = 40, 41, 42, 43, 44, 45            # 11 is D_LENGTH of diversions.py
+D_JETWAY, D_RAMP, D_PODS, D_WALK, D_TCAS, D_TOW, D_AROUND, D_OTHER, D_SPAN = 40, 41, 42, 43, 44, 45, 46, 47, 48
+D_OPEN = 60             # and one more for each of the doors: how far it is to be open                                                     # 11 is D_LENGTH of diversions.py
 R_USER, R_TITLE, R_POINTS, R_LOADED, R_AIRPORTS, R_DOORS, R_CHECK, R_PODS, R_ALIVE, R_FLIGHT = range(1, 11)
+R_AROUND, R_OTHER = 11, 100         # 11 aircraft, 12 helicopters; 100 to 129: those that were picked, three numbers for each
 E_FLIGHT = 10            # our number for the simulator's message that another flight was loaded
 R_CREATE, R_GROUND, R_REMOVE, R_FACILITY, R_JETWAY = 10000, 2000000, 4000000, 6000000, 6900000
 JETWAY = 18             # the kind of row that says which parking has one
@@ -41,6 +43,18 @@ MENUS = (11, 12, 13, 14, 15, 21, 32)        # CAMERA STATE: waiting, world map, 
 MOVE = ["PLANE LATITUDE|degrees", "PLANE LONGITUDE|degrees", "PLANE ALTITUDE|feet", "PLANE PITCH DEGREES|degrees",
         "PLANE BANK DEGREES|degrees", "PLANE HEADING DEGREES TRUE|degrees", "VELOCITY BODY Z|feet per second"]
 NPOINTS = 16
+OTHER = ["PLANE LATITUDE|degrees", "PLANE LONGITUDE|degrees", "PLANE HEADING DEGREES TRUE|degrees", "GROUND VELOCITY|knots", "SIM ON GROUND|bool", "PLANE ALT ABOVE GROUND|feet",
+         "VERTICAL SPEED|feet per minute", "PLANE ALTITUDE|feet", "GROUND ALTITUDE|feet", "PLANE PITCH DEGREES|degrees", "PLANE BANK DEGREES|degrees",
+         "GENERAL ENG COMBUSTION:1|bool", "GENERAL ENG COMBUSTION:2|bool", "GENERAL ENG COMBUSTION:3|bool", "GENERAL ENG COMBUSTION:4|bool"]        # of another aircraft, as asked for in every frame
+WORDS = ("TITLE", "ATC MODEL", "ATC ID")
+
+
+def other(v):
+    """Those numbers with their names, see others.py."""
+    lat, lon, hdg, gs, ground, agl, vs, alt, gnd, pitch, bank, *run = v
+    return {"lat": lat, "lon": lon, "hdg": hdg, "gs": gs, "ground": bool(ground), "agl": agl, "vs": vs, "alt": alt, "height": (alt - gnd) * 0.3048, "pitch": -pitch, "bank": bank, "running": tuple(bool(x) for x in run)}
+
+
 FACILITY = {
     0: ("AIRPORT", "<ddd", ["LATITUDE", "LONGITUDE", "ALTITUDE"]),
     1: ("RUNWAY", "<ddfffiiii", ["LATITUDE", "LONGITUDE", "HEADING", "LENGTH", "WIDTH", "PRIMARY_NUMBER", "PRIMARY_DESIGNATOR",
@@ -135,6 +149,9 @@ class SimLink(threading.Thread):
         self.want_icao = None           # chosen in the panel
         self.dest = None                # (icao, lat, lon) from GateFinder
         self.hook = lambda ac, dt: None
+        self.asked_round, self.slots = 0.0, {}
+        if engine.others:
+            engine.others.driver = self
         self.diag = {"errors": [], "ground": None, "state": None}
 
     # ------------------------------------------------ plumbing
@@ -222,6 +239,12 @@ class SimLink(threading.Thread):
         self.open_goal, self.door_index = None, None
         self.asking, self.door_open, self.doors, self.point_ups = False, False, [], []          # how far the doors are open is only asked for while somebody needs to know
         self.define(D_USER, USER)
+        self.asked_round, self.slots = 0.0, {}              # when we last asked who is around; those that were picked: number -> place in the list of requests
+        self.define(D_AROUND, WORDS, 9)
+        self.define(D_AROUND, ["IS USER SIM|bool", "WING SPAN|meters", *OTHER])
+        self.define(D_OTHER, OTHER)
+        for i in range(NPOINTS):
+            self.define(D_OPEN + i, [f"INTERACTIVE POINT GOAL:{i}|percent over 100"])
         self.define(D_TITLE, ["TITLE", "ATC MODEL"], 9)
         self.define(D_POINTS, [f"INTERACTIVE POINT {f}:{i}|{u}" for i in range(NPOINTS)
                                for f, u in (("POSZ", "meters"), ("POSX", "meters"), ("POSY", "meters"), ("TYPE", "enum"))])
@@ -265,6 +288,8 @@ class SimLink(threading.Thread):
                 self.quiet()
                 time.sleep(0.002)
         with self.lock:
+            if self.e.others:
+                self.e.others.reset()
             self.e.clear()
             self.sync()
 
@@ -313,8 +338,26 @@ class SimLink(threading.Thread):
                 if r:
                     r["ground"] = r["obj"].ground = struct.unpack_from("<d", body)[0]
                     self.diag["ground"] = round(r["ground"], 2)
+            elif R_OTHER <= req < R_OTHER + 30:
+                no = next((n for n, k in self.slots.items() if k == (req - R_OTHER) // 3), None)
+                if no is None or oid != no or not self.e.others:
+                    return
+                with self.lock:
+                    if (req - R_OTHER) % 3 == 0:
+                        self.e.others.moved(no, other(struct.unpack_from(f"<{len(OTHER)}d", body)))
+                    elif (req - R_OTHER) % 3 == 1:
+                        v = struct.unpack_from(f"<{4 * NPOINTS}d", body)
+                        self.e.others.shape(no, [(v[i], v[i + 1], v[i + 2], int(v[i + 3])) for i in range(0, len(v), 4)])
             elif req == R_CHECK:
                 self.diag["state"] = round(struct.unpack_from("<d", body)[0], 2)
+        elif kind == "around":
+            oid, body, n = struct.unpack_from("<I", b, 16)[0], b[40:], 256 * len(WORDS)
+            if self.e.others and len(body) >= n + 8 * (2 + len(OTHER)):
+                title, model, name = (body[i:i + 256].split(b"\0")[0].decode("utf-8", "replace") for i in range(0, n, 256))
+                own, span, *v = struct.unpack_from(f"<{2 + len(OTHER)}d", body, n)
+                if not own and title and (abs(v[0]) > 0.02 or abs(v[1]) > 0.02):
+                    with self.lock:
+                        self.e.others.seen(oid, {**other(v), "title": title, "model": model, "name": name, "span": span if 4 < span < 100 else 0})
         elif kind == "assigned":
             req, oid = struct.unpack_from("<II", b, 12)
             self.assigned(req - R_CREATE, oid)
@@ -471,7 +514,7 @@ class SimLink(threading.Thread):
             self.call("RequestFacilitiesList_EX1", 0, R_AIRPORTS)
         if self.fac and now - self.fac["t"] > 10:
             self.facility_failed("no answer")
-        if e.units or e.rescue.on or e.evac.on and e.airport:
+        if e.units or e.rescue.on or e.evac.on and e.airport or e.others and e.others.busy():
             self.nowhere = ground and bool(e.airport) and not e.wild and not self.here(lat, lon)        # it came down somewhere else: those who wait set out
             return
         if self.fac or self.building:
@@ -624,6 +667,9 @@ class SimLink(threading.Thread):
             ac["nowhere"], ac["night"] = self.nowhere, self.night
             self.e.tick(ac, dt)
             self.hook(ac, dt)
+            if self.e.others:
+                self.look_round()
+                self.e.others.tick(dt)
             self.user_ground = gnd
             self.sync()
             tow = self.e.tug.push() if dt > 0 else None          # nothing while the simulator is paused
@@ -653,6 +699,8 @@ class SimLink(threading.Thread):
                 if self.live:
                     log.info("flight ended, %d objects removed", len(self.live))
                     self.again += [(time.time() + 4, r["sim"]) for r in self.live.values() if r["sim"] is not None]      # a simulator that is busy loading may miss it
+                if e.others:
+                    e.others.reset()
                 e.clear()
                 self.sync()
                 e.ac = e.airport = e.frame = None
@@ -709,7 +757,7 @@ class SimLink(threading.Thread):
                 r["alt"] = g if r["alt"] is None else r["alt"] + (g - r["alt"]) * min(1.0, 0.03 if g > r["alt"] else 0.015)
             else:
                 r["alt"] = g if r["alt"] is None or abs(r["alt"] - g) > 3 else r["alt"] + (g - r["alt"]) * 0.25     # soften mesh steps
-            row = (lat, lon, o.alt if o.alt is not None else r["alt"] + o.h * 3.28084, o.pitch, o.bank, hdg % 360, speed * 3.28084)
+            row = (lat, lon, (o.alt if o.alt is not None else r["alt"] + o.h * 3.28084) - (60.0 if o.under else 0.0), o.pitch, o.bank, hdg % 360, speed * 3.28084)
             if o.frame is not None and not o.on:    # people: thirty times a second is as often as their steps change
                 step, moved = float(int(o.frame)), row != r["last"]
                 if now - r["t"] > 1.0 or now - r["t"] > (0.028 if moved else 0.06) and (moved or step != r["frame"]):
@@ -756,6 +804,32 @@ class SimLink(threading.Thread):
         period, every = (2, 4) if o.frame is not None else (4, 0) if o.title.startswith(FIXED) else (2, 1)
         if not o.on:
             self.call("RequestDataOnSimObject", R_GROUND + oid, D_GROUND, sim, period, 1, 0, every, 0)
+
+    # ------------------------------------------------ other aircraft
+    def look_round(self):
+        """Who else is here: only while somebody wants to know."""
+        every, now = self.e.others.wanted(), time.time()
+        if every is None or now - self.asked_round < every:
+            return
+        self.asked_round = now
+        for k, sort in ((0, 2), (1, 3)):
+            self.call("RequestDataOnSimObjectType", R_AROUND + k, D_AROUND, 9260, sort)
+
+    def watch(self, no, on):
+        """One that was picked: where it is in every frame, and once where its doors are."""
+        if on:
+            k = self.slots[no] = next(i for i in range(10) if i not in self.slots.values())
+            self.call("RequestDataOnSimObject", R_OTHER + 3 * k, D_OTHER, no, 2, 0, 0, 0, 0)
+            self.sent("aircraft picked")
+            self.call("RequestDataOnSimObject", R_OTHER + 3 * k + 1, D_POINTS, no, 1, 0, 0, 0, 0)
+        elif no in self.slots:
+            k = self.slots.pop(no)
+            self.call("RequestDataOnSimObject", R_OTHER + 3 * k, D_OTHER, no, 0, 0, 0, 0, 0)
+            self.sent("aircraft let go")
+
+    def door_of(self, no, i, open_):
+        self.put(D_OPEN + i, no, 1.0 if open_ else 0.0)
+        self.sent("door of another aircraft")
 
     def open_door(self):
         """Best effort: many add-on aircraft only open doors from their own tablet."""

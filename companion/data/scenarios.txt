@@ -1227,3 +1227,31 @@ fir;g;3;Smoke from a seat during boarding;Captain, there's thick smoke coming ou
 fir;i;3;Smoke in the cabin after landing;Captain, there's smoke at the back! We've emptied two extinguishers, and we still can't see where it's coming from!
 fir;p;2;Forgotten laptop smoking;The cleaners have found a laptop down the side of {seat}. It's smoking, and nobody's coming back for it.
 fir;oh;3;Fire behind a side panel;Captain, the side panel at row {row} is burning! I'm holding the extinguisher on it, and it keeps coming back!
+# --- another aircraft around us is in trouble
+haz/mayday;d;3;Mayday ahead of you;Break, break! I've got a mayday right in front of you, with an engine on fire. They're number one now, and everybody else has to wait!
+haz/mayday;d;3;Fuel emergency behind you;The flight behind you has just declared a fuel emergency, and I have to bring them in first. I need you out of the way, please!
+haz/mayday;d;2;Medical emergency behind you;The flight behind you has somebody very ill on board. I'd like to let them pass you. It'll cost you a few minutes.
+haz/mayday;d;3;Runway blocked in front of you;Go around, go around! The aircraft ahead of you has lost its nose gear, and it's lying in the middle of the runway!
+haz/mayday;d;2;Tyre burst in front of you;The aircraft ahead of you burst a tyre on landing, and there's rubber all over the runway. I can't let you land yet.
+haz/mayday;d;2;Gear problem ahead of you;The flight ahead of you can't tell if its landing gear is down. It'll fly past the tower, and then try again. That takes time.
+haz/mayday;d;3;Smoke on the flight ahead;The aircraft ahead of you has smoke in the cockpit, and they're coming straight in. I need this frequency, and I need the runway.
+haz/mayday;d;2;Bird strike ahead of you;The flight ahead of you hit a flock of birds, and one engine is running rough. They're coming back, so everything stops for a moment.
+haz/mayday;d;3;Two emergencies at once;I've got two emergencies at the same time, and only one runway. You're the healthy one, captain. Can you help me out?
+haz/mayday;d;2;Flap problem ahead of you;The aircraft ahead of you can't get its flaps out. It comes in very fast, needs all of the runway, and hot brakes will be next.
+dst/mayday;cr;2;Emergency on its way to your destination;Another flight is on its way to {dest} with one engine shut down. They'll get there just before you, and nobody lands until they're down.
+dst/mayday;cr;3;Accident on landing at your destination;An aircraft has slid off the runway at {dest}. They're all out, but the airport takes nobody at the moment. How long can you wait?
+haz/clearaway;cr;3;Emergency descent above you;Turn, turn now! There's an aircraft above you that has lost its cabin pressure, and it's coming down right through your altitude!
+haz/clearaway;cr;2;Aircraft drifting down ahead of you;The one in front of you has lost an engine, and it can't stay up here. It's going to drift down through your level.
+haz/clearaway;cr;2;Silent aircraft near you;There's an aircraft near you that hasn't answered anybody for {min} minutes. Two fighters are on their way to it. I want you well clear of it.
+haz/clearaway;cd;2;Steering trouble near you;An aircraft close to you has a problem with its controls. They can only make wide turns, and I can't promise you where to.
+haz/relay;r;3;A mayday that nobody answers;Mayday, mayday, mayday! We've lost our cabin pressure and we're going down. Does anybody hear us?
+haz/relay;cr;2;A weak call for help;Is there anybody on this frequency? Our radios are failing, one after the other. You're the first one we can hear.
+haz/relay;r;2;Another crew needs a relay;Hello, anybody! We've got a very ill colleague up here, and the ground doesn't hear us. Could you talk to them for us?
+gnd/giveway;goh;3;Emergency landing on your runway;Everybody stop, please! There's a mayday six miles out, with an engine on fire, and they need your runway!
+gnd/giveway;oh;2;Flight returns to the airport;The one that took off just before you is coming back, with one engine shut down. Nobody goes out there until they're down.
+gnd/giveway@runway;go;3;Gear collapsed on the runway;Stop where you are! An aircraft has just landed, and its main gear has collapsed. It's on the runway, and they're getting out!
+gnd/giveway@runway;go;2;Burst tyres on the runway;The last one has burst two tyres on landing, and it can't leave the runway. The trucks are on their way to it.
+gnd/giveway@runway;o;3;Take-off stopped in front of you;The one in front of you has just stopped its take-off, at high speed! Its brakes are smoking, and it blocks the runway.
+gnd/giveway@taxiway;oi;3;Evacuation on your taxiway;Stop, stop! There's an aircraft ahead of you with its slides out, and people are running across the taxiway!
+gnd/giveway;oi;2;Hot brakes on the way to the stands;There's an aircraft with glowing brakes ahead of you, and nobody may pass it until they've cooled down.
+gnd/giveway;i;2;Emergency lands right behind you;There's an emergency two minutes behind you. Keep moving, get off the taxiway they need, and then wait for the trucks to pass.

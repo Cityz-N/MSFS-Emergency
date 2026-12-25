@@ -76,9 +76,10 @@ class Wet:
         for kind, x, side, turn, size in places(reach, key[0] * 7919 + key[1]) if across else ():
             o = self.e.effect(f"ES {kind.title()} Ground {across}", geo.to_world(at, hdg, side, x), turn, 0.05)
             self.all.append(Patch(o, size, abs(x) / reach * 9))
-        for p in self.all[:-MOST]:
+        most = self.e.most(MOST)
+        for p in self.all[:-most]:
             p.obj.dead = True
-        self.all = self.all[-MOST:]
+        self.all = self.all[-most:]
 
     def lean(self, p):
         """As steep as the ground: a plane through the heights of the patches around it."""

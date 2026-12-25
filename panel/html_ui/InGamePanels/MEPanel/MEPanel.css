@@ -120,6 +120,18 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-veh { display: flex; align-items: center; font-size: 0.88em; padding: 0.35em 0.2em; border-top: 1px solid var(--line); }
 .em-veh i { width: 0.7em; height: 0.7em; border-radius: 50%; margin-right: 0.6em; flex-shrink: 0; box-sizing: border-box; border: 1px solid var(--muted); }
 .em-veh span { color: var(--muted); }
+.em-veh.plane { cursor: pointer; padding: 0.45em 0.2em; }
+.em-veh.plane:hover { background-color: var(--surface); }
+.em-veh.plane.no { opacity: 0.55; cursor: default; }
+.em-veh.plane i { background-color: var(--surface-2); }
+.em-veh.plane.on i { background-color: var(--accent); border-color: var(--accent); }
+.em-veh.plane em { font-style: normal; color: var(--accent); margin-left: 0.7em; min-width: 3.4em; text-align: right; }
+#em-who { padding: 0.5em 0.8em 0.15em; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; }
+#em-who.hidden { display: none; }
+#em-who .em-chip { display: flex; align-items: center; }
+#em-who .em-chip b { font-weight: normal; opacity: 0.7; margin-left: 0.5em; }
+#em-who .em-x { margin: -0.3em -0.4em -0.3em 0.2em; width: 1.4em; height: 1.4em; }
+#em-who .em-chip.on .em-x svg { stroke: var(--on-accent); }
 #em-list { margin-top: 0.6em; }
 #em-salute-hint, #em-about { margin: 0.7em 0 0; }
 
@@ -226,3 +238,14 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-x:hover { opacity: 1; background-color: var(--surface-2); }
 .em-x.busy { opacity: 0.2; }
 .em-x.none { visibility: hidden; }
+
+/* in a browser (http://127.0.0.1:8802): a page with the card alone, wider and always open. The class is set by the script */
+html.em-web { pointer-events: auto; height: auto; overflow-x: hidden; overflow-y: scroll; }
+html.em-web body { height: auto; min-height: 100vh; overflow: visible; }
+html.em-web ingame-ui#MEPanel { height: auto; }
+html.em-web #em-root { position: relative; height: auto; min-height: 100vh; box-sizing: border-box; padding: 1.6em 1em; pointer-events: auto; -webkit-user-select: none; user-select: none; }
+html.em-web #em-bubble, html.em-web #em-peek, html.em-web #em-lock, html.em-web #em-close, html.em-web .em-wipe { display: none !important; }
+html.em-web #em-card { position: relative; left: 0; top: 0; width: 100%; max-width: 44em; margin: 0 auto; box-sizing: border-box; z-index: 0; box-shadow: 0 0.8em 2.4em rgba(0, 0, 0, 0.18); }
+html.em-web .em-head { cursor: default; }
+html.em-web #em-scroll { overflow: visible; }
+html.em-web .em-mapbox { height: 32em; }

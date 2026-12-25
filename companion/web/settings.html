@@ -11,6 +11,7 @@
   <header>
     <img src="app.png" alt="" width="40" height="40">
     <div class="grow"><b>MSFS Emergency</b><div class="muted small" id="sub">Connecting</div></div>
+    <a class="ghost" href="/" title="The same panel as in the simulator">Open the panel</a>
     <span class="dot" id="dot"></span>
   </header>
   <div id="remake" role="status" hidden><div class="grow"><b id="remakeHead"></b><span id="remakeText"></span></div><button id="remakeGo"></button></div>
@@ -44,6 +45,13 @@
         <label class="row" id="withSimRow"><span class="grow">Start with the simulator <small>adds this program to the simulator's own list (exe.xml); a copy of the list is kept</small></span><span class="switch"><input type="checkbox" data-p="with_sim"><i></i></span></label>
         <label class="row"><span class="grow">Close when the simulator closes</span><span class="switch"><input type="checkbox" data-p="quit_with_sim"><i></i></span></label>
         <label class="row"><span class="grow">Open this page when the program starts <small>otherwise double-click the icon next to the clock</small></span><span class="switch"><input type="checkbox" data-p="open_page"><i></i></span></label>
+        <label class="row" id="updatesRow"><span class="grow">Tell me about new versions <small>looks at the list of versions on GitHub when the program starts. Nothing is sent or downloaded</small></span><span class="switch"><input type="checkbox" data-p="updates"><i></i></span></label>
+        <p id="newVersion" hidden></p>
+      </div>
+      <div class="card">
+        <h2>The panel in the browser</h2>
+        <p>The same panel as in the simulator, on this PC. For a second screen, or if it does not open in the simulator. Both can be open at the same time.</p>
+        <div class="row"><a class="ghost" href="/">Open the panel</a><span class="grow muted small">Also in the menu of the icon next to the clock (right-click).</span></div>
       </div>
       <div class="card"><h2>State</h2><dl id="facts"></dl>
         <p class="muted" id="gsxTip" hidden>GSX may know this aircraft better. In the GSX menu choose "Customize Airplane" and save, even without a change. The profile that GSX writes is used within a minute.</p></div>

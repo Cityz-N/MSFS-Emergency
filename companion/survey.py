@@ -93,7 +93,7 @@ class Survey:
 
     def reset(self):
         self.on, self.van, self.car, self.agents, self.homing = False, None, None, [], []          # homing: [vehicle, who gets in, until when], once it is over
-        self.whole, self.cut = False, False      # all of the aircraft; and: the vehicle was called away
+        self.whole, self.cut, self.who = False, False, "both"      # all of the aircraft; and: the vehicle was called away
         self.men, self.ops, self.rounds = 2, 1, {}                      # how many; and the ops: {id: [person, places still to go to, the one they look from now, seconds left there]}
         self.todo, self.at, self.seen, self.of = [], {}, 0, 0           # places left; who is where: {id: [person, place, seconds left there, the way out from under the aircraft]}
         self.stage, self.event, self.since, self.cockpit, self.warned, self.back, self.checked = "", None, 0.0, False, False, None, 0.0
@@ -155,6 +155,9 @@ class Survey:
             if "wing" in what:
                 r = s * (w + (half - w) * 0.45)
                 add(f"{word(s).capitalize()} wing", self.edge(r, 0.5), r, (self.edge(r, 0.0), r + s), UP)
+                for part, share in (("inner", 0.25), ("outer", 0.78)):          # from ahead of the wing, up at its front edge
+                    r = s * (w + (half - w) * share)
+                    add(f"Leading edge, {word(s)} wing, {part} part", self.edge(r, 0.0) + 0.7, r, (self.edge(r, 0.15), r), UP)
             if "lights" in what:
                 add(f"Lights, {word(s)} wing tip", self.edge(half, 0.3), s * (half + 0.8), (self.edge(half, 0.3), s * half), UP)
             if "belly" in what:
@@ -246,25 +249,27 @@ class Survey:
                    for f, r in [geo.to_local(e.place_of(u), u.goal_hdg if u.moving and u.goal else u.hdg, e.w(*q))])
 
     # ------------------------------------------------ orders
-    def start(self, what="all", event=None):
-        """True: they come. None: not yet, the aircraft still moves. False: nobody can come to it here."""
+    def start(self, what="all", event=None, who="both"):
+        """who: "engineer", "ops" or both. True: they come. None: not yet, the aircraft still moves. False: nobody can come to it here."""
         e = self.e
         if not e.ac or not e.ac["ground"] or not e.airport or e.wild or e.afloat or e.evac.on or e.evac.wait:
             return False
         if not e.stopped:
             return None
+        if who == "ops":
+            return self.only_ops(event)
         cockpit, outside = "cockpit" in what, self.places(what)
         if not self.on:
             for _, team, _ in self.homing:          # on their way back to the van: here is more to do
                 for p in team:
                     p.way, p.done = [], None
             self.reset()
-        self.on, self.event, self.since, self.cockpit, self.back = True, event, e.clock, cockpit, None
+        self.on, self.event, self.since, self.cockpit, self.back, self.who = True, event, e.clock, cockpit, None, who
         self.todo = [q for q in outside if q[0] not in {p[0] for p in self.todo}] + self.todo
         self.of = self.seen + len(self.todo) + sum(x[1] is not None for x in self.at.values())
         self.stage = "The engineers are on the way"
         whole = self.whole = self.whole or "all" in what
-        _, men, ops = next(m for m in MANY if e.craft.length <= m[0])
+        men, ops = (e.most(n) for n in next(m for m in MANY if e.craft.length <= m[0])[1:])
         self.men, self.ops = max(self.men, men if whole else min(men, round(len(self.todo) / 1.5))), max(self.ops, ops if whole else min(ops, 2))
         e.mission = e.mission or {"where": "now", "want": {}, "label": "", "phase": "onscene"}
         e.mission["phase"], e.parked_at = "onscene", e.pos
@@ -272,12 +277,12 @@ class Survey:
             busy = e.teams()
             free = [u for u in e.around if u.kind == "engineer" and u not in busy and u.leaving is None]
             have = sum(u.kind == "engineer" for u in e.around)
-            new = e.ensure_units({"engineer": have + (not free), "ops": 1}, False, event or 0)
+            new = e.ensure_units({"engineer": have + (not free), "ops": int(who != "engineer")}, False, event or 0)
             self.called = {u for u in self.called if not u.obj.dead} | {u for u in new if u.kind in ("engineer", "ops")}
             e.station(new)
             busy = e.teams()
             self.van = next((u for u in e.around if u.kind == "engineer" and u not in busy), None)
-            self.car = next((u for u in e.around if u.kind == "ops" and u not in busy), None)
+            self.car = next((u for u in e.around if u.kind == "ops" and u not in busy), None) if who != "engineer" else None
         if cockpit:
             old = set(e.units)
             self.cockpit = bool(e.medical_start(0, "walk", "tech"))
@@ -286,6 +291,46 @@ class Survey:
             self.reset()
             return False
         return True
+
+    def only_ops(self, event):
+        """Nobody but airport ops: they walk all the way round the aircraft."""
+        e = self.e
+        if self.on:
+            return True                         # somebody looks at it already
+        self.reset()
+        self.on, self.event, self.since, self.who, self.whole = True, event, e.clock, "ops", True
+        self.ops = e.most(next(m for m in MANY if e.craft.length <= m[0])[2])
+        e.mission = e.mission or {"where": "now", "want": {}, "label": "", "phase": "onscene"}
+        e.mission["phase"], e.parked_at = "onscene", e.pos
+        new = e.ensure_units({"ops": 1}, False, event or 0)
+        self.called = {u for u in self.called if not u.obj.dead} | set(new)
+        e.station(new)
+        self.car = next((u for u in e.around if u.kind == "ops"), None)
+        self.stage, self.of = "Airport ops are on the way", len(self.ring(1 if self.ops > 1 else 2))
+        if not self.car:
+            self.reset()
+            return False
+        return True
+
+    def ops_alone(self, dt):
+        """True: airport ops are not done yet."""
+        e, car = self.e, self.car
+        if not car or car.obj.dead or car.leaving or car not in e.units:
+            self.car, self.cut = None, True
+            return False
+        if car.moving or car.hidden:
+            self.since = e.clock
+            return True
+        self.greet()
+        if not self.rounds:                     # crews are switched off
+            return e.clock - self.since < 45
+        self.look_ahead(self.agents)
+        self.walk_round(dt, bool(e.ac["engines"]))
+        self.seen = max(self.seen, self.of - sum(len(x[1]) + bool(x[2]) for x in self.rounds.values()))
+        self.stage = car.label
+        if self.back is None and not any(x[1] or x[2] for x in self.rounds.values()):
+            self.back = e.clock
+        return self.back is None or e.clock - self.back < 90 and (e.clock - self.back < 12 or any(x[0].way for x in self.rounds.values()))
 
     def team(self):
         """Vehicles that are needed where they stand."""
@@ -297,7 +342,7 @@ class Survey:
             return
         e = self.e
         if why:
-            e.note(f"{why}: the engineers go back to their van", "warn")
+            e.note(f"{why}: " + ("airport ops go back to their car" if self.who == "ops" else "the engineers go back to their van"), "warn")
         calm, homing = bool(e.ac and e.stopped and not e.evac.on and not e.evac.wait), []
         for u, team in ((self.van, self.crew(self.van)), (self.car, [p for p in self.agents if not p.obj.dead])):
             if not u:
@@ -392,10 +437,10 @@ class Survey:
             return self.stop("The aircraft moved" if e.ac and not e.evac.on else "The aircraft is evacuated")
         inside = any(m["who"] == "tech" for m in e.jobs) or any(q[2] == "tech" for q in e.queue)
         self.cockpit = self.cockpit and inside
-        outside = self.around(dt) if self.van else False
+        outside = self.around(dt) if self.van else self.who == "ops" and self.ops_alone(dt)
         if not outside and not self.cockpit:
             if not self.cut:
-                e.note("The engineers have seen what they wanted to see")
+                e.note(("Airport ops" if self.who == "ops" else "The engineers") + " have seen what they wanted to see")
             self.stop()
 
     def around(self, dt):
@@ -481,7 +526,7 @@ class Survey:
         if not e.config["crew"] or self.back is not None:
             return
         van, car, new = self.van, self.car, []
-        for i in range(len(self.crew(van)), self.men):
+        for i in range(len(self.crew(van)), self.men) if van else ():
             new.append((van, Person(("MX Engineer", "MX Engineer 2")[i % 2], self.door(van, i), van.hdg, speed=1.5), i - 2))
         if car and not (car.moving or car.hidden or car.leaving) and not self.agents and not car.crew:
             for i in range(self.ops):

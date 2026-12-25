@@ -21,6 +21,7 @@ class Obj:
         self.on = None              # inside a vehicle, this one: h is above the ground where that one stands
         self.fly = None             # a helicopter: h is above the ground under it ("own") or around the aircraft ("round"), smoothed over hills
         self.dead = False
+        self.under = False          # an aircraft rolls over the place: not seen until it has gone by, see others.py
         self.ahead, self.flip = 0.0, False      # the simulator's own tug: its model's origin is that far ahead of its middle; it also drives with its other end first
 
 

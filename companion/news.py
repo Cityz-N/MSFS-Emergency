@@ -32,7 +32,7 @@ class News:
     def call(self):
         from engine import MOST
         e = self.e
-        if sum(u.kind != "stairs" and not u.leaving for u in e.units) >= MOST:
+        if sum(u.kind != "stairs" and not u.leaving for u in e.units) >= e.most(MOST):
             return
         e.mission = e.mission or {"where": "now", "want": {}, "label": "", "phase": "onscene"}
         e.parked_at = e.parked_at or e.pos

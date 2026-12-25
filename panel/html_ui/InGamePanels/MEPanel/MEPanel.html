@@ -3,6 +3,42 @@
 <head>
   <title>MSFS Emergency</title>
   <meta charset="utf-8"/>
+  <script type="text/javascript">
+    /* First of all, so that it also hears what goes wrong with the rest: tells the program on this PC what the panel does (companion/panelwatch.py).
+       What happens while the program is not running is sent when it is. */
+    (function () {
+      var local = /^https?:$/.test(location.protocol), web = local && !/[?&]sim\b/.test(location.search), api = local ? location.origin : "http://127.0.0.1:8802";
+      var page = Date.now(), all = [], next = 0, n = 0, busy = false, timer = null, said = {};
+      function send() {
+        if (busy || next >= all.length) return;
+        var x = new XMLHttpRequest(), part = all.slice(next, next + 20), run = next;
+        busy = true; clearTimeout(timer);
+        x.onload = function () { busy = false; if (next === run) next += part.length; send(); };
+        x.onerror = x.ontimeout = function () { busy = false; timer = setTimeout(send, 5000); };
+        try {
+          x.open("POST", api + "/api/panel", true); x.timeout = 4000; x.setRequestHeader("Content-Type", "application/json");
+          x.send(JSON.stringify({ page: page, by: web ? "web" : "sim", steps: part }));
+        } catch (e) { x.onerror(); }
+      }
+      window.rsLog = function (what, more) {
+        try {
+          if (web && what !== "error") return;
+          var k = what + more;
+          said[k] = (said[k] || 0) + 1;
+          if (what === "error" && said[k] > 3 || all.length >= 300) return;          // the same one again and again, or enough
+          all.push([++n, Date.now(), String(what), String(more === undefined ? "" : more).slice(0, 400)]);
+          send();
+        } catch (e) { /* the log is never a reason to fail */ }
+      };
+      window.rsLog.again = function () { next = 0; send(); };                          // the program was started anew
+      window.addEventListener("error", function (e) {
+        var t = e.target;
+        if (t && t !== window && t.tagName) { if (!local) window.rsLog("error", "not loaded: " + (t.src || t.href || t.tagName)); return; }
+        window.rsLog("error", (e.message || "unknown") + " (" + String(e.filename || "").split("/").pop() + ":" + (e.lineno || 0) + ")");
+      }, true);
+      window.rsLog("page loaded", navigator.userAgent);
+    })();
+  </script>
   <link rel="stylesheet" href="/SCSS/common.css"/>
   <link rel="stylesheet" href="MEPanel.css"/>
   <script type="text/javascript" src="/JS/coherent.js"></script>
@@ -16,7 +52,7 @@
 <body class="border-box">
   <ingamepanel-msfs-emergency>
     <ingame-ui id="MEPanel" panel-id="PANEL_MSFS_EMERGENCY" title="" class="ingameUiFrame"
-               isPanelCloseable="false" collapsible="false" noBackground="true" handlebygame="true"
+               isPanelCloseable="false" noBackground="true" handlebygame="true"
                resize="none" auto-inside="" is-transparent>
       <div id="em-root">
         <div id="em-capture"></div>
@@ -53,6 +89,7 @@
           </div>
           <div class="em-status"><span id="em-where"></span><span class="em-phase" id="em-phase"></span></div>
     <div id="em-remake" class="hidden"></div>
+          <div id="em-who" class="hidden"></div>
 
           <div id="em-scroll">
           <!-- dispatch -->
@@ -97,6 +134,7 @@
             <div class="em-sec" data-sec="look" id="em-look-sec"><i></i><span>Have the aircraft checked</span><b class="grow" id="em-v-look"></b></div>
             <div data-body="look" id="em-look-body">
             <div class="em-hint">Engineers look closely at its parts, airport ops walk round it. Up to five of each for a big aircraft, once it stands with the engines off. In the cockpit too, if you like: then stairs come along.</div>
+            <div class="em-chips" id="em-lookers"></div>
             <div class="em-chips" id="em-looks"></div>
             <div class="em-steps hidden" id="em-look-now"></div>
             <div class="em-row"><div class="em-btn grow" id="em-look-go"></div></div>
@@ -126,6 +164,7 @@
             <div class="em-chips hidden" id="em-board-exit"></div>
             <div class="em-row hidden" id="em-fire-row"><div class="em-btn grow" id="em-fire-off">Put everything out now</div></div>
             </div>
+            <div id="em-spots-box">
             <div class="em-sec" data-sec="spots"><i></i><span>Move a fire</span><b class="grow" id="em-v-spots"></b></div>
             <div data-body="spots">
             <div class="em-hint">Is a fire not where it should be on your aircraft? Set it on fire, then move it. In metres, remembered for this aircraft. The other side moves along.</div>
@@ -134,6 +173,7 @@
             <div class="em-line"><span class="grow" id="em-s-out">Outwards</span><div class="em-step" data-spot="r:-0.25">-</div><span class="em-num" id="em-s-r"></span><div class="em-step" data-spot="r:0.25">+</div></div>
             <div class="em-line"><span class="grow">Height</span><div class="em-step" data-spot="h:-0.25">-</div><span class="em-num" id="em-s-h"></span><div class="em-step" data-spot="h:0.25">+</div></div>
             <div class="em-row hidden" id="em-s-row"><div class="em-btn grow" id="em-s-back">Back to where it was</div></div>
+            </div>
             </div>
             <div class="em-sec" data-sec="hoses"><i></i><span>Hoses</span><b class="grow" id="em-v-hoses"></b></div>
             <div data-body="hoses">
@@ -147,7 +187,7 @@
               <div class="em-chip" data-place="ahead">Just ahead</div>
               <div class="em-chip" data-place="far">Further on</div>
               <div class="em-chip" data-place="runway">After the runway</div>
-              <div class="em-chip" data-place="gate">Before my stand</div>
+              <div class="em-chip" data-place="gate" id="em-place-gate">Before my stand</div>
               <div class="em-chip" data-place="map">Pick on the map</div>
             </div>
             <div class="em-row">
@@ -249,6 +289,13 @@
               <div class="em-btn" data-zoom="-1">-</div><div class="em-btn" data-zoom="1">+</div>
               <div class="em-btn" id="em-center">Center</div>
               <span class="em-hint grow" id="em-map-hint"></span>
+            </div>
+            <div id="em-around-box">
+            <div class="em-sec" data-sec="around"><i></i><span>Aircraft around you</span><b id="em-v-around" class="grow"></b></div>
+            <div data-body="around" class="hidden">
+              <div id="em-around"></div>
+              <div class="em-hint" id="em-around-hint"></div>
+              </div>
             </div>
           </div>
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import gc
 import json
 import logging
 import logging.handlers
@@ -36,9 +37,12 @@ from ears import Ears  # noqa: E402
 import events  # noqa: E402
 import gatefinder  # noqa: E402
 import items  # noqa: E402
+import others  # noqa: E402
+import panelwatch  # noqa: E402
 import simbrief  # noqa: E402
 import simstart  # noqa: E402
 import testfield  # noqa: E402
+import updates  # noqa: E402
 import vehicles  # noqa: E402
 import voices  # noqa: E402
 import weather  # noqa: E402
@@ -46,7 +50,7 @@ from diversions import Book, suitable  # noqa: E402
 from look import Look  # noqa: E402
 
 PORT = 8802
-VERSION = "3.9.1"
+VERSION = "4.0.0"
 PANEL = (HERE if getattr(sys, "frozen", False) else HERE.parent) / "panel" / "html_ui" / "InGamePanels" / "MEPanel"      # the exe carries its own copy
 WEB = HERE / "web"
 PAGES = {"/settings": "settings.html", "/settings.js": "settings.js", "/settings.css": "settings.css", "/app.ico": "app.ico", "/app.png": "app.png"}
@@ -79,7 +83,16 @@ class FakeSim(threading.Thread):
         for x in ap.stands:
             x.jetway = x.type in (8, 9, 10)
         self.ground, self.agl, self.vs = True, 0.0, 0.0
+        self.air = testfield.Traffic(engine, self.p)
+        engine.others.driver = self
         self.sea = {}                           # on the water: {"water": True, "height": ...}
+
+    def door_of(self, no, i, open_):
+        """The pretend traffic has no doors that move."""
+
+    def watch(self, no, on):
+        if on:
+            self.e.others.shape(no, [])
 
     def run(self):
         last = time.time()
@@ -106,6 +119,8 @@ class FakeSim(threading.Thread):
                           "brake": self.brake and self.gs < 0.1, "door": self.door, "agl": self.agl, "vs": self.vs, "cam": 2, "weather": self.weather, "nowhere": True, **self.sea}
                     self.e.tick(ac, d)
                     self.hook(ac, d)
+                    self.air.tick(d)
+                    self.e.others.tick(d)
                     self.towed(d)
 
     def towed(self, d):
@@ -174,6 +189,7 @@ class App:
         folder = HERE if args.sim else Path.home() / "AppData" / "Roaming" / "MSFSEmergency"
         folder.mkdir(exist_ok=True)
         self.engine = Engine(Aircraft(), None if args.sim else folder / "config.json")
+        self.others = others.Others(self.engine)
         if args.sim:
             self.sim = FakeSim(self.engine, self.lock, self.commands, args)
         else:
@@ -181,6 +197,7 @@ class App:
             self.sim = SimLink(self.engine, self.lock, self.commands, folder / "airports.json")
             self.sim.found_sim = self.found_sim
         self.garage = vehicles.Garage(VERSION) if edition.SHARED else None
+        self.updates = updates.Updates(VERSION)
         if not args.sim:
             self.found_sim()
         self.look = Look(self.engine.config)
@@ -209,6 +226,8 @@ class App:
         vp = getattr(args, "voice_program", "")
         program = [sys.executable, "-X", "utf8", vp] if vp.endswith(".py") else [vp] if vp else None
         self.voices = voices.Voices(self, getattr(args, "voice_folder", "") or folder, program)
+        self.watch, self.run_id = panelwatch.PanelWatch(), int(time.time())
+        self.seen_by = {"sim": 0.0, "web": 0.0}         # when the panel was last open in the simulator, and in a browser
         self.voices.start()
         self.sim.start()
 
@@ -353,7 +372,7 @@ class App:
 
     def thing(self):
         """What firefighters bring out when the pilot sends them in: what the story is about, or anything. None: nothing they could carry."""
-        a = self.director.s["active"]
+        a = self.director.s["active"] if not self.others.at else None
         if a and not a["end"] and (a["cat"] == "fir" or a["tree"] == "fire"):
             return a.get("thing")
         return items.some(self.engine.rng)
@@ -394,11 +413,12 @@ class App:
 
     def fetch(self, q):
         """Passengers off the aircraft. Who fainted, or worse, is always carried."""
-        who, how, a = q.get("who", "medic"), q.get("how", "walk"), self.director.s["active"]
+        e = self.others.who()
+        who, how, a = q.get("who", "medic"), q.get("how", "walk"), self.director.s["active"] if e is self.engine else None
         if a and a["off"]["who"] == "medic" and a["off"].get("carry") and who in ("medic", "fire") and how != "ground":
             who, how = "medic", "stretcher"
         serious = None if not a or a["off"]["who"] != "medic" or a["sev"] == 2 else a["sev"] == 3
-        e, n, things = self.engine, int(q.get("count", 1)), max(0, min(3, int(q.get("items") or 0)))
+        n, things = int(q.get("count", 1)), max(0, min(3, int(q.get("items") or 0)))
         if n > 0 or not things:
             e.medical_start(n, how, who if who != "board" else "medic", q.get("exit"), bool(q.get("cuffs")), serious)
         for k in range(things):                 # one after the other; the first one is what the story is about, if it is about one
@@ -435,28 +455,34 @@ class App:
 
     def state(self):
         with self.lock:
-            s = self.engine.snapshot()
+            who = self.others.who()
+            s = who.snapshot()
+            s["others"] = self.others.snapshot()
+            if who is not self.engine:          # the messages, and what the pilot's own flight is doing, stay the same
+                s.update(notices=self.engine.notices[-4:], standby=self.engine.standby, wait_at=self.engine.wait_at if self.engine.standby else None, wild=self.engine.wild, rescue=None)
+                s["who"] = {"id": self.others.at, "name": who.name, "how": who.how()}
+            s["out"] = sum(len(e.units) for e in self.others.engines())
             s["events"] = self.director.snapshot()
             s["look"] = self.look.snapshot()
             s["map"] = self.map_version
-            s["seats"] = int((self.director.plan or {}).get("pax") or 0) or s["seats"]
-            s["cargo"] = self.director.cargo
+            s["seats"] = int((self.director.plan or {}).get("pax") or 0) * (who is self.engine) or s["seats"]
+            s["cargo"] = self.director.cargo if who is self.engine else who.craft.freighter
         c = self.engine.config
-        s["program"] = {"open_page": bool(c.get("open_page")), "metar": bool(c.get("metar", True)), "quit_with_sim": bool(c.get("quit_with_sim")), "with_sim": self.with_sim, "panel_reset": c.get("panel_reset", 0),
+        s["program"] = {"open_page": bool(c.get("open_page")), "metar": bool(c.get("metar", True)), "quit_with_sim": bool(c.get("quit_with_sim")), "updates": bool(c.get("updates", True)), "new": self.updates.new, "with_sim": self.with_sim, "panel_reset": c.get("panel_reset", 0),
                         "gatefinder": bool(self.link.data), "sound": self.player.error or "", "known": len(self.sim.book.known) if self.sim.book else None}
         s["simbrief"] = {**self.simbrief.snapshot(), "used": "made" in self.director.plan}
         s["voice"] = self.voices.snapshot()
         s["full"], s["vehicles"] = self.full, {**self.garage.snapshot(), "on": self.full} if self.garage else None
-        s.update(version=VERSION, connected=bool(self.sim.connected), icao=getattr(self.sim, "want_icao", None))
+        s.update(version=VERSION, run=self.run_id, connected=bool(self.sim.connected), icao=getattr(self.sim, "want_icao", None))
         return s
 
-    def inspect(self, what):
-        """The pilot's own order: engineers look at the aircraft."""
-        e = self.engine
+    def inspect(self, what, who="both"):
+        """The pilot's own order: engineers, airport ops or both look at the aircraft."""
+        e = self.others.who()
         if what == "stop":
             return e.survey.stop("Stopped")
-        if e.survey.start(what[:80]) is not True:
-            e.note("Engineers only come to an aircraft that stands at an airport, with nobody on the slides", "warn")
+        if e.survey.start(what[:80], who=who if who in ("engineer", "ops") else "both") is not True:
+            e.note(("Airport ops" if who == "ops" else "Engineers") + " only come to an aircraft that stands at an airport, with nobody on the slides", "warn")
 
     def arrival(self, icao=""):
         """Runways and stands of the airport where the services have to wait: the destination, or another one."""
@@ -499,7 +525,7 @@ class App:
     def map(self):
         """The airport and aircraft drawing for the panel; fetched when one of them changes."""
         with self.lock:
-            ap, craft = self.engine.airport, self.engine.craft.summary()
+            ap, craft = self.engine.airport, self.others.who().craft.summary()
             if not ap or ap.wild:                           # on the water or in open country: what is around it
                 return {"icao": None, "craft": craft, "route": [], "lines": [], "runways": [], "stands": [], "bare": True, "near": self.nearby()}
             gates = sorted((s for s in ap.stands if s.type not in (12, 13)), key=lambda s: ([c for c in s.name.split()[:-1]], len(s.name), s.name))
@@ -511,7 +537,9 @@ class App:
 
     def do(self, q):
         """Commands run between two frames, on the simulator thread."""
-        e, cmd = self.engine, q.get("cmd")
+        cmd = q.get("cmd")
+        with self.lock:
+            e = self.others.who() if cmd in others.ORDERS else self.engine
         acts = {
             "dispatch": lambda: e.dispatch(q, mine=True), "follow": e.follow_all, "form": e.form_up, "dismiss": lambda: e.dismiss_one(q["id"]) if isinstance(q.get("id"), int) else e.dismiss(), "keep": e.keep, "wait": lambda: self.wait(q), "clear": e.clear,
             "hose": lambda: (e.fires.rest(str(q.get("target"))) if not q.get("on", True) else None, e.hose(str(q.get("target")), bool(q.get("on", True)))), "water_off": lambda: (e.fires.rest(), e.stop_water()), "fire": lambda: self.fire(q),
@@ -519,12 +547,13 @@ class App:
             "rescue": lambda: (e.rescue.send_home(q["who"], q.get("i")) if q.get("who") else e.rescue.home()) if q.get("go") == "home" else e.rescue.call(q),
             "tug": lambda: e.tug.order(str(q.get("do")), bool(q.get("hold"))),
             "salute": lambda: e.start_salute(str(q.get("where") or "ahead"), q.get("at")),
-            "medical": lambda: self.fetch(q), "board": lambda: e.medical_start(0, "walk", "board", q.get("exit"), item=self.thing()), "inspect": lambda: self.inspect(str(q.get("what") or "all")),
+            "medical": lambda: self.fetch(q), "board": lambda: e.medical_start(0, "walk", "board", q.get("exit"), item=self.thing()), "inspect": lambda: self.inspect(str(q.get("what") or "all"), str(q.get("who") or "both")),
             "event": lambda: self.event(q), "look": lambda: (self.look.change(q), e.save()), "medical_stop": lambda: e.end_medical("Stopped", q.get("id")),
             "door": self.door, "door_go": lambda: [m.update(hold="go") for m in e.jobs if m["step"] == 5 and q.get("id") in (None, m["id"])],
             "tune": lambda: e.set_tune(q.get("h"), q.get("d"), q.get("f")), "spot": lambda: e.set_spot(str(q.get("target")), None if q.get("back") else q),
             "slide": lambda: e.set_slide(str(q.get("door") or "all"), None if q.get("back") else q), "config": lambda: self.config(q), "airport": lambda: self.airport(q),
             "page": lambda: self.page(q.get("view")), "program": lambda: self.program(q), "vehicles": lambda: self.vehicles(q), "voice": lambda: self.voices.change(q),
+            "other": lambda: self.other(q),
             "fake": lambda: getattr(self.sim, "control", lambda q: None)(q),
         }
         if cmd not in acts:
@@ -535,6 +564,10 @@ class App:
 
         def run():
             try:
+                no = e.refuses(cmd, q) if e is not self.engine else None
+                if no:
+                    e.note(no, "warn")
+                    return
                 acts[cmd]()
                 if cmd in ("dispatch", "medical", "salute") or q.get("do") == "help":
                     self.director.sound = "radio"
@@ -551,7 +584,7 @@ class App:
 
     def fire(self, q):
         """Flames on a part of the aircraft or on the ground: light one, put one out, or all of them."""
-        f, t = self.engine.fires, str(q.get("target") or "")
+        f, t = self.others.who().fires, str(q.get("target") or "")
         if q.get("on", True) and t:
             f.light(t)
         else:
@@ -559,11 +592,12 @@ class App:
 
     def evacuate(self, side=None, count=None, event=None):
         """count: a number, or everybody on board: as many as SimBrief says, else as many as such an aircraft carries. side "rear", alone or with one of the others: an engine cannot be shut down."""
-        d = self.director
-        everybody = int((d.plan or {}).get("pax") or 0) or None
+        d, e = self.director, self.others.who() if event is None else self.engine
+        own = e is self.engine
+        everybody = int((d.plan or {}).get("pax") or 0) * own or None
         n = int(count) if isinstance(count, (int, float)) and count > 0 else None
         way = str(side or "auto").split()
-        self.engine.evac.order(way[-1], min(n, everybody) if n and everybody else n or everybody, d.cargo, event, "rear" in way)
+        e.evac.order(way[-1], min(n, everybody) if n and everybody else n or everybody, d.cargo if own else e.craft.freighter, event, "rear" in way)
 
     def vehicles(self, q):
         """The vehicles on or off, and the extras that are made here from what is on this PC."""
@@ -616,6 +650,8 @@ class App:
             row(False, "In the simulator", "it did not find some vehicles. Restart the simulator: it only finds new ones when it starts. If you link add-ons one by one, link msfs-emergency and msfs-emergency-vehicles")
         else:
             row(True if connected else None, "In the simulator", "connected" if connected else "it is running, but not connected yet. Load a flight and check again" if running else "not running. That is fine for making the extras")
+        ok, said = self.watch.verdict(connected)
+        row(ok, "The panel in the simulator", said)
         v = self.voices.snapshot() if getattr(self, "voices", None) else None
         if v:                                   # optional: only an error counts as a problem
             row(False if v["error"] else (True if v["on"] else None) if v["there"] else None, "Voices",
@@ -628,11 +664,12 @@ class App:
         lines = [f"MSFS Emergency {VERSION}, Windows {sys.getwindowsversion().build}"] + [f"[{'ok' if r['ok'] else '??' if r['ok'] is None else 'NO'}] {r['what']}: {r['text']}" for r in rows]
         if self.garage.error:
             lines.append("message: " + self.garage.error)
+        lines += ["", "What the panel did:"] + (self.watch.lines() or ["nothing heard from it"])
         f = next((h.baseFilename for h in logging.getLogger().handlers if hasattr(h, "baseFilename")), None)
         if f:
             try:
                 log_ = Path(f).read_text(encoding="utf-8", errors="replace").splitlines()
-                lines += ["", "End of the log:"] + [x[:300] for x in log_ if "in the simulator's list" not in x][-60:]
+                lines += ["", "End of the log:"] + [x[:300] for x in log_ if "in the simulator's list" not in x and " panel: " not in x][-60:]
             except OSError:
                 pass
         text = re.sub(r"(?i)([\\/]users[\\/]+)[^\\/'\"\n]+", r"\1(name)", "\n".join(lines))
@@ -658,12 +695,13 @@ class App:
         g.busy = False
 
     def page(self, view=""):
-        threading.Thread(target=webbrowser.open, args=(f"http://127.0.0.1:{self.args.port}/settings" + (f"#{view}" if view in ("setup", "services", "events", "history", "look") else ""),), daemon=True).start()
+        """The settings, or with "panel" the panel itself, in the user's browser."""
+        threading.Thread(target=webbrowser.open, args=(f"http://127.0.0.1:{self.args.port}/" + ("" if view == "panel" else "settings") + (f"#{view}" if view in ("setup", "services", "events", "history", "look") else ""),), daemon=True).start()
 
     def program(self, q):
         """How the companion itself starts and stops."""
         c = self.engine.config
-        for k in ("open_page", "quit_with_sim"):
+        for k in ("open_page", "quit_with_sim", "updates"):
             if isinstance(q.get(k), bool):
                 c[k] = q[k]
         if q.get("panel_reset"):
@@ -683,7 +721,23 @@ class App:
             self.last_sim = now
         return bool(self.engine.config.get("quit_with_sim")) and bool(self.last_sim) and now - self.last_sim > 25
 
+    def other(self, q):
+        """The aircraft around: one is picked, or let go, or chosen for the next orders."""
+        o, no = self.others, q.get("id")
+        if not isinstance(no, int):
+            return
+        if not self.full:
+            self.engine.note("Vehicles and people are switched off, see the settings", "warn")
+        elif q.get("do") == "drop":
+            o.drop(no)
+        elif no == 0:
+            o.at = 0
+        else:
+            o.pick(no)
+
     def door(self):
+        if self.others.at:                      # they open by themselves there
+            return
         if not self.sim.open_door():
             self.engine.note("This aircraft only opens its doors from its own tablet", "warn")
 
@@ -807,8 +861,13 @@ def handler(app):
                 return self.reply(403, {"ok": False})
             if p == "/api/state":
                 see = parse_qs(urlparse(self.path).query).get("see", [""])[0]
-                if see:                     # from the panel: is it, or the pop-up, open in front of the pilot?
-                    app.voices.seen = time.monotonic() if see == "1" else 0.0
+                if see and "by=web" not in urlparse(self.path).query:
+                    app.watch.polled()
+                if see:                     # from the panel: is it, or the pop-up, open in front of the pilot? It may be open in a browser too, and one must not answer for the other
+                    app.seen_by["web" if "by=web" in urlparse(self.path).query else "sim"] = time.monotonic() if see == "1" else 0.0
+                    app.voices.seen = max(app.seen_by.values())
+                    if see == "1":
+                        app.others.looking = time.time()
                 return self.reply(200, app.state())
             if p == "/api/map":
                 return self.reply(200, app.map())
@@ -839,15 +898,44 @@ def handler(app):
             self.reply(404, {"ok": False})
 
         def do_POST(self):
-            if not self.allowed() or urlparse(self.path).path != "/api/do":
+            p = urlparse(self.path).path
+            if not self.allowed() or p not in ("/api/do", "/api/panel"):
                 return self.reply(403, {"ok": False})
             try:
                 q = json.loads(self.rfile.read(min(20000, int(self.headers.get("Content-Length") or 0))) or b"{}")
-                ok = isinstance(q, dict) and app.do(q)
+                ok = isinstance(q, dict) and (app.watch.take(q) if p == "/api/panel" else app.do(q))
             except ValueError:
                 ok = False
             self.reply(200 if ok else 400, {"ok": bool(ok)})
     return H
+
+
+class Tidy:
+    """Vehicles, crews and their ways point at each other: Python only finds them when it looks for such rings, and by itself it does so rarely (up to 80 MB later).
+    So it is told to, once they have left, and every five minutes while there are always some."""
+    REST, LONG = 4.0, 300.0
+
+    def __init__(self, busy, clock=time.monotonic):
+        self.busy, self.clock = busy, clock
+        self.used, self.last, self.at = False, clock(), clock()     # used: there was something since the last time; last: when; at: when something was still there
+
+    def look(self):
+        now = self.clock()
+        if self.busy():
+            self.used, self.at = True, now
+        if self.used and (now - self.at >= self.REST or now - self.last >= self.LONG):
+            self.used, self.last = False, now
+            gc.collect()
+            return True
+        return False
+
+    def run(self):
+        while True:
+            time.sleep(1.0)
+            try:
+                self.look()
+            except RuntimeError:                    # a list changed while it was looked at: next second
+                pass
 
 
 def tray(app, srv):
@@ -856,12 +944,15 @@ def tray(app, srv):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
     def tip():
-        n = len(app.engine.units)
+        n = sum(len(e.units) for e in app.others.engines())
         return "MSFS Emergency: " + ("waiting for the simulator" if not app.sim.connected else f"{n} vehicles out" if n else a["title"] if (a := app.director.s["active"]) and not a["end"] else "ready")
 
+    def get():
+        webbrowser.open(updates.PAGE)
+
     def menu():
-        return [("Settings", app.page, True), ("Open the log folder", lambda: os.startfile(Path.home() / "AppData" / "Roaming" / "MSFSEmergency"), True),
-                None, ("Remove all vehicles", lambda: app.do({"cmd": "clear"}), bool(app.engine.units)), ("Quit", lambda: icon.quit(), True)]
+        return [*([(f"Get version {app.updates.new}", get, True), None] if app.updates.new else []), ("Settings", app.page, True), ("Open the panel in the browser", lambda: app.page("panel"), True), ("Open the log folder", lambda: os.startfile(Path.home() / "AppData" / "Roaming" / "MSFSEmergency"), True),
+                None, ("Remove all vehicles", lambda: app.do({"cmd": "clear"}), any(e.units for e in app.others.engines())), ("Quit", lambda: icon.quit(), True)]
     icon = TrayIcon(str(WEB / "app.ico"), tip, menu, app.page, lambda: icon.quit())
 
     def watch():
@@ -872,7 +963,16 @@ def tray(app, srv):
     threading.Thread(target=watch, daemon=True).start()
     if app.engine.config.get("open_page"):
         app.page()
-    icon.run("Running in the tray, next to the clock. Open the panel from the MSFS toolbar; right-click this icon for the settings.")
+    text = None
+    if edition.SHARED and app.engine.config.get("updates", True):
+        app.updates.look()
+        if app.updates.done.wait(2.5) and app.updates.new:      # mostly known at once: then it is the one notification at the start
+            text, icon._on_balloon = app.updates.text(), get
+        else:
+            app.updates.told = lambda: icon.tell(app.updates.text(), get)
+            if app.updates.new:                                 # it came in between
+                app.updates.told()
+    icon.run(text or "Running in the tray, next to the clock. Open the panel from the MSFS toolbar; right-click this icon for the settings, or for the panel in your browser.")
 
 
 def main():
@@ -905,6 +1005,8 @@ def main():
         sys.exit(1)
     app = App(args)
     srv.RequestHandlerClass = handler(app)
+    tidy = Tidy(lambda: any(e.units or e.evac.on or e.jobs for e in app.others.engines()))
+    threading.Thread(target=tidy.run, daemon=True).start()
     log.info("MSFS Emergency %s on http://127.0.0.1:%d%s", VERSION, args.port, " (pretend aircraft)" if args.sim else "")
     if args.sim or args.no_tray:
         try:

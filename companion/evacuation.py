@@ -640,9 +640,9 @@ class Evacuation:
         """One steady stream from the first to the last. All lanes of all slides take turns, no faster than those who are in safety can make room."""
         lanes = sorted(((i, n, lane) for n, x in enumerate(self.exits) for i, lane in enumerate(x.lanes)), key=lambda q: q[:2])
         self.beat = 1.5                                     # seconds from one to the next on each lane
-        if self.count > MOST:
+        if self.count > self.e.most(MOST):
             run = [sum(geo.dist(a, b) for a, b in zip(w, w[1:])) / 2.7 for w in map(self.path_of, self.exits)]
-            self.beat = max(self.beat, len(lanes) * (AHEAD + 4.5 + sum(run) / len(run) + STAY) / (MOST - 3 - self.feet))
+            self.beat = max(self.beat, len(lanes) * (AHEAD + 4.5 + sum(run) / len(run) + STAY) / max(4, self.e.most(MOST) - 3 - self.feet))
         first = max(x.start for x in self.exits) + (OUT if any(x.model for x in self.exits) else 0.0) + 0.3
         for k, (_, _, lane) in enumerate(lanes):
             lane["t"] = first + k * self.beat / len(lanes)
@@ -657,7 +657,7 @@ class Evacuation:
     def next_one(self, x, lane):
         """Somebody new behind this door. None: too many outside, and nobody of them far enough away."""
         e, old = self.e, None
-        if len(self.folk) >= MOST:
+        if len(self.folk) >= e.most(MOST):
             old = self.furthest()
             if old is None:
                 return None
@@ -871,7 +871,7 @@ class Evacuation:
                         e.leave(u, "Back to the terminal, nobody left to pick up")
             return
         if self.sent is not None or not e.config["buses"] or e.wild or self.bused or self.packing or not self.done or not any(p.phase == "wait" for p in self.folk) \
-                or any(f.out is None for f in e.fires.all.values()) or any(u.kind == "bus" for u in e.units) or sum(u.kind != "stairs" and not u.leaving for u in e.units) >= ROOM:
+                or any(f.out is None for f in e.fires.all.values()) or any(u.kind == "bus" for u in e.units) or sum(u.kind != "stairs" and not u.leaving for u in e.units) >= e.most(ROOM):
             self.calm = None
             return
         self.calm = e.clock if self.calm is None else self.calm

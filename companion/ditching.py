@@ -426,7 +426,7 @@ class Ditching:
             x.obj.pitch = x.tip
         for x in can:
             x.spots = self.room(x)
-            x.cap = min(len(x.spots), max(3, SEEN // len(can)))
+            x.cap = min(len(x.spots), max(3, e.most(SEEN) // len(can)))
             share = (n - sum(self.staff)) / len(can)
             x.keep = min(x.cap, 0 if share < 9 or self.crew else 3 if share < 25 else 6)
         if self.count > 8 and self.low_wing() and not self.crew:
@@ -549,7 +549,7 @@ class Ditching:
         e, over = self.e, x in self.wings
         cabin, pilots = self.staff                  # the crew leaves last, by the slides, the pilots after everybody else
         staff = "pilot" if self.left <= pilots else "cabin" if self.left <= pilots + cabin else None
-        if staff and over or not staff and len(self.ev.folk) >= MOST:
+        if staff and over or not staff and len(self.ev.folk) >= self.e.most(MOST):
             return None
         no = seat = place = spot = None
         if over:

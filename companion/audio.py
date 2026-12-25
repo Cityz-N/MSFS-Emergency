@@ -228,8 +228,8 @@ class Player(threading.Thread):
                         loud = v[0] * (spoken if kind == "crowd" else vol) * (gain[0] if gain else 1.0)
                         if loud > 0.002:
                             want[key] = (name, loud, v[1], v[2] * pitch, v[3])
-                    for t in self.e.chatter.now if spoken > 0 else ():
-                        p, h = self.e.chatter.spot(t)
+                    for who, t in (self.e.others.talkers() if self.e.others else [(self.e.chatter, t) for t in self.e.chatter.now]) if spoken > 0 else ():
+                        p, h = who.spot(t)
                         v = heard(t.kind, *geo.to_local((x, y), turned, p), 0.0, inside, h - z, seen)
                         talk[t.id] = (t.clip, v[0] * spoken, v[1], 1.0, v[3])
             try:

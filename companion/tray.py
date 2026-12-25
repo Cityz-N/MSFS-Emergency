@@ -30,6 +30,7 @@ NIF_MESSAGE, NIF_ICON, NIF_TIP, NIF_INFO = 0x1, 0x2, 0x4, 0x10
 MF_STRING, MF_GRAYED, MF_SEPARATOR = 0x0, 0x1, 0x800
 TPM_RIGHTBUTTON, TPM_RETURNCMD = 0x2, 0x100
 IMAGE_ICON, LR_LOADFROMFILE, LR_DEFAULTSIZE = 1, 0x10, 0x40
+NIN_BALLOONUSERCLICK = 0x0405
 MB_ICONINFORMATION = 0x40
 
 
@@ -89,6 +90,7 @@ class TrayIcon:
         self._wndproc = WNDPROC(self._proc)   # keep a reference so it isn't garbage collected
         self.hwnd = None
         self._nid = None
+        self._on_balloon = None                 # what a click on the notification does
         self._taskbar_created = user32.RegisterWindowMessageW("TaskbarCreated")
 
     # ------------------------------------------------------------ public
@@ -134,6 +136,15 @@ class TrayIcon:
         shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid))
         self._nid = nid
 
+    def tell(self, text: str, on_click: Callable[[], None] | None = None) -> None:
+        """A Windows notification from the icon, now or in place of the one that is shown."""
+        self._on_balloon = on_click
+        if not self._nid:
+            return
+        nid = NOTIFYICONDATAW.from_buffer_copy(self._nid)
+        nid.uFlags, nid.szInfo, nid.szInfoTitle, nid.dwInfoFlags = NIF_INFO, text[:255], "MSFS Emergency", 0x10
+        shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid))
+
     def _refresh_tooltip(self) -> None:
         if not self._nid:
             return
@@ -175,6 +186,8 @@ class TrayIcon:
                 threading.Thread(target=self._on_open, daemon=True).start()
             elif lparam == WM_RBUTTONUP:
                 self._show_menu()
+            elif lparam == NIN_BALLOONUSERCLICK and self._on_balloon:
+                threading.Thread(target=self._on_balloon, daemon=True).start()
             return 0
         if msg == WM_TIMER:
             self._refresh_tooltip()

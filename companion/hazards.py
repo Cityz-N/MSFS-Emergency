@@ -68,6 +68,7 @@ class Fire:
         self.pool, self.flow = None, 0.0        # fuel: where its puddle is, and how strongly it runs
         self.covered, self.closes = None, CLOSES        # seconds since the foam covers it; how long it takes until somebody closed it
         self.team = None                # the hazmat truck whose crew is at it
+        self.truck = None               # the fire truck that is about to come, once its people on foot are back
         self.crew = False               # smoke that is only there because firefighters went on board
         self.want, self.vents, self.doors = 1.0, (1.0, 0.0), {}         # smoke on board: how thick it gets, where it comes out, {door: [how much, place]}
         self.objs = {}
@@ -123,8 +124,8 @@ class Fires:
             if kind == "flames":
                 old.kind = kind
             return True
-        if sum(f.out is None for f in self.all.values()) >= MOST:
-            e.note("Enough fires for one aircraft: put one out first", "warn")
+        if sum(f.out is None for f in self.all.values()) >= e.most(MOST):
+            e.note("Enough fires" + (" while other aircraft are looked after too" if e.part < 1 else " for one aircraft") + ": put one out first", "warn")
             return False
         if old:
             self.remove(key)
@@ -307,18 +308,29 @@ class Fires:
         e = self.e
         if not e.stopped or e.salute or not e.mission or e.mission["phase"] == "leaving":
             return
-        for f in self.all.values():
+        for f in sorted(self.all.values(), key=lambda f: (f.key in e.hoses) + len(e.lines.team(f.key))):          # first where nobody is yet
             if f.out is None and not f.at and not f.fades and f.kind != "inside" and f.level > 0.25 and e.clock > f.again and f.covered is None \
                     and not (f.kind == "smoke" and f.key.startswith("brake")):            # brakes that only smoke cool down by themselves
                 f.again = e.clock + 6.0
+                if f.truck and f.key not in e.hoses and f.truck in e.around and e.lines.busy(f.truck) and not f.truck.moving:           # it comes as soon as its people are back
+                    f.again = e.clock + 1.0
+                    continue
+                f.truck = None
                 if f.key in e.hoses:                    # a small one: somebody with an extinguisher helps
                     if hot(f.key) and not any(not x.outlet for x in e.lines.team(f.key)) and e.lines.fight(f):
                         return
                 elif any(u.spec.get("fire") and not u.hidden and not u.moving and u not in e.hoses.values() and not e.lines.busy(u) for u in e.around):
                     e.hose(f.key)
                     return
-                elif len(e.lines.team(f.key)) < (1 if f.size < 1.6 else 2) and e.lines.fight(f):           # all the trucks are busy
-                    return
+                else:                                   # all the trucks are busy
+                    team = e.lines.team(f.key)
+                    free = [u for u in e.around if u.spec.get("fire") and not u.hidden and not u.moving and u not in e.hoses.values() and all(x.key == f.key or x.stage == "back" for x in e.lines.all if x.u is u)]
+                    if free and team and f.size >= 1.6 and f.level > 0.4 and e.lines.power(f) < 0.6:          # one of them has only its people at this fire, and they get nowhere
+                        f.truck = free[0]
+                        e.lines.recall(f.truck)
+                        return
+                    if len(team) < (1 if f.size < 1.6 else 3) and e.lines.fight(f):
+                        return
 
     def tick(self, dt):
         e = self.e
@@ -340,7 +352,7 @@ class Fires:
         self.was = None
         if dt > 0:
             self.attack()
-        black = sorted((f for f in self.all.values() if f.out is None and f.kind not in ("fuel", "inside")), key=lambda f: (f.kind != "smoke", not f.key.startswith("eng"), -f.size))[:SMOKY]
+        black = sorted((f for f in self.all.values() if f.out is None and f.kind not in ("fuel", "inside")), key=lambda f: (f.kind != "smoke", not f.key.startswith("eng"), -f.size))[:self.e.most(SMOKY)]
         for f in list(self.all.values()):
             if f.kind == "inside":
                 self.inside(f, dt)

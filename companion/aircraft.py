@@ -124,6 +124,11 @@ def by_doors(key, doors):
     return best[1:] if best and best[0][0] >= min(2, len(doors)) and best[0][0] > 0 else None
 
 
+def likely_span(key, span):
+    """The wingspan the simulator told, or None if it cannot be right: the models of other traffic often tell half of it."""
+    return None if not span or span <= 4 or key and span < 0.7 * TYPES[key][1] else span
+
+
 def type_key(*names):
     text = " ".join(n for n in names if n).upper()
     return next((k for p, k in PATTERNS if re.search(r"(?<![\dA-Z])(?:" + p + ")", text)), None)
@@ -400,7 +405,7 @@ class Aircraft:
         gsx, file = gsx_profile(names, folders)
         icao = gsx["icao"] if gsx else ""
         key = type_key(title, model) or type_key(icao)
-        span = wingspan_m if wingspan_m and wingspan_m > 4 else None
+        span = likely_span(key, wingspan_m)
         if not span and gsx and gsx["tip"] and gsx["tip"][1] > 2 and (not key or 0.88 < 2 * gsx["tip"][1] / TYPES[key][1] < 1.15):       # the simulator has not told it yet
             span = 2 * gsx["tip"][1]
         self.set_type(key, span)
@@ -475,7 +480,10 @@ class Aircraft:
         front = max((w[0] for w in wheels), default=0)
         self._legs([w[:2] for w in wheels if w[0] < front - 5])
         if key is None and wheels:              # unknown type: the hull's own contact points tell the length
-            mid = [at(v[1:4])[0] for v in all_keys(fm, "point") if len(v) >= 5 and int(v[0]) != 1 and abs(v[2]) < 1.0]
+            rows = [v for v in all_keys(fm, "point") if len(v) >= 5 and int(v[0]) != 1]
+            mid = [at(v[1:4])[0] for v in rows if abs(v[2]) < 1.0]
+            if mid:                             # the tailplane too: on twin booms nothing in the middle reaches that far back
+                mid += [at(v[1:4])[0] for v in rows if abs(v[2]) < self.span / 2 / FT * 0.35]
             if mid and 3 < self.nose - min(mid) < 90:
                 self.length = self.nose - min(mid)
         self.tail = self.nose - self.length

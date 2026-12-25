@@ -4,6 +4,7 @@ What they say is in data/chatter.txt, spoken beforehand into data/chatter.bin (b
 to say now is looked up three times a second, close to the pilot's camera first. audio.py plays it."""
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import math
@@ -65,6 +66,12 @@ class Clips:
             return f.read(c["size"])
 
 
+@functools.lru_cache(maxsize=2)
+def clips(path):
+    """One list for all aircraft."""
+    return Clips(path)
+
+
 class Said:
     """Somebody who is talking now."""
     n = 0
@@ -81,7 +88,7 @@ class Said:
 
 class Chatter:
     def __init__(self, engine, data):
-        self.e, self.clips, self.rng = engine, Clips(data / "chatter.bin"), random.Random()
+        self.e, self.clips, self.rng = engine, clips(data / "chatter.bin"), random.Random()
         self.told, self.often = {}, {}          # when a line was heard last; how often somebody of a kind has talked while nothing happens
         self.reset()
 
@@ -295,16 +302,16 @@ class Chatter:
         rows = self.places()
         hurt = [(p.obj.id, "injured", [], 0.0, p.obj, None, 0.0, p) for m in e.jobs if (p := m.get("patient")) and not p.obj.dead]
         for due in [d for d in self.due if e.clock >= d[0]]:
-            if len(self.now) >= MOST and e.clock < due[0] + 2.5:      # too many voices already: the answer waits a moment
+            if len(self.now) >= e.most(MOST) and e.clock < due[0] + 2.5:      # too many voices already: the answer waits a moment
                 continue
             self.due.remove(due)
-            if len(self.now) < MOST:
+            if len(self.now) < e.most(MOST):
                 self.answer(rows + hurt, due)
         inside = e.ac.get("cam") == 2
         self.rng.shuffle(rows)
         for row in rows:
             key, who, whens, often, o, at, h, p = row
-            if len(self.now) >= MOST:
+            if len(self.now) >= e.most(MOST):
                 break
             if whens[:1] == ["idle"]:                               # the longer nothing happens, the quieter
                 often /= 1 + self.often.get(who, 0) / 5

@@ -1,6 +1,7 @@
 # What can be answered to an event, and what comes of it. Checked by tests/test_events.py.
 # [tree] for: categories (cat, or cat1 for the minor ones), then story titles after ";". A story can also name its tree: "avi/engine;..."
 # :name when Speaker (flags): text | other wording        flags: worse better hurt end, alone = nobody has to fetch them any more
+#    mild, grave = likelier the less, or the more serious the story is by then
 #    patient = nobody presses here; after 45 minutes the last answer is taken, not the first
 #    when: 0 at once, 4-9 minutes later, d = once descending or on the ground, l = after landing, p = parked,
 #          v:other = once the aircraft really descends, or ":other" if it does not, b = once the firefighters are back from inside,
@@ -26,23 +27,59 @@
 ~crisis late
 :start
 - {A} Treat on board and continue > watch
+- {A} Call the company doctor (MedLink) > medlink
 - Ask for a doctor on board > doctor:3, nodoctor
+- {goh} Can they fly? Call the company doctor (MedLink) > fit_ok:2, fit_no
 - {A} Land as soon as possible > soon +call +alt
 - {G} Ambulance to the aircraft > ambulance +call
+:medlink 0-1 Medical advice: This is the doctor on duty, go ahead, captain. What does your crew see? And is there anybody medical on board? | Doctor on duty. I've got your flight in front of me. Tell me what happened, and who's with them right now.
+- Put the cabin crew on the line > vitals
+- Ask for a doctor on board first > ondoor:3, alone_
+- Tell me what you need to know > checklist
+:checklist 0 Medical advice: Are they awake? Do they breathe freely? What colour is the skin? And how long has it been going on? Your crew can look, I'll wait.
+- Put the cabin crew on the line > vitals
+- Ask for a doctor on board first > ondoor:3, alone_
+:ondoor 0 Cabin crew: A doctor's come forward, and she's already on the line with yours. I only understand every third word, but it sounds like a plan. | There's a doctor in row {row}. The two of them are talking, and I'm writing it all down.
+> ml_go:2, ml_wait:2, ml_divert:2
+:alone_ 0 Cabin crew: Nobody put a hand up, captain. So I'm on the line myself, and I do exactly what they tell me.
+> ml_go:2, ml_wait:2, ml_divert:2
+:vitals 0 Cabin crew: I've given them the pulse, the breathing, the colour, and everything we did so far. They're thinking about it.
+> ml_go:2, ml_wait:2, ml_divert:2
+:ml_go 1-3 Medical advice (better mild): From here, I'm happy for you to continue. Rest, water, oxygen if they ask for it. And somebody has a look at them when you arrive. | My advice is to carry on. This can wait until you're there. If anything changes, you call me, and not the other way round.
+- Continue, ambulance on arrival > booked +call
+- Continue without ambulance > noambulance
+- Divert anyway > soon +call +alt
+:ml_wait 1-3 Medical advice: I'd carry on for now, but I'm not sure yet. Give me new numbers in ten minutes. And have a look at what's along your way. | It could go either way. Stay on your route, stay close to an airport, and call me again in ten minutes.
+- Continue, and call them again > ml_again
+- Look at airports, and call them again > ml_again +alt
+- Divert now > soon +call +alt
+:ml_again 5-9 Cabin crew: The doctor on the ground has just had the new numbers from me.
+> ml_go, ml_worse
+:ml_worse 0 Medical advice (worse grave): I don't like these new numbers. I've changed my mind, captain: I recommend that you divert.
+- Divert > soon +call +alt
+- Ask for priority to the destination > priority +call
+- Keep going and watch > late
+:ml_divert 1-3 Medical advice (grave): My recommendation is to divert. They need a hospital within the hour, and a big one. I'm calling your operations now, so that they know which cities have one. | Don't wait with this one, captain. Please divert, and tell me where. I'll talk to the hospital while you fly.
+- Divert > soon +call +alt
+- Ask for priority to the destination > priority +call
+- Keep going and watch > late
+:fit_ok 1-3 Medical advice (better mild): I've spoken to your crew. They're fit to fly, if you ask me. Put them close to the galley, and have a look at them every half hour.
+- Keep them on board > keep
+- They leave here > ambulance +call
+:fit_no 1-3 Medical advice (grave): No, captain. Down here there's a hospital, and up there there isn't. They shouldn't fly today.
+- Ambulance to the aircraft > ambulance +call
+- We ask a doctor on board as well > ground_ok, ground_bad:2
 :watch 0 Cabin crew: Okay. We've got them lying down with oxygen, and I'm writing everything down. | All right, captain. One of us stays right here, the whole way.
 > stable:3, sinking:2
 :doctor 0 Cabin crew: We're in luck, a doctor put her hand up. She's kneeling in the aisle with them right now. | We've got a doctor and a nurse, and they already asked for the medical kit.
 - {A} Ask whether we must divert > verdict_ok:2, verdict_bad:2
-- {A} Connect the doctor to medical advice by radio > radio
+- {A} Connect them to the company doctor (MedLink) > ondoor
 - {G} Ambulance, and keep the doctor with them > ambulance +call
 - {G} Wait for the doctor's opinion > ground_ok:2, ground_bad
 :nodoctor 0 Cabin crew: I called twice. Nobody. It's just us and our first aid training, captain.
-- {A} Medical advice by radio > radio
+- {A} Call the company doctor (MedLink) > alone_
 - {A} Land as soon as possible > soon +call +alt
 - {G} Ambulance to the aircraft > ambulance +call
-:radio 2-4 Medical advice: From what you describe, I'd let you carry on. But I want them seen the moment you park. | Honestly? I wouldn't wait with this one. Put them down somewhere with a hospital close by.
-- Continue, ambulance on arrival > booked +call
-- Divert > soon +call +alt
 :verdict_ok 0 Doctor: I've given them something, and it's working. If nothing changes, they'll make it to your destination. | They're stable. I'll sit with them. You fly, I'll shout if I need you.
 - Continue, ambulance on arrival > booked +call
 - Continue without ambulance > noambulance
@@ -54,6 +91,7 @@
 - Continue without ambulance > noambulance
 :sinking 4-9 Cabin crew (worse): Captain, we're losing ground here. They hardly answer me any more. | It's getting worse. I keep talking to them, and I get less and less back.
 - Land as soon as possible > soon +call +alt
+- Call the company doctor (MedLink) > ml_divert:3, ml_wait
 - Ask for priority to the destination > priority +call
 - Keep going and watch > late
 :late 4-8 Cabin crew (worse hurt): They're unconscious now. Captain, I'm asking you again. Please, land.
@@ -94,8 +132,12 @@
 ~settled born name held
 :start
 - Midwife decides, we follow > midwife
+- {A} Call the company doctor (MedLink) > medlink
 - Land as soon as possible > soon +call +alt
 - {A} Continue, it may take hours > hours
+:medlink 1-3 Medical advice: Let me talk to that midwife of yours ... All right. It may take hours, or it may not. If there's a good hospital within the next hour, I'd go there.
+- Divert > soon +call +alt
+- Keep the cabin away and continue > hours
 :midwife 0 Midwife: I've done this four hundred times. Never up here, mind you. I need the aft galley, blankets, and a calm flight.
 - Keep the cabin away and continue > hours
 - {A} Divert > soon +call +alt
@@ -147,9 +189,13 @@
 ~worse Cabin crew: There's a second one now, from the same family. Also a fever.
 :start
 - Isolate them in the last rows > isolated
+- {A} Call the company doctor (MedLink) > medlink
 - Ask the health authorities > health
 - {A} Divert > refused +alt
 - {G} Nobody leaves or boards > quarantine +call
+:medlink 1-3 Medical advice: No reason to divert, as far as I can hear. Last rows, masks, one toilet just for them, and only one of the crew looks after them. I'll warn the people at {dest}.
+- Isolate them in the last rows > isolated
+- Ask the health authorities > health
 :isolated 0 Cabin crew: Done. Masks on, and they've got a toilet to themselves. But people are starting to ask me things.
 - Tell the passengers the truth > calm:2, panic
 - Say it is a precaution > calm:2, found
@@ -179,7 +225,7 @@
 ~crisis more
 :start
 - Stop the meal service > stopped
-- Medical advice by radio > advice
+- Call the company doctor (MedLink) > advice
 - {A} Land as soon as possible > soon +call +alt
 - {G} Ambulance to the aircraft > soon +call
 :stopped 0 Cabin crew: Stopped. We're collecting the trays, and I'm keeping one for the laboratory.
@@ -208,7 +254,11 @@
 - {A} Declare an emergency > mayday +call
 - Look for a pilot among the passengers > found:3, nobody
 - Let the crew care for them and watch > care
+- {A} Call the company doctor (MedLink) > medlink
 - {G} Ambulance to the aircraft > stand +call
+:medlink 1-3 Medical advice: Keep them out of that seat, whatever they say when they wake up. And captain? With one pilot, I don't have to think about it. Please land.
+- {A} Declare an emergency > mayday +call
+- Let the crew care for them and watch > care
 :mayday 0 ATC: Emergency copied, one pilot. I've got you. Long vectors, a quiet frequency, whatever you need, just say it.
 - Long vectors, please > help +alt
 - The nearest suitable airport > help +alt
@@ -1361,11 +1411,15 @@
 - {A} Land as soon as possible > soon +call +alt
 - {G} Ambulance to the aircraft > ambulance +call
 - {A} Let them rest, stop the service > rest
+:medlink 1-3 Medical advice: Lying down, legs up, small sips of water, and no more work today. You can carry on, as long as every door has somebody.
+- Find a passenger to take over a door > helper
+- Continue with one less > rest
 :doctor 0 Cabin crew: There's a doctor with her now. Rest, water, and no more standing today, she says.
 - Find a passenger to take over a door > helper
 - Continue with one less > rest
 :nodoctor 0 Cabin crew: No doctor. But there's a fireman on holiday, and he knows his first aid.
 - Let him help > helper
+- {A} Call the company doctor (MedLink) > medlink
 - {A} Land as soon as possible > soon +call +alt
 - {G} Ambulance to the aircraft > ambulance +call
 :helper 1-3 Purser: I've found a flight attendant in row {row}. Other airline, day off. She's already got her sleeves rolled up. | There's a police officer on holiday who'd like to help. She learned the door in two minutes flat.
@@ -1438,6 +1492,140 @@
 - Me > end_ok +call
 - The one who says that he is fine > end_ok +call
 :end_ok 0 Ambulance crew (end better): Just a few checks, that's all. Your first officer did everything right, by the way.
+
+# ================================================================ another aircraft around us is in trouble. It is only heard of, never seen
+[mayday] for:
+~better ATC: They're lined up, and the fire trucks are in position. It looks good. | They're down to the last few miles now.
+~same ATC: They're still working through their checklist. Everybody else waits, too. | No change. I've got five of you going round in circles now.
+~worse ATC: They've gone around. It'll take a while longer, I'm afraid. | They've asked for another ten minutes. Something else has stopped working.
+:start
+- Hold, they go first > hold
+- Slow down and stay behind them > slow
+- How long will it take? > howlong
+- Look at other airports > look +alt
+- Divert now > divert +alt +course:land
+:howlong 0 ATC: {min} minutes, if everything works out. If it doesn't, I wouldn't want to say. | That depends on them, not on me. Plan {min} minutes, and be happy if it's less.
+- Hold, they go first > hold
+- Slow down and stay behind them > slow
+- Divert now > divert +alt +course:land
+:hold 0 ATC: Thank you. Hold where you are, and I'll call you back. How long can you stay up here?
+- As long as you need us to > holding
+- Half an hour, not more > holding
+- Not long, we have to land soon > short
+:short 0 ATC (worse): Copied. Then I'd rather send you somewhere else than have two emergencies at once.
+- Divert now > divert +alt +course:land
+- Declare minimum fuel, and wait > minimum
+:minimum 2-5 ATC: Minimum fuel, copied. You're number two now, right behind them.
+> clear:4, shut
+:slow 2-5 ATC: That speed's perfect. I've got a nice gap between the two of you.
+> clear:3, holding
+:holding 4-9 ATC: I've just heard from the tower.
+> clear:4, longer:2, shut:2
+:longer 0 ATC (worse): They've gone around, and they need another {min} minutes. I'm sorry, everybody.
+- Hold on, we wait > second
+- Divert now > divert +alt +course:land
+:shut 0 ATC (worse): They're down, and they're all fine. But they've stopped on the runway, and they can't move. It's closed until somebody tows them away.
+- Hold until it opens again > second
+- Is there another runway? > other:2, noother
+- Divert now > divert +alt +course:land
+:other 1-3 ATC (end better): Yes, there is. It's shorter, but it's open. Turn when you're ready, and I'll bring you in.
+:noother 1-3 ATC: Not for you, I'm afraid. The other one's too short, or it's too windy for it.
+- Hold until it opens again > second
+- Divert now > divert +alt +course:land
+:second 4-9 ATC (end better): They're clear of the runway, and everybody walked off. You're next. Thank you for waiting. | It's open again! You're number one. That crew asked me to say sorry to all of you.
+:look 0 ATC: Have a look, but don't wait too long with it. The others are asking for the same airports.
+- Hold, they go first > hold
+- Divert now > divert +alt +course:land
+:clear 0 ATC (end better): They're down, and they've left the runway by themselves. You're next, continue the approach. | All done, everybody's safe, and the runway's been checked. Your turn. Thank you for your help.
+:divert 0 ATC (end): Copied, you're diverting. Thank you, that makes it easier for all of us. I'll get you a direct route.
+
+[clearaway] for:
+~better ATC: They've got it under control again, it seems.
+~same ATC: They're still on their way down. Nobody else moves until I say so. | No change. I'm keeping everybody away from them.
+~worse ATC: They've turned again, and I don't know why. Keep looking out of the window. | They don't answer me at the moment.
+:start
+- Turn away at once > away
+- Where exactly are they? > where
+- We keep our altitude and look out for them > look
+:where 0 ATC: Five miles, on your {side}, and they can't hold their altitude. Please, turn first and ask me later.
+- Turn away at once > away
+- We see them, we stay clear > seen
+:away 0 ATC: Thank you! Keep turning. That gives them all the room they need.
+> passed:3, more
+:look 1-2 First officer (worse): There they are! That's a lot closer than I'd like, captain.
+- Turn away at once > away
+- We see them, we stay clear > seen
+:seen 0 ATC: Good. Then keep your eyes on them, and tell me what you see.
+- They look fine from here > passed
+- Something is coming out of them, fuel or vapour > helped
+:helped 1-3 ATC (better): That helps a lot. They can't see it from the inside. I've passed it on.
+> passed
+:more 2-4 ATC (worse): They need even more room, they're turning back towards you. Can you slow down, or go round?
+- We slow down > passed
+- We go round, however long it takes > passed
+:passed 2-5 ATC (end better): They're clear of you, and on their way to an airport. Back on your route, and thank you for being so quick. | They're below you now, and somebody else is looking after them. Thank you, that was well done.
+
+[relay] for:
+~better Another aircraft: We've got it a bit better under control now. Are you still there?
+~same Another aircraft: Still flying, still busy. Please don't go away. | No change here. Good to hear a voice.
+~worse Another aircraft: It's getting harder. Did they get our message?
+:start
+- Answer them, and pass it on > talk
+- Listen, and leave them the frequency > quiet
+- Tell ATC what we heard > passed
+:talk 0-1 Another aircraft: Thank heaven, somebody hears us! We're on our way down. Please tell them we need the longest runway they have, and the fire service.
+- Pass on every word > passed
+- Ask how many are on board, and how much fuel > souls
+:souls 0 Another aircraft: A hundred and twelve on board, and fuel for an hour. And tell them we'd like this to be a short evening.
+- Pass on every word > passed
+:quiet 1-3 ATC: Did anybody hear that call? It's very weak down here.
+- We did, and this is what they said > passed
+- Only half of it > half
+:half 2-4 ATC (end better): Half of it was enough. We've found them on the radar, and somebody closer is talking to them now.
+:passed 0-1 ATC: Got it, thank you. Tell them that the runway's free and everybody's ready. And please stay on this frequency, you're the only one who hears both of us.
+- Of course, we stay > stay
+- For ten minutes, then we need to change > stay
+:stay 5-10 ATC: I've just heard from the airport.
+> safe:4, hard
+:safe 0 Another aircraft (end better): We're down, and we're all right! Whoever you are up there, we owe you one.
+:hard 0 ATC (end): It wasn't pretty, but they're down, and everybody got out. They wouldn't have made it without you.
+
+[giveway] for:
+~better Ground control: They're in sight. Everybody's in position. | I hear good things from the tower.
+~same Ground control: Nothing new. Please stay where you are. | Everything's still standing still out here. Thank you for being so patient.
+~worse Ground control: It's taking longer. They need more trucks out there. | They've got another problem now. I can't say more yet.
+:start
+- We hold our position, they go first > wait +call
+- How long will it take? > howlong
+- {g} We stay at the gate until it is over > gate
+- {oh} Return to the stand > back
+- Tell the passengers > told
+:howlong 0 Ground control: {min} minutes, I'd say. The tower says less, the fire chief says more. | Nobody knows. But it won't be five.
+- We hold our position, they go first > wait +call
+- {g} We stay at the gate until it is over > gate
+- {oh} Return to the stand > back
+:told 0 Purser: I've told them. It got very quiet back here, and now they're all looking out of the windows.
+> wait
+:wait 3-8 Ground control: I've just heard from the tower.
+> fine:4, longer:2, stuck:2
+:fine 0 Ground control (end better): It's over, and everybody's all right. Thank you for waiting. You can carry on as soon as the trucks are past. | That went well! They're all safe, and you're number one now.
+:longer 0 Ground control (worse): It'll take another {min} minutes. I'm sorry.
+- We wait > second
+- {g} We stay at the gate until it is over > gate
+- {oh} Return to the stand > back
+- {ohi} Is there another way? > way, noway
+:stuck 0 Ground control (worse): They're all off that aircraft and safe. But it can't move, and it's right in the middle of everything.
+- We wait > second
+- {g} We stay at the gate until it is over > gate
+- {oh} Return to the stand > back
+- {ohi} Is there another way? > way:2, noway
+:way 1-3 Ground control (end better): There is one, a long way round. Go slowly, please, there are people and trucks everywhere.
+:noway 0 Ground control: Not while the trucks are out there. I'm sorry, you've got the best view in town.
+- We wait > second
+- {oh} Return to the stand > back
+:second 4-9 Ground control (end better): The way's clear again! Thank you for your patience. You're the first one to move.
+:gate 5-12 Ground control (end better): It's over, and everybody's all right. Call me when you want to go.
+:back 2-5 Ground control (end): Your stand's still free. Take it slowly, I'll call you as soon as it's over.
 
 # ================================================================ side conversations, while a story waits for something
 [x_details] aside: med inj unr fir avi tec haz crw sec ; crd ; -
@@ -2268,7 +2456,7 @@
 ~crisis worse
 :start
 - {A} Oxygen and rest on the bunk, continue > rest
-- Ask the company doctor on the radio > radio:3, noradio
+- Call the company doctor (MedLink) > radio:3, noradio
 - {A} Land as soon as possible > soon +call +alt
 - {G} Ambulance to the aircraft > amb +call
 :rest 0 First officer: Mask on, belts on. I'll look back every couple of minutes.

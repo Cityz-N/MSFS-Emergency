@@ -110,6 +110,8 @@ $("rateHint").textContent = (S.events.rate === "off" ? RATE.off : `A ${S.events.
   const key = S.events.history + "|" + cat + "|" + page;
   if (view === "history" && key !== histKey) { histKey = key; history_(); }
 
+  $("newVersion").hidden = !P.new;
+  if (P.new && $("newVersion").dataset.v !== P.new) $("newVersion").innerHTML = ((v) => { $("newVersion").dataset.v = v; return `Version ${esc(P.new)} is available. <a href="https://github.com/Cityz-N/MSFS-Emergency/releases" target="_blank" rel="noopener">Get it on GitHub</a>`; })(P.new);
   all("[data-p]").forEach((n) => put(n, n.dataset.p === "with_sim" ? P.with_sim.on : P[n.dataset.p]));
   $("withSimRow").hidden = !P.with_sim.available;
   const a = S.aircraft, facts = [["Version", S.version], ["Simulator", S.connected ? "connected" : "not connected"], ["Aircraft", a ? a.type : "none yet"],

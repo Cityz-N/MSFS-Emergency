@@ -48,6 +48,10 @@ QUICK START
 
 3. In MSFS, click the MSFS Emergency icon in the toolbar. A small round icon appears:
    click it to open the card, drag it anywhere, right-click it for a quick look.
+   The panel doesn't open, or you have a second screen? Right-click the icon next to the clock and
+   choose "Open the panel in the browser": the same panel, as a page on this PC.
+   If it doesn't open in the simulator, click its icon there, then press "Check my setup" and "Copy report"
+   in Settings > Setup, and send the report to the author: it says how far the panel got.
 
 4. Fly. Sooner or later, somebody will call you. Or plan an event yourself in the card.
    Tip: type your SimBrief user name in Settings > Events, so that the stories know your flight

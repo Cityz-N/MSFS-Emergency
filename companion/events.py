@@ -44,9 +44,10 @@ CATS = {
 # Passenger and cargo flights. A story marked P in its places is for passenger flights only, F for cargo flights only. Unmarked stories
 # go on cargo flights only if nothing in them needs passengers, and their conversation is one of these (answers in them can be marked too).
 CARGO_TREES = {"inspect", "engine", "apufire", "gear", "flaps", "radio", "systems", "spill", "fo_minor", "newroute", "deice", "company", "reroute", "cg_ill", "cg_smoke", "cg_load", "cg_dgr",
-               "cg_live", "cg_cool", "cg_door", "cg_paper"}
+               "cg_live", "cg_cool", "cg_door", "cg_paper", "mayday", "clearaway", "relay", "giveway"}
 PAX_ONLY = re.compile(r"(?i)\{(who|seat|row)\}|passenger|cabin|purser|boarding|galley|aisle|meal|toilet|lavator|overhead|\bbins?\b|trolley|jetway|baby|child|infant|business class|economy")
 PAX_TALK = {"x_windows", "x_connect", "x_family", "x_details", "f_call", "f_patient", "f_police", "f_hours", "f_crewtalk", "f_bill", "f_thanks", "f_count"}
+OTHERS = {"mayday": "ATC", "clearaway": "ATC", "relay": "Another aircraft", "giveway": "Ground control"}        # somebody else is in trouble: the conversation, and who tells us
 ROUGH = re.compile(r"(?i)aggressive|attack|punch|fight|hitting|spitting|threaten|headbutt|chok|restrain|\bbit\b|broken bottle|kicked|hit a ground|pepper spray|slipped past|wanted person|stolen jewels|smuggler")
 FLIGHTS = ("auto", "pax", "cargo")
 PATIENCE = {1: 600.0, 2: 420.0, 3: 210.0}       # seconds until the crew decides without you
@@ -536,6 +537,7 @@ class Director:
         if self.cargo and sender == "Cabin crew":
             sender = "First officer"
         tree = self.tree_of(x)
+        sender = OTHERS.get(tree, sender)
         left = self.eta() if tree == "swept" else None
         until, lasts = self.clock(self.rng.choice((12, 15)) if tree == "sweep" else min(self.rng.choice((10, 15, 20, 25)), max(8.0, (left or 99) - 4)))
         finds = runway.find(x["title"] + " " + x["text"], self.rng)
@@ -548,6 +550,8 @@ class Director:
             units, who, count = {}, "", 0
         if x.get("tree") in ("reroute", "newroute", "coffee", "sweep"):        # airport ops are on their way to the runway already
             units = {}
+        if tree in OTHERS:                      # vehicles go to the other aircraft, if that is somewhere at this airport; never to ours
+            units = {"crash": 2, "engine": 1, "ambulance": 1} if x.get("spot") else {}
         if x["cat"] in ("tec", "avi") and x["sev"] < 3 and self.last in "gp":           # at the stand somebody has to look at it, nobody has to put it out
             units = {"engineer": 1} if x["cat"] == "tec" else {"engineer": 1, "command": 1}
         if self.tree_of(x) == "inspect":                # nobody has to be saved: they look at it, wherever it stands
@@ -698,6 +702,8 @@ class Director:
     def lean(self, a, node, w):
         """How likely a turn is: things that go badly tend to go on going badly, and every event has its own luck."""
         c = a["mood"] + 0.5 * (a["turns"][1] - a["turns"][0])
+        hard = max(a["sev"], a["worst"]) - 2 + (a["trend"] == "worse") - (a["trend"] == "better")         # what a doctor advises follows how serious it is
+        w *= 3.0 ** (hard if "grave" in node["flags"] else -hard if "mild" in node["flags"] else 0)
         return w * 1.35 ** (c if "worse" in node["flags"] else -c if "better" in node["flags"] else 0)
 
     def go(self, to):

@@ -2,7 +2,10 @@
 
 Its model carries the wheel where its origin is, 2.4 m ahead of its middle, and drives with that end first; with an empty fork it also drives the other way
 round. The aircraft is moved by its own speed and turn: the tug only shows what does that. What the nose wheel does decides everything: it rolls where the
-tug points, and the main wheels follow."""
+tug points, and the main wheels follow.
+
+An aircraft shorter than SMALLEST gets the pusher for small aircraft, which one person steers by its handle. Its plate for the wheel is at the model's origin
+and the rest of it, 3 m, behind that."""
 import logging
 import math
 
@@ -17,10 +20,13 @@ START, FAST, FAST_BACK = 5, 25, 10                      # knots
 FINE, WIDEST = 15, 60                                   # degrees: up to FINE one by one, then five at a time
 SIDEWAYS = 1.2          # m/s² in a turn: slower than asked for if it has to be
 SMALLEST = 14.0         # metres: whatever is shorter is lower than the tug
+#            titles, from its middle to the wheel, the last metres, the bend before them, its length and speed (m/s); knots: at first, forward, back
+BIG = dict(titles=TITLES, fork=FORK, straight=STRAIGHT, bend=BEND, len=10.5, vmax=12, start=START, fast=FAST, back=FAST_BACK, what="tug")
+PUSHER = dict(titles=("ASO_Aircraft_Caddy",), fork=1.35, straight=3.5, bend=4.0, len=3.3, vmax=6, start=2, fast=8, back=5, what="small aircraft tug")
 
 
-def faster(kt, most):
-    return START if not kt else min(most, kt + 1)
+def faster(kt, most, start=START):
+    return start if not kt else min(most, kt + 1)
 
 
 def slower(kt):
@@ -32,6 +38,7 @@ class Tug:
     def __init__(self, engine):
         self.e, self.u = engine, None
         self.sign = 1.0                 # which way round the simulator turns, found out by looking
+        self.how = BIG                  # which of the two it is
         self.broken = False             # the aircraft's track: it was pushed back, nobody can follow that
         self.reset()
 
@@ -69,7 +76,7 @@ class Tug:
         """(where the main wheels are, metres from there to the nose wheel)"""
         c = self.e.craft
         main = (c.gear["L"][0] + c.gear["R"][0]) / 2
-        return main, max(3.0, c.nose_gear - main)
+        return main, max(1.0 if c.length < SMALLEST else 3.0, (c.nose if c.nose_gear is None else c.nose_gear) - main)
 
     def turning(self, v, angle):
         """Degrees per second."""
@@ -106,8 +113,8 @@ class Tug:
             return "There is no tug out here, away from an airport"
         if not e.stopped:
             return "Stop the aircraft first"
-        if e.craft.length < SMALLEST:
-            return "This aircraft is too small for the airport's tug"
+        if e.craft.nose_gear is None:
+            return "This aircraft has a tail wheel: the tug needs a nose wheel"
         if e.craft.down:
             return f"The aircraft is {e.craft.down[3]}: it cannot be towed like that"
         if any(f.out is None and not f.at for f in e.fires.all.values()):
@@ -140,7 +147,7 @@ class Tug:
                     if e.ac["brake"]:
                         e.note("Release the parking brake first, then the tug can move the aircraft", "warn")
                         return False
-                self.kt = s * faster(abs(kt), FAST if s > 0 else FAST_BACK)
+                self.kt = s * faster(abs(kt), self.how["fast" if s > 0 else "back"], self.how["start"])
         elif do in ("left", "right"):
             s, a = 1 if do == "right" else -1, self.want
             if a * s < 0:
@@ -158,8 +165,11 @@ class Tug:
         e = self.e
         self.forget()
         at, hdg = e.base(e.pos)
-        u = self.u = Unit("tug", 0, at, hdg, TITLES[e.rng.randrange(2)])
-        u.obj.ahead, u.event, u.since = FORK, None, e.clock
+        self.how = PUSHER if e.craft.length < SMALLEST else BIG
+        u = self.u = Unit("tug", 0, at, hdg, e.rng.choice(self.how["titles"]))
+        u.spec = {**u.spec, "len": self.how["len"], "vmax": self.how["vmax"]}
+        u.vmax = u.spec["vmax"]
+        u.obj.ahead, u.event, u.since = self.how["fork"], None, e.clock
         u.scene = {"at": e.w(e.craft.nose_gear, 0), "what": "the nose wheel", "fire": False}
         e.units.append(u)
         self.step, self.last = "coming", e.pos
@@ -179,8 +189,8 @@ class Tug:
         """To the place where it turns in towards the nose wheel; beside the aircraft's way as long as that could start to roll."""
         e, c, u = self.e, self.e.craft, self.u
         self.place, self.there = "front" if e.front_open() or e.stopped and e.ac["brake"] and not e.ac["engines"] else "side", False
-        f = c.nose_gear + FORK + STRAIGHT + BEND
-        r = BEND + 2.0 if self.place == "front" else c.span / 2 + 15
+        f = c.nose_gear + self.how["fork"] + self.how["straight"] + self.how["bend"]
+        r = self.how["bend"] + 2.0 if self.place == "front" else c.span / 2 + 15
 
         def there():
             self.there = True
@@ -227,11 +237,12 @@ class Tug:
             return self.reset()
         if u.obj.failed:
             self.tries += 1
-            if self.tries > 1:
-                e.note("This simulator does not have the tug of MSFS", "warn")
+            others = [t for t in self.how["titles"] if t != u.obj.title]
+            if self.tries > 1 or not others:
+                e.note(f"This simulator does not have the {self.how['what']} of MSFS", "warn")
                 return self.reset()
-            o = type(u.obj)(next(t for t in TITLES if t != u.obj.title), u.pos, u.hdg)
-            o.ahead, u.obj = FORK, o
+            o = type(u.obj)(others[0], u.pos, u.hdg)
+            o.ahead, u.obj = self.how["fork"], o
         if dt <= 0:
             return
         getattr(self, "run_" + self.step)(dt)
@@ -258,7 +269,8 @@ class Tug:
 
     def pose(self, s):
         """(ahead, right, heading) of its middle as the aircraft sees it, s metres into the last bit of its way."""
-        f = self.e.craft.nose_gear + FORK + STRAIGHT
+        BEND, straight = self.how["bend"], self.how["straight"]
+        f = self.e.craft.nose_gear + self.how["fork"] + straight
         if s < 2.0:
             return f + BEND, self.side * (BEND + 2.0 - s), -90.0 * self.side
         t = (s - 2.0) / BEND
@@ -271,7 +283,7 @@ class Tug:
         if e.gs > 0.5:
             e.note("The aircraft moved: the tug drives back", "warn")
             return self.let_go()
-        whole = 2.0 + BEND * math.pi / 2 + STRAIGHT
+        whole = 2.0 + self.how["bend"] * math.pi / 2 + self.how["straight"]
         left = whole - self.s
         if left > 0.01:
             ahead = geo.step(u.pos, u.hdg, u.spec["len"] / 2 + 1.5)
@@ -363,7 +375,7 @@ class Tug:
         """The tug itself: under the nose wheel, turned as that rolls."""
         e, o = self.e, self.u.obj
         h = (e.hdg + 180 + self.angle) % 360
-        o.pos, o.hdg, o.speed = geo.step(e.w(e.craft.nose_gear, 0), h, -FORK), h, -self.v
+        o.pos, o.hdg, o.speed = geo.step(e.w(e.craft.nose_gear, 0), h, -self.how["fork"]), h, -self.v
 
     def watch(self, rate, dt):
         """Does the aircraft do it? And the right way round?"""
