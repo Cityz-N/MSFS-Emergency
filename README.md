@@ -218,7 +218,7 @@ When MSFS Emergency starts, its Windows notification tells you if there is a new
 <details>
 <summary><b>Privacy and online flying</b></summary>
 
-- The program runs on your own PC. It only goes online for weather reports, your latest SimBrief plan if you enter your user name, and the voice download if you ask for it.
+- The program runs on your own PC. It only goes online for weather reports, your latest SimBrief plan if you enter your user name, the check for a new version when it starts (can be switched off), and the voice download if you ask for it.
 - On VATSIM or IVAO, a controller may ask you to drop an emergency, and you must then do so. You can turn random events off.
 
 </details>

@@ -52,7 +52,11 @@ Hear your crew and the services speak, each with their own voice. Press **Downlo
 
 Panel not opening in the simulator, or a second screen to use? Right-click the icon next to the clock and choose **Open the panel in the browser**: the same panel, as a page on your PC. If it doesn't open in the simulator, click its icon there, then press **Check my setup** and **Copy report** in **Settings > Setup**, and send me the report: it says how far the panel got.
 
-Windows may show a warning because the app isn't signed. No account needed. For simulation use only.
+Windows may show a warning, and VirusTotal shows SecureAge as "Malicious". This is a free, open-source add-on for Microsoft Flight Simulator that I develop: [github.com/Cityz-N/MSFS-Emergency](https://github.com/Cityz-N/MSFS-Emergency). It is written in Python and packaged with PyInstaller, and it is not code-signed. It is the only flag on flightsim.to's mandatory VirusTotal check.
+
+No account needed. For simulation use only.
+
+**VATSIM and other online networks:** their rules may require you to cancel an emergency at any time, and you must then do so. Nobody should prioritize themselves over other users when no ATC is online.
 
 ---
 
@@ -117,7 +121,7 @@ You can cancel an event at any time, or report it as unrealistic and say what is
 
 - **Vehicles:** fire trucks, ambulances, police cars, a command car, a hazmat truck, airport operations, engineers' trucks, buses and passenger stairs. Up to 32 at once, in any mix
 - **When:** send them now, or have them wait at your arrival runway or gate
-- **Other aircraft:** the Map tab shows the aircraft within 5 nm with their callsigns. Pick up to three, then send vehicles, take passengers off, start a fire or evacuate them, as for your own. For one that moves you only get what can wait at a fixed place or follow it; if it leaves, its vehicles disappear. Doors open if its model has any, otherwise their place is worked out from its size. Yours and theirs share the same 32 vehicles, and the crews and passengers too: what one no longer needs goes to the others. Only you see it
+- **Other aircraft:** the Map tab shows the aircraft within 5 nm with their callsigns. Pick up to three, on the map or in the list under it, then send vehicles, take passengers off, start a fire or evacuate them, as for your own. For one that moves you only get what can wait at a fixed place or follow it; if it leaves, its vehicles disappear. Doors open if its model has any, otherwise their place is worked out from its size. Yours and theirs share the same 32 vehicles, and the crews and passengers too: what one no longer needs goes to the others. Only you see it
 - **Fire:** flames and smoke on an engine, a wing, the brakes, the APU or the ground. Events start them, or you do; fire trucks put them out, and firefighters on foot help with hoses and extinguishers. With more fires than trucks, up to four from each truck take care of the others. An engine, a wing or the APU takes longer than hot brakes. If a fire is not where it should be on your aircraft, move it in the panel; it is remembered
 - **Fuel leaks:** fuel runs out of a wing and spreads on the ground. Fire trucks cover it with foam, and the hazmat crew in protective suits closes the leak
 - **Smoke on board:** it comes out of the doors when they open. Firefighters with breathing masks and extinguishers go in, by the door you choose. You can ask for passengers, for up to three items, or for both. Often they come back with what caused it, such as a smoking laptop, a power bank, a suitcase or a phone in a bucket of water, put it down beside the aircraft and cool it. In the cabin there is a little smoke in the aisle
@@ -195,8 +199,8 @@ When MSFS Emergency starts, its Windows notification tells you if there is a new
 <details>
 <summary><b>Privacy and online flying</b></summary>
 
-- The program runs on your own PC. It only goes online for weather reports, your latest SimBrief plan if you enter your user name, and the voice download if you ask for it.
-- On VATSIM or IVAO, a controller may ask you to drop an emergency, and you must then do so. You can turn random events off.
+- The program runs on your own PC. It only goes online for weather reports, your latest SimBrief plan if you enter your user name, the check for a new version when it starts (can be switched off), and the voice download if you ask for it.
+- On VATSIM or IVAO, a controller may ask you to cancel an emergency, and you must then do so immediately. You can turn random events off.
 
 </details>
 
