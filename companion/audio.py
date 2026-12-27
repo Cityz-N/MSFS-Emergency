@@ -189,6 +189,18 @@ def heard(kind, f, r, closing, inside, up=0.0, seen=False):
     return v * (0.4 if inside else 1.0), 0.8 * r / max(d, 12.0), 1 / max(0.6, 1 - closing / 343), 1100.0 if inside else max(1800.0, 7000.0 - d * 5)
 
 
+def balance(got, vol, spoken, siren, talking=0.0):
+    """{key: (sound, kind, loudness, pan, pitch, dullness)} -> what the mixer wants, with the pilot's volumes. talking: how loud those are who speak now."""
+    calls = sum(x[2] for x in got.values() if x[1] == "siren")
+    level = {"siren": siren * min(1.0, 1 / max(calls, 0.01)), "crowd": spoken}       # many sirens are held back first: below, the slider would change nothing any more
+    want = {k: (name, loud * level.get(kind, vol), *rest) for k, (name, kind, loud, *rest) in got.items()}
+    want = dict(sorted(((k, x) for k, x in want.items() if x[1] > 0.002), key=lambda x: -x[1][1])[:12])
+    loud, room = sum(x[1] for x in want.values()), 1.0 - 0.5 * min(1.0, talking)
+    if loud > room:                             # too much at once would overload the sound card, and nobody could be understood
+        want = {k: (x[0], x[1] * room / loud, *x[2:]) for k, x in want.items()}
+    return want
+
+
 class Player(threading.Thread):
     def __init__(self, engine, director, lock):
         super().__init__(daemon=True, name="audio")
@@ -207,13 +219,13 @@ class Player(threading.Thread):
         while broken < 5:
             time.sleep(0.05)
             with self.lock:
-                now, want, talk, shot = time.monotonic(), {}, {}, self.d.sound
+                now, got, talk, shot = time.monotonic(), {}, {}, self.d.sound
                 self.d.sound = None
                 said, self.speech = self.speech, None
                 if self.e.clock != clock:
                     clock, moved = self.e.clock, now
-                vol, spoken = self.e.config["volume"] / 100, self.e.config["talk"] / 100
-                if now - moved < 0.4 and (vol > 0 or spoken > 0) and self.e.ac:           # silent while the sim is paused or gone
+                vol, spoken, siren = (self.e.config[k] / 100 for k in ("volume", "talk", "siren"))
+                if now - moved < 0.4 and (vol > 0 or spoken > 0 or siren > 0) and self.e.ac:           # silent while the sim is paused or gone
                     inside = self.e.ac.get("cam", 2) == 2
                     x, y, z, turned, seen = self.e.ear()
                     a, sp = math.radians(self.e.hdg), self.e.gs
@@ -225,9 +237,7 @@ class Player(threading.Thread):
                         # from the speeds, not from positions: those move once per frame and made the pitch wobble
                         close = ((speed[0] - own[0]) * dx + (speed[1] - own[1]) * dy) / d
                         v = heard(kind, f, r, max(-40.0, min(40.0, close)), inside, z, seen)
-                        loud = v[0] * (spoken if kind == "crowd" else vol) * (gain[0] if gain else 1.0)
-                        if loud > 0.002:
-                            want[key] = (name, loud, v[1], v[2] * pitch, v[3])
+                        got[key] = (name, kind, v[0] * (gain[0] if gain else 1.0), v[1], v[2] * pitch, v[3])
                     for who, t in (self.e.others.talkers() if self.e.others else [(self.e.chatter, t) for t in self.e.chatter.now]) if spoken > 0 else ():
                         p, h = who.spot(t)
                         v = heard(t.kind, *geo.to_local((x, y), turned, p), 0.0, inside, h - z, seen)
@@ -237,11 +247,7 @@ class Player(threading.Thread):
                     mixer.speak(*said)
                 if shot:
                     mixer.play(shot, vol * 0.7)
-                want = dict(sorted(want.items(), key=lambda x: -x[1][1])[:12])
-                loud, room = sum(x[1] for x in want.values()), 1.0 - 0.5 * min(1.0, sum(x[1] for x in talk.values()))
-                if loud > room:                         # several sirens at once would overload the sound card, and nobody could be understood
-                    want = {k: (x[0], x[1] * room / loud, *x[2:]) for k, x in want.items()}
-                mixer.update(want)
+                mixer.update(balance(got, vol, spoken, siren, sum(x[1] for x in talk.values())))
                 mixer.chat(talk, self.e.chatter.clips)
             except OSError as ex:
                 broken += 1

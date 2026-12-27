@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{f6843077-caad-51c3-b81d-8489dab97d97}">
+	<LODS>
+		<LOD minSize="4" ModelFile="es_works_cone_LOD0.gltf"></LOD>
+		<LOD minSize="0.25" ModelFile="es_works_cone_LOD1.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+	</Behaviors>
+</ModelInfo>

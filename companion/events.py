@@ -17,8 +17,13 @@ from pathlib import Path
 
 import geo
 import items
+import places as spots
 import runway
+import strangers
+import groups
 import survey
+import roadworks
+import tarmac
 
 DATA = Path(__file__).resolve().parent / "data" / "scenarios.txt"
 TALK = DATA.with_name("dialogues.txt")
@@ -43,11 +48,29 @@ CATS = {
 }
 # Passenger and cargo flights. A story marked P in its places is for passenger flights only, F for cargo flights only. Unmarked stories
 # go on cargo flights only if nothing in them needs passengers, and their conversation is one of these (answers in them can be marked too).
-CARGO_TREES = {"inspect", "engine", "apufire", "gear", "flaps", "radio", "systems", "spill", "fo_minor", "newroute", "deice", "company", "reroute", "cg_ill", "cg_smoke", "cg_load", "cg_dgr",
-               "cg_live", "cg_cool", "cg_door", "cg_paper", "mayday", "clearaway", "relay", "giveway"}
+CARGO_TREES = {"pirep", "ride", "smooth", "icing", "pirepgo", "sheargo", "shear", "seen", "burnt", "smell", "bird", "cut", "struck", "late", "chat", "inspect", "engine", "apufire", "gear", "flaps", "radio", "systems", "spill", "fo_minor", "newroute", "deice", "company", "reroute", "cg_ill", "cg_smoke", "cg_load", "cg_dgr",
+               "cg_live", "cg_cool", "cg_door", "cg_paper", "mayday", "clearaway", "relay", "giveway", "inway", "notice", "notam", "roadworks", "narrow", "rwyworks", "tarmac", "tugfail", "tugfire", "stoppush", "contact", "intercept", "goround", "blocked", "excursion", "silent", "volcano", "jamming", "lostnav", "rvsm", "autoland", "ilsoff", "datalink"}
 PAX_ONLY = re.compile(r"(?i)\{(who|seat|row)\}|passenger|cabin|purser|boarding|galley|aisle|meal|toilet|lavator|overhead|\bbins?\b|trolley|jetway|baby|child|infant|business class|economy")
 PAX_TALK = {"x_windows", "x_connect", "x_family", "x_details", "f_call", "f_patient", "f_police", "f_hours", "f_crewtalk", "f_bill", "f_thanks", "f_count"}
-OTHERS = {"mayday": "ATC", "clearaway": "ATC", "relay": "Another aircraft", "giveway": "Ground control"}        # somebody else is in trouble: the conversation, and who tells us
+OTHERS = {"mayday": "ATC", "clearaway": "ATC", "intercept": "ATC", "goround": "Tower", "blocked": "Tower", "silent": "First officer", "volcano": "Dispatch", "ilsoff": "ATC", "relay": "Another aircraft", "giveway": "Ground control", "inway": "Ground control", "roadworks": "Ground control", "narrow": "Ground control", "rwyworks": "Ground control", "tarmac": "Ground control", "stoppush": "Ramp control"}        # somebody else is in trouble: the conversation, and who tells us
+SMALL = 13.5             # metres of wingspan: only aircraft like a C172 stray into a military area by mistake
+# What is said about the fighter jets that accompany the aircraft, see escort.py: by them, or by the crew if the radio is dead
+JETS = {
+    "coming": ("ATC", ("As a precaution, there's an escort on its way to you. They'll stay behind your wings and see you home. Just fly as you always do.",
+                       "You're getting company, captain. It's only a precaution. They'll stay behind you, and they won't get in your way.")),
+    "there": ("First officer", ("There they are, behind our wings. The passengers have noticed as well, I can hear the cameras from here.",
+                                "Our escort is here. Look back along the wing. That's a lot of noise for so little aircraft.")),
+    "looked": ("Fighter pilot", ("I've had a look at your cockpit. Two pilots, two cups of coffee. Everything looks normal from here.",
+                                 "I'm right beside you, and all I can see is a very friendly wave. Falling back behind your wing.")),
+    "left": ("Fighter pilot", ("That's as far as we go, the runway's yours. Have a good landing.", "We leave you here. It was a pleasure to fly with you.")),
+    "clear": ("Fighter pilot", ("We hear that everything's all right. We're going home, then. Have a good flight.", "All clear, they say. Time for our coffee. Fly safely.")),
+}
+MUTE = {
+    "there": ("Look back along the wing, we've got company. They want to know why we don't answer.",),
+    "looked": ("They looked right into the cockpit. I pointed at my headset and shook my head, and I got a thumbs up.",),
+    "left": ("They've rocked their wings and turned away. The runway's ours.",),
+    "clear": ("They've turned away. I think we've convinced them.",),
+}
 ROUGH = re.compile(r"(?i)aggressive|attack|punch|fight|hitting|spitting|threaten|headbutt|chok|restrain|\bbit\b|broken bottle|kicked|hit a ground|pepper spray|slipped past|wanted person|stolen jewels|smuggler")
 FLIGHTS = ("auto", "pax", "cargo")
 PATIENCE = {1: 600.0, 2: 420.0, 3: 210.0}       # seconds until the crew decides without you
@@ -66,6 +89,8 @@ PATIENT = 2700.0        # while the pilot works on something outside the simulat
 ADVICE = {"g": "You are at the stand: nobody needs to hurry.", "p": "You are at the stand: nobody needs to hurry.", "o": "Stop in a safe place and set the parking brake.",
           "h": "Tell tower at once. Vacate, or hold position with the brake set.", "i": "Stop in a safe place and set the parking brake."}
 SOON = {"g": (20, 240), "o": (15, 90), "h": (4, 16), "c": (20, 240), "r": (30, 600), "d": (20, 240), "i": (10, 60), "p": (15, 120)}        # seconds into that part of the flight until a planned event comes
+EACH, PLANS = 5, 40            # planned events in one part of the flight, and all together
+GAP = (45, 150)                 # seconds of peace between two that were planned for the same part of the flight
 CALM = {1: 0.0, 2: 25 / 60, 3: 1.0}             # hours without a new event by chance after one of this severity
 WHY = {"moment": "Wrong moment", "flight": "Wrong aircraft or flight", "much": "Too much", "answer": "Bad answer", "never": "Could never happen"}      # what is unrealistic about a story
 PCT = {"rare": 5, "normal": 12, "often": 33, "busy": 100}                  # chance of an event per hour of running time, in %
@@ -74,7 +99,39 @@ RATES = {"off": 0, **{k: 100 / v for k, v in PCT.items()}}                  # me
 PHASES = {"g": "At the gate", "o": "Taxiing out", "h": "On the runway", "c": "Climb", "r": "Cruise", "d": "Descent", "i": "Taxiing in", "p": "Parked after the flight"}
 AIR, GROUND = "crd", "gohip"
 SPOTS = {"grass", "nextstand", "taxiway", "runway", "terminal", "behind"}
+EARLY = 12.0            # so far out the other aircraft is already put onto the runway: whoever comes closer sees it there (user, 2026-12-27)
+FINAL = (4.0, 8.0)       # nautical miles from the runway: only there somebody can be in the way on it. It is settled SETTLED miles out
+SETTLED = 3.2
+HIGH = 28500             # feet: from there on the altimeters have to be better than usual (RVSM)
+BACK = ("And now back to the other thing, captain. That one hasn't gone away.", "That's one problem less. The other one's still here, I'm afraid.", "So, where were we before all that grass?")        # an event goes on that had to wait
+OFF = ("side", "end", "verge")               # where the pilot's own aircraft has left the pavement, see Engine.watch_ground
+PLACED = {"volcano", "gps", "final", "push", "touch", *OFF}   # stories that belong to a place: !volcano, !gps, !final, !side, !end, !verge; !push = while the aircraft is pushed back, !touch = it has really touched another one
+RARE = {"contact": 0.25, "roadworks": 0.6, "narrow": 0.6, "rwyworks": 0.6, "notice": 0.7}                     # by chance hardly ever: such a flight is over (user, 2026-12-26)
+BY = {"tugfail": "Ramp crew", "tugfire": "Ramp crew", "contact": "Ramp crew", "stoppush": "Ramp control"}           # who tells it; nobody is sent before the pilot has answered
+# What is said about a passenger on the apron while the police is after them, see tarmac.py
+WALK = {
+    "near_on": ("Ground control", ("They're coming towards you! Shut down your engines, please, right now!", "They've seen your aircraft, and they're walking straight at it. Engines off, please, quickly!")),
+    "near": ("Ground control", ("They're coming your way now. Please keep those engines off.", "They've turned towards you. Nobody starts anything, please.")),
+    "off": ("Ground control", ("Engines off, I can see it. Thank you, now I can breathe again.", "Thank you, that was quick. One worry less.")),
+    "flees": ("Police", ("They've slipped right between our cars! Hold on, we're going after them.", "That was close, but they're off again. For somebody with that much luggage, they're fast.")),
+    "tackled": ("Police", ("Got them! They're on the ground, and nobody's hurt.", "We've got them. Everybody's out of breath, but nobody's hurt.")),
+    "held": ("Police", ("We're with them now. They're calm, and a bit embarrassed.", "We've got them. They've asked us if we could carry the luggage.")),
+}
+SHOWS = strangers.TAXIWAY | strangers.RUNWAY | strangers.FINAL | strangers.PUSH | tarmac.KINDS | roadworks.KINDS              # %facing ...: another aircraft is really there, see strangers.py
+CLEARED = {"goround": {"clear"}, "giveway": {"second"}, "blocked": {"again"}}         # there somebody says that the way is free: not before it is
+LUCK = {("giveway", "wait"): "fine", ("blocked", "hold"): "open"}           # here it is decided whether it gets out of the way now
 WEATHER = {"ice", "snow", "rain", "wind", "fog", "storm", "warm", "sea"}
+KNOWN = {"taxi", "beside", "runway", "late", "upkeep"}       # planned works: first the notice (tree notice), long before, and then a story with the same mark. Never by chance without it (user, 2026-12-27)
+TOLD = 4.9               # with "Surprise encounters" the tower says so this many miles out: there is still time to go around before SETTLED
+# All stories were looked through for this (user, 2026-12-27). It takes something that is really there to be seen; whatever moves across the runway in front of a landing is told while it happens, what passes
+# behind a pushback cannot be seen from the cockpit, and planned works are announced
+HUSH = (strangers.TAXIWAY | strangers.RUNWAY | {"stopped", "lined", "nose", "tyre"} | tarmac.KINDS | {"works", "narrow"})             # with "Surprise encounters" nobody tells the pilot about these until he is close (user, 2026-12-27)
+HUSHED = {"walker": 240.0, "runner": 240.0, "strolling": 240.0}             # seconds until somebody else tells it after all; the others: LONGEST
+LONGEST = 900.0
+STANDS = {"latework", "stopped", "lined", "nose", "tyre", "beside", "overrun"}         # scenes on the runway in front of a landing that do not move by themselves
+SLIDES, STRAYS = {"skid", "beside", "overrun"}, {"cross", "lined", "facing"}         # scenes of strangers.py that go with slippery ground, and with a bad view; and the words of stories without a scene, see Events.slick
+SLID = re.compile(r"(?i)(skidded|slid) (off|on the wet)|gone (off the (side|runway|taxiway)|past the end)|runway excursion|overran|last one slid")
+STRAYED = re.compile(r"(?i)without permission|never cleared|crossed the runway|wrong (runway|turn)|runway incursion")
 HAZMAT = re.compile(r"(?i)^(fuel (seems to be leaking|leaking|trail)|dangerous goods|chemical|mercury|corrosive|undeclared|dripping from the door|solvent|gas leak at|fumes make|smell of (fuel|paint))")      # the hazmat truck comes too
 BURNING = re.compile(r"(?i)\b(fire|burn\w*|smoke|flames?)\b")
 
@@ -88,8 +145,69 @@ WALKS = re.compile(r"(?i)(walking|they can walk|yes, with help|she would rather 
 INDOORS = re.compile(r"(?i)\b(jetway|galley|cabin|aisle|seat|trolley|toilet|locker|flight deck)\b")       # hurt, but not lying beside the aircraft
 
 
+# Who tells a story, where the category would give the wrong one: nobody at a desk sees the birds on the windscreen (user, 2026-12-26: "the whole conversation makes no sense")
+TELLS = {
+    "First officer": "Hail damage; Severe icing; Wake of a heavy aircraft; Another aircraft too close; Storm line ahead; Mountain waves; Line of storms ahead; Towering clouds; Inside a thunderstorm; Strong jet stream; Freezing drizzle; "
+                     "Ice crystals; Saint Elmo's fire; Glider without a transponder; Fireworks near the approach; Birds during take-off; Sand in the air; Smoke from a forest fire; Balloon with a camera; De-icing has expired; Fog has come down; "
+                     "Storm in the departure direction; Frost on the wings; Snow is getting heavier; Swarm of locusts; Near miss with a drone; Laser from the ground; Burning smell in the flight deck; Smoke in the cockpit; Cargo fire warning; "
+                     "Hold temperature rising; Smoke detector in the hold failed; Smoke over the taxiway; Flames under the wing; Hard landing",
+    "ATC": "Severe turbulence ahead; Volcanic ash reported; Wind shear on final; Balloon at your level; Another aircraft with fumes; Flock of geese reported; Flock of storks; Heavy rain at the destination; Large hail in the clouds; "
+           "Turbulence at your level; Storm over the approach; Low wind shear warning; Microburst reported; Parachutists below; Kites near the airport; Crane near the runway; Laser show under the approach; Missile test announced; "
+           "Unknown aircraft close by; Drone near the approach; Tyre burst on take-off; Your own report from up here",
+    "Cabin crew": "Clear air turbulence; Northern lights; Meteor shower; Chemical smell from a bag; Mercury thermometer broke; Suspicious bag; Note found in the toilet; Theft in business class; Strange ticking; Phone message from a passenger; "
+                  "Strange name for a hotspot; Unknown powder in an envelope; Hidden phone in the toilet; Knife found in the galley; Stranger in a uniform; Passenger too nervous; Word written on the mirror; Joke about a bomb; "
+                  "Package that nobody knows; Bag changed its place; Box behind the toilet panel; Suitcase with a blinking light; Two passengers who pretend; Passenger under a false name; Changed their mind; Somebody slipped past security; "
+                  "Toy with a timer; Passenger takes many photos; Locked briefcase; Runaway teenager",
+    "Ramp crew": "Stowaway in the wheel well; Fuel spill under the wing; Ground power unit on fire; Brake caught fire at the stand; Smoke from the loading belt; Fire in a waste container; Smoke from a pallet on the loader; "
+                 "Smoke from the door seals; Tug hit the aircraft; Catering truck dent; Fluid dripping from the gear; Fluid under the wing; Something hangs under the belly; Loose panel under the wing; Fuel cap is missing; Fuel drips from a panel; "
+                 "Ground worker hurt; Hearing protection ignored; Fell from the steps; Finger in the jetway door; Fell from the loading belt; Hit by a baggage tractor; Ramp agent fell from the loader; Loader trapped a foot; Drone landed on the wing; "
+                 "Envelope under the windscreen; Extra box in the hold; Bees on the wing; Monkey on the stairs; Wasps at the cargo door; Ice falls from the terminal roof; Oil on the apron; Wing tip touched a lamp; Snow on top of the fuselage; "
+                 "Ice below the wing tanks",
+    "Ground control": "Animal on the taxiway; Debris on the taxiway; Gust front on its way; Lightning over the apron; Storm gusts on the ground; Loose sheet of metal; Foam on the apron; Gas leak at the airport; Deer beside the taxiway; "
+                      "Tortoise on the taxiway; Long queue for de-icing; Person on the taxiway; Protesters on the apron; Fire in the terminal; Fire at the next stand; Grass fire beside the apron",
+    "Tower": "Wheel on fire; Hot brakes; Tail hit the runway; Your own report from the runway",
+    "Another aircraft": "Tailpipe fire; Panel lost on landing; Cover left on the aircraft",
+    "Engineer": "Bird found in the engine; Lightning marks; Dirt on the fan blades; Bird nest in the tail; Ice in the engine intake",
+    "Dispatch": "Batteries in the hold; Part found on the runway",
+}
+TELLS = {title: by for by, titles in TELLS.items() for title in titles.split("; ")}
+REPORTS = {"pirep", "ride", "smooth", "icing", "pirepgo", "sheargo", "smell", "bird"}            # what other crews tell: nobody has to come because of it
+TREE_TELLS = {"pirep": "ATC", "ride": "Another aircraft", "smooth": "Another aircraft", "icing": "Another aircraft", "pirepgo": "Tower", "sheargo": "Tower", "seen": "Another aircraft", "burnt": "Another aircraft", "smell": "Another aircraft", "bird": "Another aircraft", "struck": "First officer", "captain": "First officer", "animal": "Cabin crew", "late": "Operations", "company": "Operations", "cg_smoke": "First officer"}
+
+
+def with_ops(units):
+    """Airport ops come to everything that happens at an airport (user, 2026-12-26). Where there is no airport, Engine.real leaves them out."""
+    return {**units, "ops": 1} if units and not units.get("ops") else units
+
+
 def places(text):
     return text.replace("A", AIR).replace("G", GROUND)
+
+
+ONLY = {}                       # wordings that are only said in some parts of the flight: text -> parts
+
+
+def distance(m, miles=False):
+    """A visibility as a pilot says it: "1,200 metres", "half a mile"."""
+    if miles:
+        q = m / 1609
+        for most, text in ((0.3, "a quarter of a mile"), (0.62, "half a mile"), (0.9, "three quarters of a mile"), (1.25, "one mile"), (1.75, "one and a half miles")):
+            if q < most:
+                return text
+        return "ten miles" if q > 9.4 else f"{round(q)} miles"
+    if m > 9400:
+        return "more than ten kilometres"
+    return f"{max(50, round(m / 50) * 50 if m < 800 else round(m / 100) * 100):,} metres"
+
+
+def wording(text):
+    """"{A} We're flying by hand": the text, and where it is said is kept in ONLY."""
+    m = re.match(r"\{([AGgohcrdip]+)\} ", text.strip())
+    if not m:
+        return text.strip()
+    text = text.strip()[m.end():]
+    ONLY[text] = places(m[1])
+    return text
 
 
 def read(path=DATA):
@@ -98,14 +216,16 @@ def read(path=DATA):
         if not line.strip() or line.startswith("#"):
             continue
         cat, ph, sev, title, text = (x.strip() for x in line.split(";", 4))
-        cat, *marks = re.split(r"(?=[@*])", cat)
+        cat, *marks = re.split(r"(?=[@*!%&])", cat)
         cat, _, tree = cat.partition("/")
         spot, wx = "".join(m[1:] for m in marks if m[0] == "@"), {m[1:] for m in marks if m[0] == "*"}
+        placed, show, known = ("".join(m[1:] for m in marks if m[0] == k) for k in "!%&")
         kind = "F" if "F" in ph else "P" if "P" in ph else ""
-        ph = places(ph.replace("F", "").replace("P", ""))
-        if cat not in CATS or not set(ph) <= set(PHASES) or sev not in "123" or spot and spot not in SPOTS or not wx <= WEATHER:
+        small = "S" in ph
+        ph = places(re.sub("[FPS]", "", ph))
+        if cat not in CATS or not set(ph) <= set(PHASES) or sev not in "123" or spot and spot not in SPOTS or not wx <= WEATHER or placed and placed not in PLACED or show and show not in SHOWS or known and known not in KNOWN:
             raise ValueError(f"scenarios.txt line {n}")
-        out.append({"id": f"{cat}-{title.lower().replace(' ', '-')}", "cat": cat, "ph": ph, "sev": int(sev), "title": title, "text": text, "tree": tree, "kind": kind, "spot": spot, "wx": wx,
+        out.append({"id": f"{cat}-{title.lower().replace(' ', '-')}", "cat": cat, "ph": ph, "sev": int(sev), "title": title, "text": text, "tree": tree, "kind": kind, "small": small, "spot": spot, "wx": wx, "placed": placed, "show": show, "known": known,
                     "there": cat == "dst" or "{dest}" in text or "destination" in title.lower() or tree == "weather" and ph == "d"})
     return out
 
@@ -119,7 +239,16 @@ def read_talk(path=TALK):
             continue
         try:
             if line.startswith("["):
-                name, role, rest = re.fullmatch(r"\[(\w+)\] (for|aside|after|scene):(.*)", line).groups()
+                name, role, rest = re.fullmatch(r"\[(\w+)\] (for|aside|after|scene|risk):(.*)", line).groups()
+                if role == "risk":              # what comes back when a risk goes wrong: no conversation of its own
+                    f = [x.strip() for x in rest.split(";")]
+                    lo, hi = f[2].split("-")
+                    extra[name] = {"role": role, "better": [], "same": [], "worse": [], "crisis": "", "settled": set(), "cats": [f[0]], "cat": f[0], "ph": places(f[1]), "needs": set(), "delay": (60 * float(lo), 60 * float(hi)),
+                                   "chance": float(f[3]), "into": f[4], "sev": int(f[5]), "by": f[6], "title": f[7], "text": [t.strip() for t in ";".join(f[8:]).split("|")]}
+                    if f[0] not in CATS or not set(extra[name]["ph"]) <= set(PHASES):
+                        raise ValueError
+                    tree = node = None
+                    continue
                 tree, ex = trees.setdefault(name, {}), extra.setdefault(name, {"role": role, "better": [], "same": [], "worse": [], "crisis": "", "settled": set()})
                 if role == "for":
                     first, *more = rest.split(";")
@@ -148,12 +277,12 @@ def read_talk(path=TALK):
                 extra[name]["settled"] = set(line.split()[1:])
             elif line.startswith("~"):
                 kind, by, text = re.fullmatch(r"~(better|same|worse) ([^:(]+): (.+)", line).groups()
-                extra[name][kind] += [(by, t.strip()) for t in text.split("|")]
+                extra[name][kind] += [(by, wording(t)) for t in text.split("|")]
             elif line == ":start":
                 node = tree["start"] = {"by": "", "text": [""], "when": "0", "flags": set(), "ask": [], "next": None}
             elif line.startswith(":"):
                 k, when, by, flags, text = re.fullmatch(r":(\w+) (\S+) ([^:(]+?)(?: \(([\w ]+)\))?: (.+)", line).groups()
-                node = tree[k] = {"by": by, "text": [t.strip() for t in text.split("|")], "when": when, "flags": set((flags or "").split()), "ask": [], "next": None}
+                node = tree[k] = {"by": by, "text": [wording(t) for t in text.split("|")], "when": when, "flags": set((flags or "").split()), "ask": [], "next": None}
             elif line.startswith(">"):
                 node["next"] = targets(line[1:])
             else:
@@ -236,17 +365,25 @@ class Phase:
         return new
 
 
+REPEAT, LATELY = 0.05, 10                # how often a story may come back that was there before, if the pilot allows it, and never one of the last ones
+
+
 class Director:
     def __init__(self, path=None, seed=None, db=None):
+        self.notams, self.quietly = {}, 0.0      # what the real NOTAMs of the plan say: {"out"/"in": (airport, when the plan was made, words)}, see notams.py; and for how long somebody could have said it
         self.all, self.path, self.db = read(), Path(path) if path else None, db
         self.trees, self.by_cat, self.by_title, self.extra = read_talk()
+        for i, x in enumerate(self.all):        # where the pilot finds it when he picks one, see groups.py
+            x["group"], x["new"] = groups.place(x["cat"], self.tree_of(x), x["title"]), i >= len(self.all) - groups.NEWEST
         self.rng = random.Random(seed)
         self.phase = Phase()
         self.met = set()                        # who came by already during this evacuation
+        self.rested = 1e9                       # seconds since the last event was over
+        self.away = False                       # it stands, but not at a stand: pushed back, or parked somewhere else
         self.aboard = None                      # firefighters in the aircraft: "busy", "done", or nobody is seen
         self.looked = None                      # engineers who look at the aircraft: the same
         self.swept = None                       # airport ops on the runway: "busy", "done", "broken" off for the pilot, or nobody is seen
-        self.s = {"hours": 0.0, "since": 0.0, "dice": None, "count": 0, "seen": {}, "rate": "normal", "pct": 12, "flight": "auto", "planned": [], "active": None, "calm": None, "max3": 1, "grave": {"n": 0, "flown": False, "at": 0.0}, "later": [], "off_phases": "", "off_cats": [], "off_sev": [], "born": time.time()}
+        self.s = {"hours": 0.0, "since": 0.0, "dice": None, "count": 0, "seen": {}, "rate": "normal", "pct": 12, "flight": "auto", "planned": [], "active": None, "held": None, "calm": None, "max3": 1, "grave": {"n": 0, "flown": False, "at": 0.0}, "later": [], "off_phases": "", "off_cats": [], "off_sev": [], "repeat": False, "recent": [], "born": time.time()}
         old = []
         if path and Path(path).exists():
             try:
@@ -261,6 +398,17 @@ class Director:
                 self.s["active"] = None
         self.hold = False           # somebody is speaking: the time to answer waits
         self.sound = None           # picked up by whoever plays sounds
+        self.places = spots.Places()
+        self.told_off = False                   # what happens to an aircraft that left the pavement was told
+        self.fly, self.scramble, self.company, self.tell = False, None, False, []         # fighter jets, see escort.py: can they come, who is wanted, is somebody there, and what they did
+        # another aircraft that a story is about, see strangers.py: the scenes that are possible now; the one that is asked for; what became of it, and why there is none; whether it may go;
+        # the story that waits for it: [story, words, seconds, by chance]; stories that were left out because a real aircraft is there: id -> hours; their titles, for a note; the pilot's own tug is wanted
+        self.acting, self.stage, self.actor, self.actor_why, self.free = set(), None, None, "", False
+        self.surprise, self.close_by = False, False         # the option; and whether the pilot is so close to it by now that he sees it
+        self.casting, self.taken, self.refused, self.pull = None, {}, [], False
+        # the pushback: another tug, the tug fails ("fire", "break"), back to the stand; what became of the way back ("busy", "done"), whether the tug still burns; and what was told about a contact
+        self.newtug, self.blaze, self.back, self.towed, self.burning, self.told_touch, self.steps = False, None, False, None, None, False, []
+        self.real = {"here": {}, "there": {}}               # the numbers behind them, see weather.read: what other crews report is what it is really like
         self.weather = {"here": None, "there": None}        # words of weather.py, None as long as it is not known
         self.wish = []              # vehicles asked for in an answer: picked up by run.py
         self.opens = []             # web pages asked for in an answer: the same
@@ -279,15 +427,17 @@ class Director:
         elif old:
             self.history = [{**e, "talk": [], "end": "", "flight": ""} for e in old if not self.s["active"] or e["n"] != self.s["active"]["n"]]
             self.write_book()
+        self.dropped, self.passes = [], None    # events that had to wait and were closed meanwhile; (one that is over, the one that goes on now): picked up by run.py
+        if not self.s["active"]:
+            self.s["held"] = None
         if self.s["active"]:                    # the program was cut off (Windows shut down, it crashed): the event ends now
             self.shut("Closed: the program had stopped")
 
     def shut(self, why="Closed when the program stopped"):
         """The program stops: an open event is closed for good and goes into the history. It never comes back on the next start."""
-        a = self.s["active"]
-        if a:
-            if not a["end"]:
-                a["end"] = why
+        while self.s["active"]:                 # and one that was waiting behind it
+            a = self.s["active"]
+            a["end"] = a["end"] or why
             self.close()
 
     def write_book(self):
@@ -316,16 +466,23 @@ class Director:
 
     def flies(self, x):
         """Does this story fit this kind of flight?"""
+        if x.get("small") and not self.little():
+            return False
         k = x.get("kind", "")
         if not self.cargo:
             return k != "F"
         return k == "F" or k != "P" and not PAX_ONLY.search(x["title"] + " " + x["text"]) and self.tree_of(x) in CARGO_TREES
+
+    def little(self):
+        return 0 < (self.plan or {}).get("span", 35) < SMALL
 
     def fits_flight(self, q):
         return not q.get("fl") or q["fl"] == ("F" if self.cargo else "P")
 
     def set_rate(self, rate=None, pct=None):
         """A preset, or a chance per hour: on a preset's value, it becomes that preset; otherwise "custom"."""
+        if rate == "off":                           # no more surprises, not even those that are waiting
+            self.s["later"] = [x for x in self.s["later"] if not self.hidden(x)]
         if rate in RATES:
             self.s["rate"] = rate
             self.s["pct"] = PCT.get(rate, self.s.get("pct", 12))
@@ -334,6 +491,9 @@ class Director:
             self.s["pct"], self.s["rate"] = p, next((k for k, v in PCT.items() if v == p), "custom")
         else:
             return False
+        self.s["paused"] = None
+        if self.s["rate"] != "off" and len(self.s["off_sev"]) == 3:          # none of them could come: all are wanted again
+            self.s["off_sev"] = []
         self.save()
         return True
 
@@ -344,7 +504,7 @@ class Director:
         return (self.s["since"] * math.gamma(1.5) / mean) ** 2 if mean else 0.0
 
     def tick(self, ac, dt, plan=None, place=""):
-        self.ac, self.plan = ac, plan or {}
+        self.ac, self.plan, self.away = ac, plan or {}, place != "stand"
         ph = self.phase.tick(ac, dt, place)
         self.last = ph or (self.last if (self.last in AIR) != ac["ground"] else "o" if ac["ground"] else "d")
         s = self.s
@@ -364,19 +524,64 @@ class Director:
             s["since"] = 0.0
         a = s["active"]
         busy = bool(a and (not a["end"] or a["off"]["who"]))        # one thing at a time: what was planned waits for its turn
+        self.rested = 0.0 if busy else self.rested + dt
+        if self.casting and self.cast(dt, ph):
+            return
+        if s.get("final") and (self.early(next((x for x in self.all if x["id"] == s["final"]), None)) and not busy or ph and ph in "ipgoh"):             # it has waited for this moment, or the moment never came
+            x, s["final"] = next((x for x in self.all if x["id"] == s["final"]), None), None
+            if x and self.early(x):
+                self.fire(x)
+                return
+        off = self.plan.get("off")
+        if not off:
+            self.told_off = False
+        elif not self.told_off:                                 # the pilot's aircraft has just come to rest beside the pavement
+            self.told_off = True
+            if s["rate"] != "off" and "haz" not in s["off_cats"] and not (busy and a["tree"] == "excursion"):
+                if busy:                                        # a burst tyre may well end in the grass: that one waits, and goes on afterwards
+                    s["held"], s["active"] = a, None
+                self.fire(self.rng.choice([x for x in self.all if x["placed"] == off]))
+                return
+        touch = self.plan.get("touch")
+        if not touch:
+            self.told_touch = False
+        elif not self.told_touch:                               # the aircraft has really touched another one
+            self.told_touch = True
+            if s["rate"] != "off" and "gnd" not in s["off_cats"] and not (busy and a["tree"] == "contact"):
+                if busy:
+                    s["held"], s["active"] = a, None
+                self.fire(self.rng.choice([x for x in self.all if x["placed"] == "touch"]), {"whose": touch[0], "part": touch[1], "side": touch[2]})
+                return
         for p in list(s["planned"]):
+            if p.get("known") and self.outdated(p, ph):
+                s["planned"].remove(p)
+                continue
+            if p["when"] == "push":
+                if self.plan.get("push") and not busy:
+                    s["planned"].remove(p)
+                    self.fire(next((x for x in self.all if x["id"] == p["id"]), None))
+                    return
+                continue
+            if p["when"] == "final":
+                if self.early(next((x for x in self.all if x["id"] == p["id"]), None)) and not busy:
+                    s["planned"].remove(p)
+                    self.fire(self.told(next((x for x in self.all if x["id"] == p["id"]), None), p))
+                    return
+                continue
             if p["when"] == ph:
                 p["in"] = p.get("in", 0.0) + dt
-            elif p["when"] != "time" and p.get("in", 0) > p.get("delay", 0) and ph and busy:         # that part of the flight went by meanwhile
-                p.update(when="time", left=self.rng.uniform(40, 120), label="after this event", after=True)
+            elif p["when"] != "time" and p.get("in", 0) > p.get("delay", 0) and ph:         # that part of the flight went by meanwhile
+                p.update(when="time", left=self.rng.uniform(40, 120), label="after this event" if busy else "soon", after=True)
             if p["when"] == "time" and not (busy and p.get("after")):
                 p["left"] = max(0.0, p.get("left", 0) - dt)
-            if busy or not ph or (p["left"] > 0 if p["when"] == "time" else p["when"] != ph or p["in"] <= p.get("delay", 0)):
+            if busy or not ph or (p["left"] > 0 if p["when"] == "time" else p["when"] != ph or p["in"] <= p.get("delay", 0) or self.rested < p.get("gap", 0)):
                 continue
             x = self.choose(p.get("cat"), ph, p.get("id"))
+            if x and p.get("known") and x["show"] and x["show"] not in self.acting and p.get("in", 0.0) < p.get("delay", 0) + 120.0:
+                continue                        # still at the stand, or too fast: in a moment there is room for it
             if x:                               # otherwise it waits for a part of the flight where it makes sense
                 s["planned"].remove(p)
-                self.fire(x)
+                self.fire(self.told(x, p))
                 return
             p.update(when="time", left=0.0, label="as soon as it fits")
         for x in list(s["later"]):              # what comes back later; a new flight forgets the last one
@@ -386,14 +591,103 @@ class Director:
                 s["later"].remove(x)
             x["flown"] = x["flown"] or self.phase.flown
         a = s["active"]
-        x = next((x for x in s["later"] if x["left"] <= 0 and ph and (x.get("scene") or ph in self.extra[x["tree"]]["ph"] and (not calm or ph not in AIR or x["n"] == calm["n"]))), None) if not a or a["end"] and not a["off"]["who"] and a.get("done", 0) > 45 else None
+        x = next((x for x in s["later"] if x["left"] <= 0 and ph and (x.get("scene") or ph in self.extra[x["tree"]]["ph"] and (self.extra[x["tree"]]["role"] != "risk" or ph not in s["off_phases"]) and (not calm or ph not in AIR or x["n"] == calm["n"]))), None) if not a or a["end"] and not a["off"]["who"] and a.get("done", 0) > 45 else None
         if x:
             s["later"].remove(x)
             self.come_back(x)
         elif a:
             self.follow(a, dt, ph)
+        elif self.read_notam(dt, ph, calm):
+            pass
         elif not calm and ph and ph not in s["off_phases"] and s["since"] > 0.1 and self.hazard() >= s["dice"]:
-            self.fire(self.choose(None, ph, dice=True))
+            self.fire(self.choose(None, ph, dice=True), dice=True)
+
+    def real_notam(self, ph):
+        """Which of the real NOTAMs fit here: (airport, plan, words) if there is something to say that has not been said yet."""
+        side = "out" if ph == "g" and not self.phase.flown else "in" if ph in tuple("rd") else ""
+        n = self.notams.get(side)
+        return n if n and n[2] and [side, n[0], n[1]] not in self.s.get("read", []) else None
+
+    def read_notam(self, dt, ph, calm):
+        """Dispatch reads them out, once for each airport and plan: they are no event, and nothing comes sooner or later because of them."""
+        n = self.real_notam(ph) if self.s["rate"] != "off" and not calm else None
+        self.quietly = self.quietly + dt if n else 0.0
+        if not n or self.quietly < (90.0 if ph == "g" else 240.0 if ph == "r" else 20.0):
+            return False
+        side = "out" if ph == "g" else "in"
+        self.s["read"] = [*self.s.get("read", []), [side, n[0], n[1]]][-8:]
+        keep = {k: self.s[k] for k in ("since", "dice")}
+        self.fire({"id": "dis-real-notams", "cat": "dis", "ph": ph, "sev": 1, "title": f"NOTAMs for {n[0]}", "text": f"I've got the real NOTAMs for {n[0]}. {n[2]}", "tree": "notam"})
+        self.s.update(keep)
+        self.save()
+        return True
+
+    def cast(self, dt, ph):
+        """A story waits for the other aircraft that it is about. True: it has just begun."""
+        self.casting[2] += dt
+        x, words, t, dice = self.casting
+        if x.get("placed") == "final" and self.near_final() and not self.on_final():
+            return False                        # it stands there already: the tower says so later
+        if x.get("placed") == "final" and not self.on_final() and not self.ac_ground() and not dice:
+            self.casting = None                 # turned away: at the next approach
+            self.wait_for(x, "final", "On final")
+            return False
+        fits = self.on_final() if x.get("placed") == "final" else bool(ph) and ph in x["ph"] or not ph and self.ac_ground()
+        if x.get("placed") == "push" and not self.plan.get("push") and self.actor in ("no", None):
+            self.casting = None                 # the pushback was over before there was room behind the aircraft
+            if not dice:
+                self.wait_for(x, "push", "During the pushback")
+            return False
+        near = self.on_final() and self.plan["final"] <= TOLD if x.get("placed") == "final" else self.close_by
+        if self.hushed and self.actor == "there" and fits and not near and t < HUSHED.get(x["show"], LONGEST):
+            return False                        # it is there, and nobody says so yet
+        if self.actor in ("there", "leaving", "gone") and fits:
+            self.fire(x, words, shown=True)
+            return True
+        if fits and self.actor not in ("no", None) and t < 480.0:
+            return False
+        why, self.casting = self.actor_why, None
+        if why in ("taken", "uncrossed"):       # somebody real is where it would happen, or no taxiway leads across this runway: it does not
+            self.taken[x["id"]] = self.s["hours"]
+            if not dice:
+                self.refused.append((x["title"], "no taxiway crosses this runway" if why == "uncrossed" else "another aircraft is already where it would happen"))
+        elif x.get("told"):                     # announced, but there is no place for it on the pilot's way: they are somewhere else
+            self.refused.append((x["title"], "the works are not on your way"))
+        elif fits and not (dice and why == "way"):
+            self.fire(x, words, shown=False)    # no room for it: words only
+            return True
+        return False
+
+    @property
+    def hushed(self):
+        """Is something waiting there that the pilot is not to know of?"""
+        return bool(self.surprise and self.casting and self.casting[0].get("show") in HUSH and not self.casting[0].get("told"))
+
+    @staticmethod
+    def told(x, p):
+        """The story itself, or that it has been announced."""
+        return {**x, "told": True} if x and p.get("known") else x
+
+    def announce(self, x, n):
+        """A notice has just been read out: the works that it is about wait for the pilot, on the way out or at the destination."""
+        out = not self.phase.flown and set(x["ph"]) <= set("gp")
+        pool = [q for q in self.all if q.get("known") == x["known"] and q["tree"] != "notice" and (q["placed"] == "final" or ("o" if out else "i") in q["ph"])]
+        if not pool or any(p.get("known") == x["known"] for p in self.s["planned"]):
+            return
+        q = min(self.rng.sample(pool, len(pool)), key=lambda q: self.s["seen"].get(q["id"], 0))
+        when = "final" if q["placed"] == "final" else "o" if out else "i"
+        self.wait_for(q, when, "On final" if when == "final" else PHASES[when])
+        self.s["planned"][-1].update({"known": x["known"], "of": n, "out": out, "flown": self.phase.flown, "dest": None if out else (self.plan or {}).get("dest_pos"), "in": 0.0, "delay": self.rng.uniform(4, 15)})
+
+    def outdated(self, p, ph):
+        """Announced works that the pilot has passed, or that are at an airport where he did not go."""
+        if p["out"]:
+            return self.phase.flown or ph == "h"
+        if p["flown"] and not self.phase.flown or ph == "p" or p["when"] == "final" and ph == "i":
+            return True
+        p["flown"] = p["flown"] or self.phase.flown
+        ac, to = self.ac or {}, p.get("dest")
+        return bool(to and ph == "i" and ac.get("lat") is not None and math.hypot(*geo.Frame(*to).xy(ac["lat"], ac["lon"])) > 12000)
 
     def keep_calm(self, a):
         """After something serious nobody rings about spilled champagne. The rest of the flight stays quiet when the aircraft itself was
@@ -420,14 +714,23 @@ class Director:
 
     def set_off(self, phases=None, cats=None, sev=None):
         """Parts of the flight, and kinds of events, that the pilot does not want by chance. What they start themself always works.
-        sev: how serious events may not be (1 to 3, one stays on): for everything but a story that was picked by its name."""
+        sev: how serious events may not be (1 to 3): for everything but a story that was picked by its name. Without any of the three nothing comes by
+        chance: the rate goes to "off", and back to what it was with the first one that is wanted again."""
         if isinstance(phases, str):
             self.s["off_phases"] = "".join(p for p in PHASES if p in phases)
         if isinstance(cats, list):
             self.s["off_cats"] = [c for c in CATS if c in cats and c != "fol"]
-        if isinstance(sev, list) and not {1, 2, 3} <= set(sev):
-            self.s["off_sev"] = [k for k in (1, 2, 3) if k in sev]
+        if isinstance(sev, list):
+            was, self.s["off_sev"] = len(self.s["off_sev"]), [k for k in (1, 2, 3) if k in sev]
+            if len(self.s["off_sev"]) == 3 and self.s["rate"] != "off":
+                self.s["paused"], self.s["rate"] = [self.s["rate"], self.s.get("pct", 12)], "off"
+            elif was == 3 > len(self.s["off_sev"]) and self.s.get("paused"):
+                (self.s["rate"], self.s["pct"]), self.s["paused"] = self.s["paused"], None
         self.save()
+
+    def wanted(self, x):
+        """Is it as serious as the pilot wants them? With all three switched off only nothing comes by chance: what they plan themself may be anything."""
+        return x["sev"] not in self.s["off_sev"] or len(self.s["off_sev"]) == 3
 
     def set_limit(self, n):
         """Emergencies that may come by chance in one flight; None: no limit."""
@@ -452,10 +755,11 @@ class Director:
 
     def choose(self, cat=None, ph=None, id_=None, dice=False):
         if id_:
-            return next((x for x in self.all if x["id"] == id_ and ph and ph in x["ph"]), None)
-        pool = [x for x in self.all if (not cat or x["cat"] == cat) and self.flies(x) and x["sev"] not in self.s["off_sev"]]
+            return next((x for x in self.all if x["id"] == id_ and ph and ph in x["ph"] and (not x.get("small") or self.little()) and (x.get("placed") not in ("volcano", "gps") or self.sense(x))), None)
+        pool = [x for x in self.all if (not cat or groups.holds(cat, x)) and self.flies(x) and self.wanted(x)]
         pool = [x for x in pool if ph and ph in x["ph"] and self.sense(x) and self.suits(x)]
         if dice:
+            pool = [x for x in pool if self.s["hours"] - self.taken.get(x["id"], -9.0) > 0.25]
             full = self.s["max3"] is not None and self.s["grave"]["n"] >= self.s["max3"]        # enough emergencies for one flight
             pool = [x for x in pool if x["cat"] not in self.s["off_cats"] and not (full and x["sev"] == 3)]
         if not pool:
@@ -463,27 +767,71 @@ class Director:
         if not cat:                         # first the kind of trouble, then the story: big categories must not drown small ones
             kinds = sorted({x["cat"] for x in pool})
             recent = [e["cat"] for e in self.history[-3:]]
-            w = [math.sqrt(sum(x["cat"] == k for x in pool)) * (0.25 if k in recent else 1.0) for k in kinds]
+            w = [math.sqrt(sum(self.slick(x) for x in pool if x["cat"] == k)) * (0.25 if k in recent else 1.0) for k in kinds]
             k = self.rng.choices(kinds, w)[0]
             pool = [x for x in pool if x["cat"] == k]
+        if dice and self.s["repeat"] and self.rng.random() < REPEAT:                    # now and then one that came before, but not lately
+            again = [x for x in pool if self.s["seen"].get(x["id"], 0) and x["id"] not in self.s["recent"]]
+            if again:
+                return self.rng.choice(again)
         least = min(self.s["seen"].get(x["id"], 0) for x in pool)
         pool = [x for x in pool if self.s["seen"].get(x["id"], 0) == least]         # no repeats until all had their turn
         grown = min(1.0, self.s["hours"] / 15)          # gentle at first; serious trouble becomes likelier with experience
-        return self.rng.choices(pool, [{1: 1.0 - 0.5 * grown, 2: 1.0, 3: 0.35 + 0.65 * grown}[x["sev"]] * (3 if x.get("wx") else 1) for x in pool])[0]
+        return self.rng.choices(pool, [{1: 1.0 - 0.5 * grown, 2: 1.0, 3: 0.35 + 0.65 * grown}[x["sev"]] * (3 if x.get("wx") else 1) * self.slick(x) * RARE.get(x["tree"], 1.0) for x in pool])[0]
+
+    def slick(self, x):
+        """How much likelier a story is in this weather: whoever slides off does it on wet or icy ground, and where nobody sees far somebody ends up on the wrong runway (user, 2026-12-27)."""
+        now = self.weather["there" if x.get("there") else "here"] or set()
+        if x.get("show") in SLIDES or SLID.search(x["title"] + " " + x["text"]):
+            return 5.0 if now & {"ice", "snow"} else 3.0 if now & {"rain", "storm", "wet"} else 1.0
+        if x.get("show") in STRAYS or STRAYED.search(x["title"] + " " + x["text"]):
+            return 2.5 if now & {"fog", "rain", "snow", "storm"} else 1.0
+        return 1.0
 
     def sense(self, x):
         """Not at this height: flaps and wheels belong to the first and last part of a flight, losing the pressure to high altitudes."""
+        if x["tree"] == "notice" and (self.notams.get("in" if x.get("there") else "out") or (0, 0, ""))[2]:       # there are real ones: nobody makes any up
+            return False
+        if x.get("known") and (x["tree"] != "notice" or any(p.get("known") == x["known"] for p in self.s["planned"])):         # planned works never come out of nowhere, and nobody announces them twice
+            return False
         if x["tree"] == "apufire" and not (self.plan or {}).get("apu", True):       # nothing to burn there
             return False
         if x["tree"] == "swept" and self.phase.cur != "d":      # closed for half an hour, hours before the arrival: nobody would care
             left = self.eta()
             return left is not None and left < 50
+        if x.get("placed") in ("volcano", "gps"):
+            return bool(self.places.fits(x["placed"], self.ac, self.plan))
+        if x.get("placed") == "push":
+            return bool((self.plan or {}).get("push"))
+        if x.get("placed") in (*OFF, "touch"):          # by chance never: only when it has really happened, see tick()
+            return False
+        crews, real = (self.plan or {}).get("crews") or {}, self.real["there" if x.get("there") else "here"] or {}
+        if any("{" + k + "}" in x["text"] and crews.get("some") and not crews.get(k) for k in ("behind", "beside")):         # there are others, but nobody who could see it
+            return False
+        if ("{vis}" in x["text"] or "{seen}" in x["text"]) and real.get("vis") is None:             # nobody makes up what it is like there
+            return False
+        if x["tree"] == "rvsm":
+            return bool(self.ac) and (self.ac.get("alt") or self.ac.get("agl") or 0) > HIGH
         agl = (self.ac or {}).get("agl")
         if agl is None or self.ac_ground():
             return True
         if x["tree"] == "pressure":
             return agl > 14000
         return agl < 13000 or "r" in x["ph"] or not (x["tree"] in ("gear", "flaps", "tyre") or "take-off" in x["title"])
+
+    def on_final(self):
+        """Is the aircraft lined up, at the right distance for somebody to be in its way?"""
+        nm = (self.plan or {}).get("final")
+        return nm is not None and FINAL[0] <= nm <= FINAL[1]
+
+    def near_final(self):
+        """Lined up, but further out: time to put the other aircraft in its place."""
+        nm = (self.plan or {}).get("final")
+        return nm is not None and FINAL[0] <= nm <= EARLY
+
+    def early(self, x):
+        """May it be put in its place already? Only one that stands there: one that crosses would be gone before anybody hears of it."""
+        return self.on_final() or self.near_final() and bool(x) and x.get("show") in STANDS and x["show"] in self.acting
 
     def eta(self):
         """Minutes to the destination, or None."""
@@ -508,8 +856,29 @@ class Director:
         most = max(2, min(6, p.get("pax") or 6))
         return {"eng": r.randint(1, max(1, p.get("engines") or 2)), "side": r.choice(["left", "right"]), "fir": r.choice((regions and r.choice(regions) or FIRS["L"]).split(",")),
                 "who": f"{'An' if str(age)[0] == '8' else 'A'} {age}-year-old {r.choice(['man', 'woman'])}", "row": row, "seat": f"{row}{r.choice('ABCDEF')}",
-                "n": r.randint(2, most), "alt": p.get("alt") or "your alternate", "callsign": p.get("callsign") or "", "min": r.choice([10, 15, 20, 25, 30, 40]), "door": r.choice(["1L", "1R", "2L", "2R"]),
+                "n": r.randint(2, most), "alt": p.get("alt") or "your alternate", "callsign": p.get("callsign") or "", "min": r.choice([10, 15, 20, 25, 30, 40]), "door": r.choice(["1L", "1R", "2L", "2R"]), "whose": "the aircraft next to you", "part": "wing tip", **self.placed_words(self.places.any("volcano", r)), "area": self.places.any("gps", r)["name"],
                 "dest": (self.plan or {}).get("dest") or "your destination", "origin": (self.plan or {}).get("origin") or "your departure airport"}
+
+    def numbers(self, x):
+        """The weather as it really is, in the words of another crew. Where nothing is known, or it is not as bad as the story says (picked by hand): something that fits."""
+        f, r = self.real["there" if x.get("there") else "here"] or {}, self.rng
+        c = (self.plan or {}).get("crews") or {}
+        miles, vis, base, wind, gust = f.get("miles"), f.get("vis"), f.get("base"), f.get("wind"), f.get("gust")
+        bad = vis if vis is not None and vis <= 3000 else r.choice((300, 400, 500, 600, 800))
+        blow = max(gust or 0, wind or 0)
+        if vis is None:
+            vis, base, wind, gust = r.choice((4000, 6000, 8000, 10000)), r.choice((None, 1200, 1800, 2500)), r.randint(4, 14), None
+            turn = r.randint(1, 36) * 10
+        else:
+            turn = f.get("dir")
+        return {"vis": distance(bad, miles), "less": distance(bad * 0.6, miles), "base": f"{base if base and base <= 1000 else r.choice((200, 300, 400)):,}", "gust": blow if blow >= 22 else r.choice((28, 32, 35, 38)),
+                "seen": distance(vis, miles), "cloud": f"clouds at {base:,} feet" if base else "hardly a cloud",
+                "blow": "calm" if not wind or wind < 3 else (f"{turn or 360:03d} degrees at {wind} knots" if turn is not None else f"{wind} knots, from everywhere") + (f", gusting {gust}" if gust else ""),
+                "behind": c.get("behind") or "the crew behind you", "beside": c.get("beside") or "the crew on the stand next to you", "ahead": c.get("ahead") or "the crew ahead of you"}
+
+    @staticmethod
+    def placed_words(z):
+        return {"hill": z["name"], "field": z["icao"], "radius": z["nm"]}
 
     @staticmethod
     def fill(text, w):
@@ -526,36 +895,53 @@ class Director:
             start = False
         return out[0].upper() + out[1:]
 
-    def fire(self, x, words=None):
+    def fire(self, x, words=None, dice=False, shown=None):
+        """shown: the other aircraft that it is about is really there. None: nobody has looked for a place yet."""
         if not x:
             return False
         s = self.s
+        if x.get("placed") == "final" and not (self.early(x) and shown is None or self.on_final()) and not self.ac_ground():             # not there yet: it waits, and nobody knows
+            s.update(final=x["id"], since=0.0, dice=self.rng.expovariate(1.0))
+            self.save()
+            return True
+        if x.get("show") in self.acting and shown is None:
+            self.casting, self.stage, self.actor, self.actor_why = [x, words, 0.0, dice], x["show"], "coming", ""
+            return True
+        self.casting, self.free = None, False
         if s["active"]:
-            self.close()
+            self.close(back=False)
+        zone = None
+        if x.get("placed") in ("volcano", "gps"):
+            zone = dict(self.places.fits(x["placed"], self.ac, self.plan) or self.places.any(x["placed"], self.rng))
+            words = {**(self.placed_words(zone) if x["placed"] == "volcano" else {"area": zone["name"]}), **(words or {})}
         name, sender, units, who, _ = CATS[x["cat"]]
-        sender = x.get("by") or sender
+        tree = self.tree_of(x)
+        sender = x.get("by") or TELLS.get(x["title"]) or TREE_TELLS.get(tree) or sender
         if self.cargo and sender == "Cabin crew":
             sender = "First officer"
-        tree = self.tree_of(x)
-        sender = OTHERS.get(tree, sender)
+        sender = OTHERS.get(tree, "Tower" if tree == "excursion" and x["cat"] == "haz" else sender)
         left = self.eta() if tree == "swept" else None
         until, lasts = self.clock(self.rng.choice((12, 15)) if tree == "sweep" else min(self.rng.choice((10, 15, 20, 25)), max(8.0, (left or 99) - 4)))
         finds = runway.find(x["title"] + " " + x["text"], self.rng)
-        w = {"until": until, "found": finds[0], **self.words(), **(words or {}), "what": (words or {}).get("what") or x["title"]}
+        w = {"until": until, "found": finds[0], **self.words(), **self.numbers(x), **(words or {}), "what": (words or {}).get("what") or x["title"]}
         p_eng = int((self.plan or {}).get("engines") or 2)
         count = 0
         if who and who != "fire" and ("{who}" in x["text"] or x["cat"] in ("med", "inj", "unr")):
             count = min(4, w["n"]) if "{n} passengers" in x["text"] else 2 if "Two " in x["text"] else 1
         if x["cat"] == "crw" and not CREW_ILL.search(x["title"] + " " + x["text"]):
             units, who, count = {}, "", 0
-        if x.get("tree") in ("reroute", "newroute", "coffee", "sweep"):        # airport ops are on their way to the runway already
+        if x.get("tree") in ("reroute", "newroute", "coffee", "sweep", "notice", "notam", *REPORTS):        # airport ops are on their way to the runway already
             units = {}
         if tree in OTHERS:                      # vehicles go to the other aircraft, if that is somewhere at this airport; never to ours
             units = {"crash": 2, "engine": 1, "ambulance": 1} if x.get("spot") else {}
         if x["cat"] in ("tec", "avi") and x["sev"] < 3 and self.last in "gp":           # at the stand somebody has to look at it, nobody has to put it out
             units = {"engineer": 1} if x["cat"] == "tec" else {"engineer": 1, "command": 1}
-        if self.tree_of(x) == "inspect":                # nobody has to be saved: they look at it, wherever it stands
+        if tree in BY:
+            sender, units = BY[tree], {}
+        if tree in ("inspect", "seen", "burnt"):        # nobody has to be saved: they look at it, wherever it stands
             units = {"engineer": 1, "ops": 1}
+        if tree == "excursion":
+            units = {"crash": 2, "engineer": 1, "ops": 1, "ambulance": 1}
         if self.tree_of(x) == "spill":                  # foam, somebody to close it, and somebody to look at it afterwards
             units = {"crash": 2 if x["sev"] == 3 else 1, "hazmat": 1, "engineer": 1}
         elif units and HAZMAT.search(x["title"]):
@@ -569,20 +955,25 @@ class Director:
         carry = who == "medic" and bool(count) and not lying and tree != "birth" and (x["sev"] == 3 or bool(CARRIED.search(raw)))
         p = self.plan or {}
         e = {"n": s["count"] + 1, "id": x["id"], "cat": x["cat"], "kind": name, "from": sender, "sev": x["sev"], "title": self.fill(x["title"], w), "text": self.fill(x["text"], w),
-             "ph": x["ph"], "units": units, "spot": x.get("spot", ""), "burns": x["cat"] == "fir" or bool(BURNING.search(x["title"])), "at": None, "time": time.time(), "words": w, "sided": sided, "age": 0.0, "asked": False, "alternates": [],
+             "ph": x["ph"], "units": with_ops(units), "spot": x.get("spot", ""), "burns": x["cat"] == "fir" or bool(BURNING.search(x["title"])), "at": None, "time": time.time(), "words": w, "sided": sided, "age": 0.0, "asked": False, "alternates": [],
              "off": {"who": who if count else "", "count": count, "how": "ground" if lying and count else "stretcher" if carry or x["sev"] == 3 and who == "medic" else "walk", "carry": carry},
-             "until": lasts, "sweep": "asked" if tree == "sweep" else "", "finds": finds, "thing": thing, "carried": False, "tree": tree, "node": "start", "talk": [], "left": PATIENCE[x["sev"]], "wait": None, "end": "", "hurt": 0, "note": "",
+             "zone": zone, "until": lasts, "sweep": "asked" if tree == "sweep" else "", "finds": finds, "thing": thing, "carried": False, "tree": tree, "node": "start", "talk": [], "left": PATIENCE[x["sev"]], "wait": None, "end": "", "hurt": 0, "note": "",
              "stack": [], "course": "", "mood": max(-1.0, min(1.0, self.rng.gauss(0, 0.45))), "trend": "", "worst": x["sev"], "turns": [0, 0], "used": [], "asides": 0, "still": 0.0,
-             "news": self.rng.uniform(*NEWS[x["sev"]]), "ping": None, "quiet": 0.0, "asked_news": 0, "hurried": False, "crisis": False, "place": self.last, "path": ["start"],
+             "news": self.rng.uniform(*NEWS[x["sev"]]), "ping": None, "quiet": 0.0, "asked_news": 0, "hurried": False, "crisis": False, "place": self.last, "path": ["start"], "show": bool(shown), "cast": x.get("show", "") if shown else "",
              "flight": f"{p.get('origin') or '?'} - {p.get('dest') or '?'}" if p.get("origin") or p.get("dest") else ""}
         if x["cat"] == "dst" or x["sev"] == 3 and not self.ac_ground():
             e["alternates"] = self.where(x["cat"] == "dst")
         s.update(active=e, count=s["count"] + 1)
         if x["cat"] != "fol" and x["sev"] == 3:
             s["grave"].update(n=s["grave"]["n"] + 1, at=time.time())
+        if tree == "notice" and x.get("known"):
+            self.announce(x, e["n"])
         if x["cat"] != "fol":                   # what comes back later does not delay the next event
             s.update(since=0.0, dice=self.rng.expovariate(1.0))
             s["seen"][x["id"]] = s["seen"].get(x["id"], 0) + 1
+            s["recent"] = [*s["recent"], x["id"]][-LATELY:]
+        if x["title"] == "Fighters next to you" and self.fly:       # the story begins with them beside the cockpit
+            self.order_jets(e, 0.0, beside=True)
         self.unseen = True
         self.sound = "message" if sender in ("Dispatch", "Operations", "Company security") and x["sev"] < 3 else "urgent" if x["sev"] == 3 else "chime"
         self.save()
@@ -662,8 +1053,12 @@ class Director:
                 a["course"], a["still"] = "land", 0.0
             elif re.match(r"(Keep going|Continue|Hold|Let them rest)", q["label"]):
                 a["course"] = "continue"
+        if not a["stack"]:
+            a["risk"] = None                        # whoever decides again takes no risk any more
         for act in q["acts"]:
-            if act.startswith("+later:"):
+            if act.startswith("+risk:"):
+                a["risk"] = act[6:] if by == "You" else None            # nobody else takes one for the pilot
+            elif act.startswith("+later:"):
                 self.remember(act[7:], a)
             elif act.startswith("+course:"):
                 a["course"] = act[8:]
@@ -671,6 +1066,14 @@ class Director:
                 a["board"] = "asked"                # see run.py: they go in as soon as the aircraft stands
             elif act.startswith("+inspect"):        # engineers and airport ops look at it: at what the answer names, or at what the story is about
                 a["inspect"] = (act[9:].replace(",", " ") or "story").replace("story", survey.guess(a["title"] + " " + a["text"]))
+            elif act == "+tug":
+                self.pull = True
+            elif act == "+newtug":
+                self.newtug = True
+            elif act in ("+tugfire", "+tugfail"):
+                self.blaze = "fire" if act == "+tugfire" else "break"
+            elif act == "+towback":
+                self.back, self.towed = True, None
             elif act == "+alt" and not self.ac_ground():
                 a["alternates"] = a["alternates"] or self.where(a["cat"] == "dst")
             elif act.startswith("+call") or act == "+evac":
@@ -683,6 +1086,7 @@ class Director:
                             a["evac"] = "rear " + a["evac"]            # and on the side of the engines that did stop
                 elif ":" in act:
                     a["units"] = {k: int(v) for k, v in (p.split("=") for p in act.split(":")[1].split(","))}
+                a["units"] = with_ops(a["units"])
                 if a["units"]:
                     self.wish.append(dict(a["units"]))
         if re.search(r"(?i)restrain|handcuff|tie (them|him|her)|cuffs", q["label"]):
@@ -711,6 +1115,12 @@ class Director:
         t = self.trees[a["tree"]]
         if a["off"].get("carry"):               # somebody who fainted does not walk off on their own later
             to = [(k, w) for k, w in to if "alone" not in t[k]["flags"]] or to
+        names = [k for k, _ in to]
+        if a.get("show") and a["tree"] == "goround" and "clear" in names:       # whether it is off the runway in time is seen, not thrown
+            to = [("clear", 1)]
+        elif a.get("luck") is not None and not a["stack"] and LUCK.get((a["tree"], a["node"])) in names:
+            to = [(k, w) for k, w in to if (k == LUCK[a["tree"], a["node"]]) == bool(a["luck"])]
+            a["luck"] = None
         name = self.rng.choices([k for k, _ in to], [self.lean(a, t[k], w) for k, w in to])[0]
         a["node"] = name
         if not a["stack"]:
@@ -720,8 +1130,14 @@ class Director:
             self.arrive()
         elif w in "dlp":
             a["wait"] = {"for": w}
+        elif w in ("t", "e"):                   # until the tug has brought the aircraft back; until the fire at the tug is out
+            a["wait"] = {"for": w, "left": self.rng.uniform(420, 660) if w == "t" else self.rng.uniform(150, 260)}
+        elif w == "w":                          # until the other aircraft is out of the way
+            a["wait"] = {"for": w, "left": self.rng.uniform(120, 260)}
         elif w[0] == "v":
             a["wait"] = {"for": "v", "left": 150.0, "else": w[2:]}
+        elif w[0] in "zo":                      # until the circle is behind them (or they fly into it), or until they are out of the region
+            a["wait"] = {"for": w[0], "else": w[2:], "left": 60.0, "long": 0.0}
         elif w in "bi":
             a["wait"] = {"for": w, "left": self.rng.uniform(150, 300), "long": 0.0}
         elif w in "ru":                         # until the time that was given, or until airport ops are off the runway
@@ -729,6 +1145,56 @@ class Director:
         else:
             lo, hi = w.split("-")
             a["wait"] = {"for": "time", "left": 60 * self.rng.uniform(float(lo), float(hi))}
+            if self.fly and a.get("jets") is None and a["tree"] in ("radio", "intercept") and not self.ac_ground() and self.shows(t[name]):
+                a["jets"] = a["tree"] == "intercept" or self.rng.random() < 0.8
+                if a["jets"]:
+                    self.order_jets(a, a["wait"]["left"] - 40.0, look=True)        # they are beside the cockpit when somebody speaks of them
+
+    # ------------------------------------------------ fighter jets
+    @staticmethod
+    def shows(node):
+        """Is a jet beside the aircraft when this is said?"""
+        return node["by"] == "Fighter pilot" or any("fighter next to us" in x for x in node["text"])
+
+    def order_jets(self, a, seconds, look=False, beside=False):
+        """Picked up by run.py. seconds: until they are there; look: one of them comes to the cockpit at once, and stays there until it was answered."""
+        a["jets"] = True
+        self.scramble = {"many": 1 if a["tree"] == "intercept" else self.rng.choice((1, 2, 2)), "seconds": max(0.0, seconds), "look": look, "beside": beside}
+
+    def escorted(self, a):
+        """A threat on board that ATC knows about: now and then somebody comes along. Decided once."""
+        if a.get("jets") is None and self.fly and a["cat"] == "sec" and a["tree"] in ("threat", "object") and a["wait"] and not a["stack"] and a["age"] > 20 and not self.ac_ground() and a["course"] == "land":
+            a["jets"] = self.rng.random() < (0.75 if max(a["sev"], a["worst"]) == 3 else 0.45)
+            if a["jets"]:
+                self.order_jets(a, self.rng.uniform(100, 220))
+                if self.surprise:               # they are simply there, see jet_talk
+                    return
+                self.say("ATC", self.rng.choice(JETS["coming"][1]))
+                self.sound, self.unseen = "message", True
+
+    def jet_talk(self, a):
+        """What they do is told, between two questions."""
+        if not self.tell or a["stack"] or not (a["wait"] or a["end"]):
+            return
+        kind = self.tell.pop(0)
+        if a.get("jets") and kind in JETS and not (a["tree"] == "intercept" and kind != "left"):
+            by, texts = ("First officer", MUTE[kind]) if a["tree"] == "radio" else JETS[kind]
+            self.say(by, self.rng.choice(texts))
+            self.unseen = True
+
+    def step_talk(self, a):
+        """What the passenger on the apron does, and the pilot who goes on although he should have stopped."""
+        if a["tree"] == "stoppush" and self.plan.get("push") and a["age"] > 9 and not a.get("shouted") and not a["end"]:
+            a["shouted"] = True
+            self.say("Ramp control", self.rng.choice(("Stop, I said! You're still moving. Brakes, please, now!", "You're still rolling back! Please stop, there's somebody behind you!")))
+            self.unseen, self.sound = True, "urgent"
+        while self.steps:
+            k = self.steps.pop(0)
+            if a["tree"] == "tarmac" and not a["end"] and k in WALK:
+                by, texts = WALK[k]
+                self.say(by, self.rng.choice(texts))
+                self.unseen, self.sound = True, "urgent" if k in ("near_on", "flees") else "chime"
+                self.save()
 
     def turn(self, a, bad):
         """The condition changes: bad > 0 worse, < 0 better."""
@@ -745,7 +1211,8 @@ class Director:
             a["turns"][0] += 1
 
     def apt(self, texts):
-        """Those that go with this story: what names the thing that burns, if there is one."""
+        """Those that go with this story and with where the aircraft is: what names the thing that burns, if there is one."""
+        texts = [t for t in texts if self.last in ONLY.get(t if isinstance(t, str) else t[1], self.last)] or texts
         named = [t for t in texts if "{thing}" in (t if isinstance(t, str) else t[1])]
         return named if named and "thing" in self.s["active"]["words"] else [t for t in texts if t not in named]
 
@@ -755,7 +1222,10 @@ class Director:
         n = self.trees[a["tree"]][a["node"]]
         a["wait"], a["hurried"], a["quiet"], a["ping"] = None, False, 0.0, None
         bad = 1 if "worse" in n["flags"] else -1 if "better" in n["flags"] else 0
-        self.say(n["by"], self.rng.choice(self.apt(n["text"])), worse=0 if a["stack"] else bad)
+        texts = self.apt(n["text"])
+        if a.get("jets") is not None:               # they are there, or they are not: nobody says anything else
+            texts = [x for x in texts if ("fighter next to us" in x) == bool(a["jets"] and self.company)] or texts
+        self.say(n["by"], self.rng.choice(texts), worse=0 if a["stack"] else bad)
         if not a["stack"] and a["tree"][:2] != "f_":
             self.turn(a, bad)
         a["left"] = self.patience()
@@ -774,6 +1244,32 @@ class Director:
     def can_ask(self):
         a = self.s["active"]
         return bool(a and not a["end"] and not a["stack"] and a["ping"] is None and a["quiet"] > 40 and a["asked_news"] < 8 and self.extra[a["tree"]]["same"])
+
+    def can_skip(self):
+        """Can the pilot have the next answer now ("Next response", user, 2026-12-26)? None: nobody is awaited. False: it waits for something that really happens: the landing, a tug that pulls, a fire that burns."""
+        a = self.s["active"]
+        w = a and not a["end"] and a["wait"]
+        if not w:
+            return None
+        busy = {"r": self.swept == "busy", "w": self.actor in ("coming", "there", "leaving"), "t": self.towed == "busy", "e": self.burning == "busy"}
+        return w["for"] in ("time", "v", "u", "b", "i") or w["for"] in busy and not busy[w["for"]]
+
+    def skip(self):
+        """The next answer, without the waiting. Whoever is outside goes on with his work."""
+        if not self.can_skip():
+            return False
+        a = self.s["active"]
+        w = a["wait"]
+        if w["for"] == "v":
+            a["node"] = w["else"]
+        elif w["for"] == "b":
+            self.aboard = None
+        elif w["for"] == "i":
+            self.looked = None
+        self.arrive()
+        self.unseen, self.sound = False, "chime"
+        self.save()
+        return True
 
     def ask_news(self):
         """The pilot wants to know more: somebody goes and looks, which takes a moment."""
@@ -864,15 +1360,38 @@ class Director:
 
     def consequences(self, a):
         """At the end of a story: who will want to talk about it?"""
-        if a["cat"] == "fol" or len(self.s["later"]) > 3:
+        if a["cat"] == "fol" or len(self.s["later"]) > 3 or a["tree"] in REPORTS or a["tree"] in ("seen", "burnt", "chat", "late", "notice", "notam"):         # nobody writes a letter about that
             return
-        pool = [k for k, ex in self.extra.items() if ex["role"] == "after" and k not in ("f_call", "f_report") and self.talk_fits(k) and self.fits(ex, a, None)]
+        pool = [k for k, ex in self.extra.items() if ex["role"] == "after" and k not in ("f_call", "f_report", "f_lucky", "f_whygo", "f_landed", "f_ride") and self.talk_fits(k) and self.fits(ex, a, None)]
         want = self.rng.choices([0, 1, 2], {1: (0.85, 0.15, 0), 2: (0.35, 0.5, 0.15), 3: (0.1, 0.5, 0.4)}[a["worst"]])[0]
         for k in self.rng.sample(pool, min(want, len(pool))):
             self.remember(k, a)
 
+    def gamble(self, a):
+        """The pilot has taken a risk (user, 2026-12-26). The dice fall now, and nobody is told how: it comes back later in this flight, or somebody congratulates him after it, or nothing is ever heard of it."""
+        if self.rng.random() * 100 < self.extra[a["risk"]]["chance"]:
+            self.remember(a["risk"], a)
+        elif self.rng.random() < 0.6:
+            self.remember("f_lucky", a)
+
+    def hidden(self, x):
+        """Nobody may know that this one is waiting: it would tell how the dice have fallen."""
+        return x["tree"] == "f_lucky" or self.extra.get(x["tree"], {}).get("role") == "risk"
+
+    def goes_wrong(self, x, ex):
+        """It was not over after all: the same seat, the same engine, the same thing."""
+        w = {k: v for k, v in x["words"].items() if k != "what"}
+        texts = [t for t in ex["text"] if ("{thing}" in t) == ("thing" in w)] or ex["text"]
+        by = "First officer" if self.cargo and ex["by"] in ("Cabin crew", "Purser") else ex["by"]
+        self.fire({"id": x["tree"], "cat": ex["cat"], "ph": ex["ph"], "sev": ex["sev"], "title": ex["title"], "text": self.fill(self.rng.choice(texts), x["words"]), "tree": ex["into"], "by": by}, w)
+        if self.rng.random() < 0.7:
+            self.remember("f_whygo", {"n": self.s["active"]["n"], "words": x["words"], "title": ex["title"]})
+        self.save()
+
     def come_back(self, x):
         ex = self.extra[x["tree"]]
+        if ex["role"] == "risk":
+            return self.goes_wrong(x, ex)
         if x.get("dest") and self.ac and x["tree"] in ("f_whydivert", "f_whycontinue"):         # did it really go that way?
             there = math.hypot(*geo.Frame(*x["dest"]).xy(self.ac["lat"], self.ac["lon"])) < 12000
             if there == (x["tree"] == "f_whydivert"):
@@ -895,6 +1414,8 @@ class Director:
         m = max(1, round(a["age"] / 60))
         a["note"] = (f"{m} minute{'s' if m > 1 else ''}, {mine} decision{'s' if mine != 1 else ''} by you" + (", somebody else was hurt on the way" if a["hurt"] else "")
                      + (", services called" if a["asked"] else "") + ".")
+        if first and not why and a.get("risk"):
+            self.gamble(a)
         if first:
             self.consequences(a)
             self.keep_calm(a)
@@ -903,11 +1424,52 @@ class Director:
     def follow(self, a, dt, ph):
         """Time passes: lines arrive, and the crew decides when the pilot has no time to answer."""
         a["age"] += dt
+        there = self.watch_other(a, dt)
+        self.watch_tug(a, dt)
+        if a["tree"] in ("goround", "blocked") and not a["end"] and not self.ac_ground():
+            ph = ph or "d"                                              # this one is about the final approach
+            nm = (self.plan or {}).get("final")
+            if a["node"] in ("start", "how", "late", "ordered") and not a["wait"] and (self.ac or {}).get("vs", 0) > 500:              # the pilot does it: that is an answer
+                self.answer(0)
+            elif a["node"] == "around" and a["wait"] and not self.climbing(a, dt, nm, there):
+                pass
+            elif a["tree"] == "blocked":                                # nobody can land there
+                if nm is not None and nm < SETTLED and a["node"] in ("start", "how") and not a["wait"]:
+                    self.go([("ordered", 1)])
+                    self.unseen, self.sound = True, "urgent"
+                    self.save()
+            elif nm is not None and nm < SETTLED and there and a["node"] in ("start", "clear"):          # it still stands there
+                a["node"] = "late"
+                a["path"].append("late")
+                self.arrive()
+                self.unseen, self.sound = True, "urgent"
+                self.save()
+            elif nm is not None and nm < SETTLED:                         # that close to the ground nobody says anything any more
+                if a["wait"] and a["node"] in ("clear", "late"):
+                    self.arrive()
+                elif a["node"] == "start":
+                    self.say("Tower", "It's off the runway now. Cleared to land, and thank you for your nerves.")
+                    self.finish()
+                if a["end"]:
+                    self.unseen, self.sound = True, "message"
+                    self.save()
+        elif a["tree"] in ("goround", "blocked") and not a["end"]:
+            told = a["node"] == "late" or a["node"] == "around" and not a.get("climbed") or a["tree"] == "blocked" and a["node"] in ("start", "how", "ordered")
+            self.say("Tower", "You're down, and everybody's all right. But the next time, please go around when I ask you to." if told else
+                     "Welcome! That was a bit tighter than I like it. Thank you for your help." if a["tree"] == "goround" else "Welcome! That was the long way round. Thank you for your patience.")
+            self.finish()
+            self.unseen, self.sound = True, "message"
+            self.save()
+        self.jet_talk(a)
+        self.step_talk(a)
         if a["end"]:
             a["done"] = a.get("done", 0.0) + dt
+            if self.s["held"] and a["done"] > 25 and not a["off"]["who"]:         # time to read it, then the other one goes on
+                return self.close()
             if a["done"] > 1200 and not a["off"]["who"] or a["done"] > 5400:
                 self.close()
             return
+        self.escorted(a)
         w = a["wait"]
         before = len(a["talk"])
         if a["stack"] and ph and a["stack"][0][2] and a["stack"][0][2]["for"] in "dlp" and ph in {"d": "dip", "l": "ip", "p": "p"}[a["stack"][0][2]["for"]]:
@@ -945,6 +1507,8 @@ class Director:
                             self.update()
                         else:
                             a["news"] = 1e9
+            elif w["for"] in "zo":
+                self.pass_by(a, w, dt, ph)
             elif w["for"] == "v" and (self.ac or {}).get("vs", 0) < -1000:
                 self.arrive()
             elif w["for"] in "bi" and (self.aboard if w["for"] == "b" else self.looked):           # really on their way: until they are back outside
@@ -980,15 +1544,90 @@ class Director:
             elif a["left"] < PATIENCE[a["sev"]] / 2 and not a["hurried"] and "patient" not in self.node()["flags"]:
                 a["hurried"] = True
                 said = [t["by"] for t in a["talk"] if not t["me"]]
-                self.say(said[-1] if said else a["from"], self.rng.choice(HURRY[a["sev"]]))
+                self.say(said[-1] if said else a["from"], self.rng.choice(HURRY[1 if a["trend"] == "better" else a["sev"]]))
             elif a["left"] <= 0:
                 i = self.answers()
                 if i:                                           # the first answer, or after a long wait for the pilot the last one
-                    self.answer(i[-1 if "patient" in self.node()["flags"] else 0][0], a["from"] + " decided")
+                    self.answer(i[-1 if "patient" in self.node()["flags"] else 0][0], (a["from"] if a["tree"] == "pilotdown" or "First officer" in a["title"] else "First officer") + " decided")
         if len(a["talk"]) != before:
             self.unseen = True
             self.sound = "urgent" if a["sev"] == 3 and (a["trend"] == "worse" or a["hurried"]) and not a["end"] else "message" if a["tree"][:2] in ("x_", "f_") else "chime"
             self.save()
+
+    def climbing(self, a, dt, nm, there):
+        """The pilot said that he goes around. Nobody thanks him before he does (user, 2026-12-27)."""
+        vs = (self.ac or {}).get("vs", 0)
+        if a.get("climbed") or vs > 300 or nm is None or a.get("asked_again", 0) > 1 and a.get("sinks", 0.0) > 300.0:           # and nobody waits for ever
+            a["climbed"] = True
+            return True
+        w = a["wait"]
+        w["left"], a["sinks"] = max(w["left"], dt + 5.0), a.get("sinks", 0.0) + dt
+        if a["tree"] == "goround" and not there and nm < SETTLED + 0.2:           # and by now nothing is in the way any more
+            self.say("Tower", "I see you're still coming in. That's fine, the runway's free now. Cleared to land.")
+            a["wait"] = None
+            self.finish()
+        elif a["sinks"] > 15.0 and a.get("asked_again", 0) < 2:
+            a["sinks"], a["asked_again"] = 0.0, a.get("asked_again", 0) + 1
+            self.say("Tower", "You're still coming down. Go around, please!")
+        else:
+            return False
+        self.unseen, self.sound = True, "message" if a["end"] else "urgent"
+        self.save()
+        return False
+
+    def watch_other(self, a, dt):
+        """The other aircraft that the story is about, if it is really there: it goes when the story says so, and nobody says that the way is free before it is. True: it is still in the way."""
+        if not a.get("show"):
+            return False
+        there, w, tree = self.actor in ("coming", "there", "leaving"), a["wait"], a["tree"]
+        if a["end"] or a["stack"]:
+            self.free = self.free or bool(a["end"])
+            return there
+        soon = bool(w) and w.get("left", 1e9) < 95.0
+        if (tree, a["node"]) in LUCK and soon and a.get("luck") is None:
+            a["luck"] = self.rng.random() < 0.6
+        nm = (self.plan or {}).get("final")
+        if tree == "goround":
+            self.free = self.free or len(a["path"]) > 1 or nm is not None and nm < 4.4
+        elif w and (w["for"] == "w" or soon and (a.get("luck") or a["node"] in CLEARED.get(tree, ()))):
+            self.free = True
+        if w and there and self.free and (w["for"] == "w" or a["node"] in CLEARED.get(tree, ()) or a.get("luck") and (tree, a["node"]) in LUCK):
+            w["left"] = max(w["left"], dt + 1.0)
+        elif w and w["for"] == "w" and not there:
+            w["left"] = min(w["left"], 3.0)
+        return there
+
+    def watch_tug(self, a, dt):
+        """The way back to the stand, and the fire at the tug: nobody says that it is over before it is."""
+        w = a["wait"]
+        if not w or w["for"] not in ("t", "e"):
+            return
+        now = self.towed if w["for"] == "t" else self.burning
+        if now == "busy":
+            w["left"], w["seen"] = max(w["left"], dt + 2.0), True
+        elif now == "done" or w.get("seen"):
+            w["left"] = min(w["left"], 3.0)
+
+    def pass_by(self, a, w, dt, ph):
+        """The aircraft goes round a circle on the map, or through a region without GPS. Meanwhile there is news now and then."""
+        z, ac = a.get("zone"), self.ac or {}
+        w["long"] += dt
+        where = spots.state(z, ac) if z and ac.get("lat") is not None else "past" if w["long"] > 600 else "before"
+        a["news"] -= dt
+        if ph in "ip" or w["long"] > 4 * 3600:
+            self.arrive()
+        elif w["for"] == "z" and where == "inside":
+            a["node"] = w["else"]
+            a["path"].append(w["else"])
+            self.arrive()
+        elif w["for"] == "z" and where == "past" or w["for"] == "o" and where != "inside" and w["left"] <= 0:
+            self.arrive()
+        elif a["news"] <= 0 and not a["stack"]:
+            self.update()
+        if w["for"] == "o" and where != "inside":                       # really out of it, for a minute
+            w["left"] -= dt
+        elif w["for"] == "o":
+            w["left"] = 60.0
 
     def handed_over(self):
         """The passengers were taken off the aircraft."""
@@ -1000,8 +1639,8 @@ class Director:
             self.unseen, self.sound = True, "message"
             self.save()
 
-    def close(self, cancel=False):
-        """cancel: the pilot wants it gone, now, and nothing of it comes back later."""
+    def close(self, cancel=False, back=True):
+        """cancel: the pilot wants it gone, now, and nothing of it comes back later. back: what had to wait because of it goes on now; else it is closed as well."""
         a = self.s["active"]
         if a:
             if not cancel and not a["end"]:
@@ -1012,6 +1651,7 @@ class Director:
                 if (self.s["calm"] or {}).get("n") == a["n"]:
                     self.s["calm"] = None
                 self.s["later"] = [x for x in self.s["later"] if x["n"] != a["n"]]
+                self.s["planned"] = [p for p in self.s["planned"] if p.get("of") != a["n"]]
             end = "Cancelled by you" if cancel and not a["end"] else a["end"] or "Closed by you"
             a.setdefault("note", "")
             self.history.append({**{k: a[k] for k in ("n", "id", "tree", "node", "place", "cat", "kind", "title", "text", "time", "sev", "flight", "talk", "note")}, "end": end, **({"reported": True} if a.get("reported") else {})})
@@ -1021,6 +1661,16 @@ class Director:
             else:
                 self.write_book()
         self.s["active"], self.unseen = None, False
+        held, self.s["held"] = self.s["held"], None
+        if held and back:
+            self.s["active"], self.passes = held, (a["n"], held["n"])
+            held["left"] = max(held["left"], 90.0)
+            self.say(held["from"], self.rng.choice(BACK))
+            self.unseen, self.sound = True, "chime"
+        elif held:
+            self.dropped.append(held["n"])
+            self.s["active"] = held
+            self.close()
         if a and a["cat"] != "fol":
             self.s["since"] = 0.0
         self.save()
@@ -1063,32 +1713,52 @@ class Director:
         return next((e for e in reversed(self.history) if e["n"] == n), None)
 
     # ------------------------------------------------ the user's own plans
-    def plan_event(self, when, cat=None, id_=None):
+    def plan_event(self, when, cat=None, id_=None, many=1, exact=False):
         """when: now, minutes as a number, or the letters of one or more parts of the flight: then one event comes in each of them.
-        Another plan for the same part takes the place of the first one."""
-        cat = cat if cat in CATS else None
+        many: so many in each of these parts, one after the other. They come on top of what is planned there already.
+        exact: after just so many minutes, not only about."""
+        cat = cat if cat in CATS or groups.known(cat) else None
         if when == "now":
-            return self.fire(self.choose(cat, self.last, id_))
+            x = self.choose(cat, self.last, id_)
+            if not x and id_:                   # those that belong to the approach or the pushback can be picked at any time: they wait for it (user, 2026-12-27: only while descending)
+                x = next((q for q in self.all if q["id"] == id_ and q.get("placed") in ("final", "push") and (not q.get("small") or self.little())), None)
+                if x and x["placed"] == "final":
+                    return self.wait_for(x, "final", "On final")
+            if x and x.get("placed") == "push" and not self.plan.get("push"):           # it waits for the next pushback
+                return self.wait_for(x, "push", "During the pushback")
+            if not (x and x.get("placed") == "final" and not self.early(x) and not self.ac_ground()):
+                return self.fire(x)
+            return self.wait_for(x, "final", "On final")
         story = next((x for x in self.all if x["id"] == id_), None) if id_ else None
-        if id_ and not story:
+        if id_ and (not story or story.get("small") and not self.little()):
             return False
         plans, new = self.s["planned"], []
-        what = {"cat": cat, "id": id_, "what": story["title"] if story else CATS[cat][0] if cat else "Anything"}
+        what = {"cat": cat, "id": id_, "what": story["title"] if story else (groups.name(cat) if "/" in cat else CATS[cat][0]) if cat else "Anything"}
         if isinstance(when, str) and when and set(when) <= set(PHASES):
             for k in PHASES:
-                if k in when and (k in story["ph"] if story else any(k in x["ph"] and (not cat or x["cat"] == cat) and self.flies(x) and x["sev"] not in self.s["off_sev"] for x in self.all)):
-                    new.append({**what, "when": k, "in": 0.0, "delay": self.rng.uniform(*SOON[k]), "label": PHASES[k]})
-            plans = [p for p in plans if p["when"] not in [q["when"] for q in new]]
+                if k in when and (k in story["ph"] if story else any(k in x["ph"] and (not cat or groups.holds(cat, x)) and self.flies(x) and self.wanted(x) for x in self.all)):
+                    there = sum(p["when"] == k for p in plans)
+                    if story:                       # the same one twice makes no sense
+                        plans = [p for p in plans if p["when"] != k or p["id"] != id_]
+                    for i in range(1 if story else max(1, min(EACH, int(many)))):
+                        if there + i < EACH:
+                            new.append({**what, "when": k, "in": 0.0, "delay": self.rng.uniform(*SOON[k]), "gap": self.rng.uniform(*GAP) if there + i else 0.0, "label": PHASES[k]})
         else:
             m = max(1, min(600, float(when)))
-            new.append({**what, "when": "time", "left": m * 60 * self.rng.uniform(0.85, 1.15), "label": ""})
+            new.append({**what, "when": "time", "left": m * 60 * (1 if exact else self.rng.uniform(0.85, 1.15)), "label": "", "exact": bool(exact)})
         for p in new:
             p["n"] = max([q["n"] for q in plans], default=0) + 1
             plans = plans + [p]
         if new:
-            self.s["planned"] = plans[-16:]
+            self.s["planned"] = plans[-PLANS:]
             self.save()
         return bool(new)
+
+    def wait_for(self, x, when, label):
+        """A story that the pilot has picked comes at the next moment that it needs."""
+        self.s["planned"] = [*self.s["planned"], {"n": max([q["n"] for q in self.s["planned"]], default=0) + 1, "cat": x["cat"], "id": x["id"], "what": x["title"], "when": when, "label": label}][-PLANS:]
+        self.save()
+        return True
 
     def unplan(self, n=None):
         """One of the planned events, or all of them."""
@@ -1102,12 +1772,14 @@ class Director:
             act = {k: a[k] for k in ("n", "cat", "kind", "from", "sev", "title", "text", "units", "time", "asked", "alternates", "talk", "off", "end", "note", "trend")}
             act["off"] = {**a["off"], "cuffs": self.cuffs(a)}
             act["spot"] = a.get("spot", "")
+            act["held"] = s["held"]["title"] if s["held"] else ""
+            act["zone"] = spots.shown(a.get("zone"), self.ac) if a.get("zone") and not a["end"] else None
             ask, patient = self.answers(), not a["end"] and "patient" in self.node()["flags"]
             ask = [(i, t, self.opener(self.node()["ask"][i]) or "") for i, t in ask]
-            act.update(answers=ask, waiting=bool(a["wait"]), checking=a["ping"] is not None, can_ask=self.can_ask(), reported=bool(a.get("reported")),
+            act.update(answers=ask, waiting=bool(a["wait"]), checking=a["ping"] is not None, can_ask=self.can_ask(), can_skip=self.can_skip(), reported=bool(a.get("reported")),
                        soon=round(a["left"] / 60 + 0.4) if ask and a["sev"] > 1 and not patient else 0,
-                       advice="" if a["end"] else "Change the route there, generate the plan again, and load it in the aircraft. Online, file it again too. Nobody presses you." if patient and any(x[2] for x in ask) else ADVICE[self.last] if self.ac_ground() and self.last in ADVICE and a["cat"] != "fol" else CATS[a["cat"]][4])
-        return {"quiet": self.quiet(), "max3": s["max3"], "grave": s["grave"]["n"], "off_phases": s["off_phases"], "off_cats": s["off_cats"], "off_sev": s["off_sev"], "possible": self.possible() if s["off_phases"] or s["off_cats"] or s["off_sev"] else None, "log": [{k: e[k] for k in ("title", "time")} for e in self.history[-4:]][::-1], "active": act, "unseen": self.unseen, "rate": s["rate"], "pct": s.get("pct", 12), "hours": round(s["hours"], 1), "count": s["count"], "total": len(self.all),
-                "dest": (self.plan or {}).get("dest") or "", "later": len(s["later"]), "place": self.last, "flight": s.get("flight", "auto"), "cargo": self.cargo, "place_name": PHASES[self.last], "history": len(self.history),
-                "planned": [{"n": p["n"], "what": p["what"], "label": p["label"] or f"in about {max(1, math.ceil(p['left'] / 60))} min"}
-                            for p in sorted(s["planned"], key=lambda p: (p["when"] != "time", "gohcrdip".find(p["when"]), p.get("left", 0)))]}
+                       advice="" if a["end"] else "Change the route there, generate the plan again, and load it in the aircraft. Online, file it again too. Nobody presses you." if patient and any(x[2] for x in ask) else "Set the parking brake, and do not try to drive out of it alone." if a["tree"] == "excursion" else "Stay where you are, with the parking brake set." if self.ac_ground() and self.last in "gp" and self.away and a["cat"] != "fol" else "You are at the stand: help reaches you quickly here." if self.ac_ground() and self.last in "gp" and a["sev"] == 3 and a["cat"] != "fol" else ADVICE[self.last] if self.ac_ground() and self.last in ADVICE and a["cat"] != "fol" else CATS[a["cat"]][4])
+        return {"repeat": s["repeat"], "had": sum(x["id"] in s["seen"] for x in self.all), "quiet": self.quiet(), "max3": s["max3"], "grave": s["grave"]["n"], "off_phases": s["off_phases"], "off_cats": s["off_cats"], "off_sev": s["off_sev"], "possible": self.possible() if s["off_phases"] or s["off_cats"] or s["off_sev"] else None, "log": [{k: e[k] for k in ("title", "time")} for e in self.history[-4:]][::-1], "active": act, "unseen": self.unseen, "rate": s["rate"], "pct": s.get("pct", 12), "hours": round(s["hours"], 1), "count": s["count"], "total": len(self.all),
+                "dest": (self.plan or {}).get("dest") or "", "later": sum(not self.hidden(x) for x in s["later"]), "place": self.last, "flight": s.get("flight", "auto"), "cargo": self.cargo, "place_name": PHASES[self.last], "history": len(self.history),
+                "planned": [{"n": p["n"], "what": p["what"], "label": p["label"] or f"in {'' if p.get('exact') else 'about '}{max(1, math.ceil(p['left'] / 60))} min"}
+                            for p in sorted(s["planned"], key=lambda p: (p["when"] != "time", "gohcrdip".find(p["when"][0] if p["when"] != "final" else "d"), p.get("left", 0)))]}

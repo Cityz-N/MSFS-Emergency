@@ -65,11 +65,15 @@ searchlight come. If you land away from an airport, the vehicles come there, wit
 
 Extras, made on your PC with one button (Settings > Setup > "Make the extras", with MSFS closed):
   - from MSFS itself: passenger stairs that reach your door, and an airport fire truck with a turning cannon
-  - from GSX by FSDreamTeam, only if you have it: passengers in handcuffs
+  - from GSX by FSDreamTeam, only if you have it: passenger animations and handcuffed variants
 They go into the Community folder of each simulator, as "msfs-emergency-vehicles". If you keep your
 add-ons in another folder and link them one by one into Community, link that folder too.
 What is made there is for your own PC only: please do not share it.
-Walking passengers come from GSX. Without it, everything else works.
+Passengers and crew are included. GSX is optional and adds more passenger appearances.
+The companion reads installed walk clips locally. The included figures have dedicated
+stair, slide, running and police escort animations. For these on compatible GSX figures,
+close MSFS and use Settings > Setup > Make the extras (or Make them again). Repeat
+after updating GSX passengers. Your installed GSX files are only read.
 
 Nothing breaks in the simulator: events are stories, and you decide what to do.
 On VATSIM or IVAO, a controller may ask you to drop an emergency, and you must then do so.
@@ -77,11 +81,17 @@ On VATSIM or IVAO, a controller may ask you to drop an emergency, and you must t
 UPDATING: quit the companion, delete the old "msfs-emergency" folder, extract the new one.
 Your history and settings are kept in %APPDATA%\\MSFSEmergency. The extras stay; the settings
 page tells you if they have to be made again. Coming from version 2 or older, make them again once.
-REMOVING: first turn off "Start with MSFS" in Settings > Setup if you turned it on, and press
+REMOVING: first turn off "Start with the simulator" in Settings > Behaviours if you turned it on, and press
 "Remove them" for the extras, then quit the companion and delete the folder.
 
 Not affiliated with Microsoft, Asobo, FSDreamTeam, SimBrief, VATSIM or IVAO.
-For flight simulation only. MIT License. Sounds: see companion/sounds/CREDITS.txt (CC0).
+For flight simulation only.
+
+FREE, NOT FOR SALE: you may share this mod for free, but neither it nor any part
+of it may be sold or be part of anything paid. See "LICENSE.txt" in the
+companion's folder. The parts by others keep their own licenses.
+
+Sounds: see companion/sounds/CREDITS.txt (CC0).
 The people are made from the Microsoft Rocketbox avatars, Copyright (c) 2020 Microsoft (MIT License, see
 "LICENSE-Microsoft-Rocketbox.txt" in the companion's folder).
 The police car, command car, ambulance, fire engine, hazmat truck, service truck and television van are based on

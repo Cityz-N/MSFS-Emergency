@@ -16,6 +16,8 @@ import geo
 # facility path types
 TAXI, RUNWAY, PARKING, PATH, CLOSED, VEHICLE, ROAD, LINE = range(1, 9)
 COST = {TAXI: 1.15, PATH: 1.15, PARKING: 1.3, VEHICLE: 0.85, ROAD: 0.85, RUNWAY: 6.0, 0: 1.2}
+AWAY = 625             # metres that vehicles come from, unless the pilot wants another distance: then it is metres of driving
+USUAL = (500, 750)     # as usual they start that far from the aircraft in a straight line (user, 2026-12-27)
 PARKING_NAMES = ["", "Parking", "N Parking", "NE Parking", "E Parking", "SE Parking", "S Parking", "SW Parking", "W Parking",
                  "NW Parking", "Gate", "Dock"] + ["Gate " + chr(65 + i) for i in range(26)]
 GATE_TYPES = {8, 9, 10}
@@ -42,6 +44,11 @@ class RunwayEnd:
         """(along from threshold, right of centreline)"""
         return geo.to_local(self.threshold, self.heading, p)
 
+    def under(self, p, margin=0.0):
+        """Is p on this runway?"""
+        a, x = self.local(p)
+        return -60 <= a <= self.length + 60 and abs(x) <= self.width / 2 + margin
+
 
 class Airport:
     def __init__(self, icao, lat, lon, alt_ft=0.0, name=""):
@@ -51,7 +58,7 @@ class Airport:
         self.holds = []                         # node indexes of holding points
         self.stands, self.runways = [], []
         self.lines = []                         # original edges, for the map: (a, b, type, width, name)
-        self._key, self._grid = {}, {}
+        self._key, self._grid, self._lanes = {}, {}, None
         self.source = ""
         self.wild = False           # open country, see field()
 
@@ -123,7 +130,7 @@ class Airport:
                 return [(d, i) for d, i in c if d <= c[0][0] + spread][:40]
         return []
 
-    def route(self, starts, goals, blocked=None, avoid=None, runway=None, cuts=None, close=None):
+    def route(self, starts, goals, blocked=None, avoid=None, runway=None, cuts=None, close=None, shut=None):
         """Cheapest way from [(cost, node)] to [(cost, node)]: A*. Returns node list or None.
         cuts(a, b): may this piece of road not be driven? Asked only within close = (x, y, metres)."""
         goal = {}
@@ -168,6 +175,8 @@ class Airport:
             if u in goal and c + goal[u] < final[0]:
                 final = (c + goal[u], u)
             for v, d, kind, _ in adj[u]:
+                if shut and (u, v) in shut:            # over a runway
+                    continue
                 if v not in extra:
                     p = nodes[v]
                     extra[v] = None if blocked and blocked(p) else avoid(p) if avoid else 0.0
@@ -186,7 +195,7 @@ class Airport:
             path.append(prev[path[-1]])
         return path[::-1]
 
-    def distances(self, p, limit=3000.0):
+    def distances(self, p, limit=3000.0, shut=None):
         """Driving distance from p to every node within limit."""
         best = {i: d for d, i in self.access(p)}
         heap = [(d, i) for i, d in best.items()]
@@ -196,17 +205,90 @@ class Airport:
             if c > best[u] or c > limit:
                 continue
             for v, d, kind, _ in self.adj[u]:
-                if kind != RUNWAY and c + d < best.get(v, 1e18):
+                if kind != RUNWAY and not (shut and (u, v) in shut) and c + d < best.get(v, 1e18):
                     best[v] = c + d
                     heapq.heappush(heap, (c + d, v))
         return best
 
-    def on_runway(self, p, margin=0.0):
-        for r in self.runways:
-            a, x = r.local(p)
-            if -60 <= a <= r.length + 60 and abs(x) <= r.width / 2 + margin:
-                return r
+    def _depot(self, p, avoid, far, usual, shut):
+        reach = self.distances(p, 3000.0 if usual else max(3000.0, far * 1.6), shut)
+        best = None
+        for s in self.stands:
+            if s.type not in (VEHICLE_STAND, FUEL_STAND):
+                continue
+            acc = [(reach[i] + d, i) for d, i in self.near(s.pos, 80) if i in reach]
+            if acc:
+                drive = min(acc)[0]
+                d = geo.dist(s.pos, p) if usual else drive
+                if (USUAL[0] <= d <= USUAL[1] if usual else abs(d - far) < max(150.0, far * 0.35)) and not self.on_runway(s.pos, 30):
+                    score = abs(d - far) + (0.5 * max(0.0, drive - 1.5 * d) if usual else 0) + (600 if s.type == FUEL_STAND else 0) + (avoid(s.pos) if avoid else 0)
+                    if best is None or score < best[0]:
+                        best = (score, s.pos, s.heading)
+        if best and best[0] < 1500:
+            return best[1], best[2]
+        tiers = (USUAL, (400, 950), (250, 1800), (80, 3000)) if usual else ((far * 0.75, far * 1.25), (far * 0.5, far * 1.6), (80, max(3000.0, far * 1.6)))
+        for lo, hi in tiers[:2] if shut else tiers:
+            c = []
+            for i, d in reach.items():
+                away = geo.dist(self.nodes[i], p)
+                round_ = 0.0
+                if usual:                               # no long way round
+                    d, round_ = away, 0.5 * max(0.0, d - 1.5 * away)
+                if lo <= d <= hi and not self.on_runway(self.nodes[i], 70) and away > lo * 0.5:
+                    ends = len(self.adj[i]) == 1            # dead ends (stands) look like a garage
+                    c.append((abs(d - far) + round_ + (0 if ends else 250) + (avoid(self.nodes[i]) if avoid else 0), i))
+            if c:
+                i = min(c)[1]
+                v = self.adj[i][0][0]
+                return self.nodes[i], geo.heading(self.nodes[i], self.nodes[v])
         return None
+
+    def strips(self):
+        """Every runway once, not once from each end."""
+        out = []
+        for r in self.runways:
+            mid = geo.step(r.threshold, r.heading, r.length / 2)
+            if not any(geo.dist(mid, m) < 40 and abs(math.sin(math.radians(geo.turn(r.heading, q.heading)))) < 0.1 for m, q in out):
+                out.append((mid, r))
+        return [r for _, r in out]
+
+    def strip_name(self, r):
+        """09L/27R"""
+        mid = geo.step(r.threshold, r.heading, r.length / 2)
+        return "/".join(sorted({q.name for q in self.runways if geo.dist(mid, geo.step(q.threshold, q.heading, q.length / 2)) < 40 and abs(math.sin(math.radians(geo.turn(r.heading, q.heading)))) < 0.1}))
+
+    def lanes(self):
+        """Every piece of road and taxiway that touches a runway: {(node, node), ...}, both ways round."""
+        if self._lanes is None or self._lanes[0] != len(self.runways):
+            out = set()
+            for r in self.strips():
+                at, w = [r.local(p) for p in self.nodes], r.width / 2
+                for u, (a, x) in enumerate(at):
+                    if not (-400 < a < r.length + 400 and abs(x) < 400):
+                        continue
+                    for v, d, *_ in self.adj[u]:
+                        b, y = at[v]
+                        if v < u or (u, v) in out or min(x, y) > w or max(x, y) < -w or max(a, b) < -60 or min(a, b) > r.length + 60:
+                            continue
+                        n = int(d // 4) + 1
+                        if any(abs(x + (y - x) * k / n) <= w and -60 <= a + (b - a) * k / n <= r.length + 60 for k in range(n + 1)):
+                            out |= {(u, v), (v, u)}
+            self._lanes = (len(self.runways), out)
+        return self._lanes[1]
+
+    def crossed(self, pts):
+        """(runway, metres along the way) where a way first touches a runway, or None."""
+        s, was, l = 0.0, None, self.strips()
+        for q in geo.resample(pts, 3.0) if len(pts) > 1 else pts:
+            s += geo.dist(q, was) if was else 0.0
+            was = q
+            for r in l:
+                if r.under(q):
+                    return r, s
+        return None
+
+    def on_runway(self, p, margin=0.0):
+        return next((r for r in self.runways if r.under(p, margin)), None)
 
     def runway(self, name):
         n = (name or "").upper().lstrip("0")
@@ -254,33 +336,15 @@ class Airport:
         c = [x for x in c if x[0] < max(25.0, x[1].radius * 0.9)]
         return min(c, key=lambda x: x[0])[1] if c else None
 
-    def depot(self, p, avoid=None):
+    def depot(self, p, avoid=None, far=AWAY):
         """Where vehicles come from: a real vehicle stand if there is one, else a taxiway point some way off.
+        far: how many metres they should drive. As usual a vehicle stand may be much nearer or further than that; not if the pilot chose the distance.
         Returns (position, heading)."""
-        reach = self.distances(p)
-        best = None
-        for s in self.stands:
-            if s.type not in (VEHICLE_STAND, FUEL_STAND):
-                continue
-            acc = [(reach[i] + d, i) for d, i in self.near(s.pos, 80) if i in reach]
-            if acc:
-                d = min(acc)[0]
-                if 350 < d < 2600 and not self.on_runway(s.pos, 30):
-                    score = abs(d - 950) + (600 if s.type == FUEL_STAND else 0) + (avoid(s.pos) if avoid else 0)
-                    if best is None or score < best[0]:
-                        best = (score, s.pos, s.heading)
-        if best and best[0] < 1500:
-            return best[1], best[2]
-        for lo, hi in ((600, 1400), (250, 1800), (80, 3000)):
-            c = []
-            for i, d in reach.items():
-                if lo <= d <= hi and not self.on_runway(self.nodes[i], 70) and geo.dist(self.nodes[i], p) > lo * 0.5:
-                    ends = len(self.adj[i]) == 1            # dead ends (stands) look like a garage
-                    c.append((abs(d - (lo + hi) / 2) + (0 if ends else 250) + (avoid(self.nodes[i]) if avoid else 0), i))
-            if c:
-                i = min(c)[1]
-                v = self.adj[i][0][0]
-                return self.nodes[i], geo.heading(self.nodes[i], self.nodes[v])
+        usual = far == AWAY
+        for shut in (self.lanes(), None) if self.runways and not self.on_runway(p, 8) else (None,):      # from this side of the runways, if there is a place at all
+            found = self._depot(p, avoid, far, usual, shut)
+            if found:
+                return found
         return geo.step(p, 180, 300), 0.0
 
 
@@ -381,10 +445,24 @@ def from_facility(icao, head, points, parkings, paths, names, runways):
         ap.edge(pts[s], target[t], kind, max(4.0, e["WIDTH"]), nm)
     ap.holds = sorted({ap._key[k] for p, q in zip(points, pts) if p["TYPE"] in (2, 4, 5, 6)
                        for k in [(round(q[0] / 0.5), round(q[1] / 0.5))] if k in ap._key})
+    furnish(ap, parkings, runways)
+    ap.finish()
+    return ap if ap.nodes else None
+
+
+def layout(icao, head, parkings, runways):
+    """Only the runways and stands, without the ways between them: enough to choose where the services wait at an airport that is still far away."""
+    ap = Airport(icao, head["LATITUDE"], head["LONGITUDE"], head.get("ALTITUDE", 0) * 3.28084)
+    ap.source = "simulator"
+    furnish(ap, parkings, runways)
+    return ap if ap.runways else None
+
+
+def furnish(ap, parkings, runways):
     for i, p in enumerate(parkings):
         nm = PARKING_NAMES[p["NAME"]] if 0 <= p["NAME"] < len(PARKING_NAMES) else "Stand"
         suf = chr(53 + p["SUFFIX"]) if 12 <= p["SUFFIX"] <= 37 else ""
-        ap.stands.append(Stand(i, f"{nm or 'Stand'} {p['NUMBER']}{suf}", p["TYPE"], prk[i], p["HEADING"] % 360, p["RADIUS"]))
+        ap.stands.append(Stand(i, f"{nm or 'Stand'} {p['NUMBER']}{suf}", p["TYPE"], (p["BIAS_X"], p["BIAS_Z"]), p["HEADING"] % 360, p["RADIUS"]))
         ap.stands[-1].key = (p["NAME"], p["NUMBER"], p["SUFFIX"])
     for r in runways:
         c = ap.frame.xy(r["LATITUDE"], r["LONGITUDE"])
@@ -393,5 +471,3 @@ def from_facility(icao, head, points, parkings, paths, names, runways):
             nm = f"{num:02d}" if 1 <= num <= 36 else str(num)
             nm += DESIG[des] if 0 <= des < len(DESIG) else ""
             ap.runways.append(RunwayEnd(nm, geo.step(c, hh, -ln / 2), hh % 360, ln, r["WIDTH"]))
-    ap.finish()
-    return ap if ap.nodes else None

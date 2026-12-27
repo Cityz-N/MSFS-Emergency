@@ -95,28 +95,20 @@
           <!-- dispatch -->
           <div class="em-pane" data-pane="dispatch">
             <div class="em-seg" id="em-mode">
-              <div class="em-seg-btn" data-mode="runway">Runway</div>
-              <div class="em-seg-btn" data-mode="gate">Gate</div>
               <div class="em-seg-btn on" data-mode="now">Now</div>
+              <div class="em-seg-btn" data-mode="gate">Gate</div>
+              <div class="em-seg-btn" data-mode="runway">Runway</div>
             </div>
             <div class="em-hint" id="em-mode-hint"></div>
             <div class="em-chips hidden" id="em-runways"></div>
+            <div class="hidden" id="em-stop"></div>
             <div class="em-chips hidden" id="em-groups"></div>
             <div class="em-row hidden" id="em-stand-row">
               <div class="em-btn" data-stand-page="-1">&lt;</div>
               <div class="em-chips grow" id="em-stands"></div>
               <div class="em-btn" data-stand-page="1">&gt;</div>
             </div>
-            <div class="hidden" id="em-rescue">
-              <div class="em-sec" data-sec="rescue"><i></i><span>Boats and helicopters</span><b class="grow" id="em-v-rescue"></b></div>
-              <div data-body="rescue">
-              <div class="em-hint" id="em-rescue-hint"></div>
-              <div class="em-units" id="em-rescue-units"></div>
-              </div>
-              <div class="em-row"><div class="em-btn primary grow" id="em-rescue-go"></div><div class="em-btn grow rose" id="em-rescue-home">Send them all home</div></div>
-              <div id="em-rescue-list"></div>
-            </div>
-            <div class="em-sec" data-sec="units" id="em-units-sec"><i></i><span>Vehicles</span><b class="grow" id="em-v-units"></b></div>
+            <div class="em-sec" data-sec="units" id="em-units-sec"><i></i><span>Vehicles</span><b class="grow" id="em-v-units"></b><div class="em-btn em-small" id="em-zero" data-all="0" title="Every number back to 0. Nobody goes home by that">Reset</div><div class="em-btn em-small primary" id="em-all" data-all="1" title="Fills in the numbers of a full dispatch. Then press the button below">Full dispatch</div></div>
             <div data-body="units" id="em-units-body">
             <div class="em-units" id="em-units"></div>
             <div class="em-hint" id="em-total"></div>
@@ -130,27 +122,66 @@
               <div class="em-btn grow rose" id="em-dismiss">Dismiss</div>
             </div>
             <div class="em-steps hidden" id="em-going"></div>
-            <div id="em-list"></div>
-            <div class="em-sec" data-sec="look" id="em-look-sec"><i></i><span>Have the aircraft checked</span><b class="grow" id="em-v-look"></b></div>
+            <div id="em-list" class="em-cars"></div>
+            <div id="em-air">
+              <div class="em-sec" data-sec="air"><i></i><span>Planes / Helicopters</span><b class="grow" id="em-v-air"></b></div>
+              <div data-body="air" class="em-inner">
+                <div class="hidden" id="em-jets">
+                  <div class="em-sec" data-sec="jets"><i></i><span>Jets</span><b class="grow" id="em-v-jets"></b></div>
+                  <div data-body="jets">
+                    <div class="em-hint" id="em-jets-hint"></div>
+                    <div id="em-jets-all">
+                    <div class="em-units"><div class="em-unit em-wide" id="em-jets-n"><span class="grow">F/A-18</span><div class="em-step" data-jets="-1">-</div><span class="em-num" id="em-jets-num"></span><div class="em-step" data-jets="1">+</div></div></div>
+                    <div class="em-seg" id="em-jets-how"><div class="em-seg-btn" data-jhow="escort">Intercept</div><div class="em-seg-btn" data-jhow="friendly">Friendly escort</div></div>
+                    <div class="hidden" id="em-jets-fun">
+                      <div class="em-hint">Formation</div>
+                      <div class="em-chips" id="em-jets-form"></div>
+                    </div>
+                    <div class="em-row"><div class="em-btn primary grow" id="em-jets-go"></div></div>
+                    <div class="em-row" id="em-jets-row"><div class="em-btn grow" id="em-jets-look">Look into our cockpit</div><div class="em-btn grow rose" id="em-jets-home">Send them home</div></div>
+                    <div class="em-hint em-smoke-head">Smoke: click a circle to change its colour</div>
+                    <div id="em-jets-smoke"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="em-sec" data-sec="heli"><i></i><span id="em-heli-name">Helicopters</span><b class="grow" id="em-v-heli"></b></div>
+                <div data-body="heli">
+                  <div class="em-hint" id="em-heli-no"></div>
+                  <div class="hidden" id="em-rescue">
+                    <div class="em-hint" id="em-rescue-hint"></div>
+                    <div class="em-units" id="em-rescue-units"></div>
+                    <div id="em-rescue-list"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="em-row hidden" id="em-rescue-row"><div class="em-btn primary grow" id="em-rescue-go"></div><div class="em-btn grow rose" id="em-rescue-home">Send them all home</div></div>
+            </div>
+            <div class="em-sec" data-sec="look" id="em-look-sec"><i></i><span>Aircraft inspection</span><b class="grow" id="em-v-look"></b></div>
             <div data-body="look" id="em-look-body">
-            <div class="em-hint">Engineers look closely at its parts, airport ops walk round it. Up to five of each for a big aircraft, once it stands with the engines off. In the cockpit too, if you like: then stairs come along.</div>
-            <div class="em-chips" id="em-lookers"></div>
+            <div class="em-hint" id="em-look-hint"></div>
+            <div class="em-units" id="em-lookers"></div>
+            <div class="em-row hidden" id="em-look-ask"><div class="em-btn grow primary" id="em-look-yes"></div></div>
+            <div class="em-hint hidden" id="em-look-wait"></div>
             <div class="em-chips" id="em-looks"></div>
             <div class="em-steps hidden" id="em-look-now"></div>
-            <div class="em-row"><div class="em-btn grow" id="em-look-go"></div></div>
+            <div class="em-row hidden" id="em-look-row"><div class="em-btn grow rose" id="em-look-go">Stop, that is enough</div></div>
             </div>
             <div id="em-tug">
             <div class="em-steps hidden" id="em-tug-now"><div id="em-tug-1"></div><span id="em-tug-2"></span></div>
             <div class="em-tugpad hidden" id="em-tug-pad">
+              <div class="em-tug-mode" id="em-tug-mode" data-tug="auto">Auto-drive</div>
               <div class="em-keys"><div class="em-key" data-tug="forward" title="Forward: one knot faster"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></div></div>
               <div class="em-keys">
                 <div class="em-key" data-tug="left" title="Further to the left"><svg viewBox="0 0 24 24"><path d="M19 12H5M12 5l-7 7 7 7"/></svg></div>
                 <div class="em-key" data-tug="back" title="Slower, and backwards once it stands"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7"/></svg></div>
                 <div class="em-key" data-tug="right" title="Further to the right"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
               </div>
-              <div class="em-row"><div class="em-btn grow" data-tug="straight">Straight</div><div class="em-btn grow rose" data-tug="stop">Stop</div></div>
+              <div class="em-row"><div class="em-btn grow" id="em-tug-even" data-tug="straight">Straight</div><div class="em-btn grow rose" data-tug="stop">Stop</div></div>
             </div>
             <div class="em-row"><div class="em-btn grow" id="em-tug-go"></div></div>
+            <div class="em-row hidden" id="em-tug-back"><div class="em-btn grow" id="em-tug-home"></div></div>
+            <div class="em-row hidden" id="em-tug-pick"><div class="em-btn grow" id="em-tug-other">Choose a gate</div></div>
+            <div class="hidden" id="em-tug-gates"></div>
             </div>
           </div>
 
@@ -160,14 +191,17 @@
             <div data-body="fire">
             <div class="em-hint" id="em-fire-hint"></div>
             <div class="em-chips" id="em-fires"></div>
+            <div class="hidden" id="em-smoke"></div>
+            <div class="em-row hidden" id="em-smoke-row"><div class="em-btn grow primary" id="em-smoke-go">Evacuate the aircraft</div></div>
+            <div class="em-hint hidden" id="em-hold-hint"></div>
+            <div class="em-row hidden" id="em-hold-row"><div class="em-btn grow primary" id="em-hold">Open the cargo door</div></div>
             <div class="em-row hidden" id="em-board-row"><div class="em-btn grow" id="em-board">Send firefighters on board</div></div>
             <div class="em-chips hidden" id="em-board-exit"></div>
             <div class="em-row hidden" id="em-fire-row"><div class="em-btn grow" id="em-fire-off">Put everything out now</div></div>
-            </div>
             <div id="em-spots-box">
             <div class="em-sec" data-sec="spots"><i></i><span>Move a fire</span><b class="grow" id="em-v-spots"></b></div>
             <div data-body="spots">
-            <div class="em-hint">Is a fire not where it should be on your aircraft? Set it on fire, then move it. In metres, remembered for this aircraft. The other side moves along.</div>
+            <div class="em-hint">Is a fire not where it should be on this aircraft? Set it on fire, then move it. In metres, remembered for this aircraft. The other side moves along.</div>
             <div class="em-chips" id="em-spots"></div>
             <div class="em-line"><span class="grow">Forward</span><div class="em-step" data-spot="f:-0.25">-</div><span class="em-num" id="em-s-f"></span><div class="em-step" data-spot="f:0.25">+</div></div>
             <div class="em-line"><span class="grow" id="em-s-out">Outwards</span><div class="em-step" data-spot="r:-0.25">-</div><span class="em-num" id="em-s-r"></span><div class="em-step" data-spot="r:0.25">+</div></div>
@@ -175,11 +209,12 @@
             <div class="em-row hidden" id="em-s-row"><div class="em-btn grow" id="em-s-back">Back to where it was</div></div>
             </div>
             </div>
-            <div class="em-sec" data-sec="hoses"><i></i><span>Hoses</span><b class="grow" id="em-v-hoses"></b></div>
+            </div>
+            <div class="em-sec" data-sec="hoses"><i></i><span>Water</span><b class="grow" id="em-v-hoses"></b></div>
             <div data-body="hoses">
             <div class="em-hint" id="em-water-hint"></div>
             <div id="em-plane"></div>
-            <div class="em-row hidden" id="em-off-row"><div class="em-btn grow" id="em-water-off">All water off</div></div>
+            <div class="em-row hidden" id="em-off-row"><div class="em-btn grow wet" id="em-water-off">All water off</div></div>
             </div>
             <div class="em-sec" data-sec="salute"><i></i><span>Water salute</span><b class="grow" id="em-v-salute"></b></div>
             <div data-body="salute">
@@ -201,6 +236,7 @@
           <div class="em-pane hidden" data-pane="medical">
             <div class="em-steps hidden" id="em-med-ev"></div>
             <div id="em-jobs"></div>
+            <div class="em-line hidden" id="em-jet"><span class="grow">Jetway</span><em id="em-jet-is"></em><div class="em-btn em-small primary" id="em-jet-go"></div></div>
             <div class="em-sec" data-sec="med"><i></i><span>Take passengers/items off</span><b class="grow" id="em-v-med"></b></div>
             <div data-body="med">
             <div class="em-hint" id="em-med-hint"></div>
@@ -216,6 +252,9 @@
             </div>
             <div class="em-seg" id="em-med-how">
               <div class="em-seg-btn on" data-how="walk">Walking</div>
+              <div class="em-seg-btn" data-how="limp">Limp</div>
+              <div class="em-seg-btn" data-how="assisted">Assisted</div>
+              <div class="em-seg-btn" data-how="wheelchair" id="em-med-chair">Wheelchair</div>
               <div class="em-seg-btn" data-how="stretcher">Stretcher</div>
               <div class="em-seg-btn" data-how="ground">Hurt outside</div>
             </div>
@@ -254,7 +293,7 @@
               <div class="em-hint" id="em-ev-state"></div>
               <div class="em-hint hidden" id="em-ev-later"></div>
               <div class="em-line em-sevs"><span class="grow">How serious</span><div class="em-chips" id="em-ev-sev"></div></div>
-              <div class="em-sec" data-sec="rate"><i></i><span>Random events</span><b class="grow" id="em-v-rate"></b></div>
+              <div class="em-sec" data-sec="rate"><i></i><span>Events rate</span><b class="grow" id="em-v-rate"></b></div>
             <div data-body="rate">
               <div class="em-seg" id="em-rate">
                 <div class="em-seg-btn" data-rate="off">Off</div><div class="em-seg-btn" data-rate="rare">Rare</div><div class="em-seg-btn" data-rate="normal">Normal</div>
@@ -263,22 +302,30 @@
               <div class="em-line" id="em-pct-row"><span class="grow">Chance per hour</span><div class="em-step" data-pct="-1">-</div><span class="em-num" id="em-pct"></span><div class="em-step" data-pct="1">+</div></div>
               <div class="em-hint" id="em-rate-hint"></div>
               </div>
-              <div class="em-sec" data-sec="plan"><i></i><span>Plan one yourself</span><b class="grow" id="em-v-plan"></b></div>
+              <div class="em-sec" data-sec="plan"><i></i><span>Custom event planning</span><b class="grow" id="em-v-plan"></b></div>
             <div data-body="plan">
+              <div class="em-find">
+                <div class="em-path grow" id="em-ev-path"></div>
+                <div class="grow hidden" id="em-ev-find"><input id="em-ev-in" type="text" maxlength="40" placeholder="volcano, smell, bird ..." autocomplete="off" spellcheck="false"></div>
+                <div class="em-glass" id="em-ev-glass" data-evglass="1" title="Search the events"><svg viewBox="0 0 24 24" class="em-g1"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21"/></svg><svg viewBox="0 0 24 24" class="em-g2"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+              </div>
+              <div class="em-hint hidden" id="em-ev-none"></div>
               <div class="em-chips" id="em-ev-cats"></div>
               <div class="em-chips hidden" id="em-ev-list"></div>
               <div class="em-sub">When</div>
               <div class="em-chips" id="em-ev-when"></div>
-              <div class="em-sub">Or in these parts of the flight, one event in each</div>
+              <div class="em-line hidden" id="em-ev-own"><span class="grow">In</span><div class="em-step em-ten" data-evmin="-10">-10</div><div class="em-step" data-evmin="-1">-</div><span class="em-num" id="em-ev-min"></span><div class="em-step" data-evmin="1">+</div><div class="em-step em-ten" data-evmin="10">+10</div><span class="em-unit-word">minutes</span></div>
+              <div class="em-sub">Or in these parts of the flight</div>
               <div class="em-chips" id="em-ev-parts"></div>
+              <div class="em-line hidden" id="em-ev-many-row"><span class="grow">Events in each part</span><div class="em-step" data-evmany="-1">-</div><span class="em-num" id="em-ev-many"></span><div class="em-step" data-evmany="1">+</div></div>
               <div class="em-row"><div class="em-btn primary grow" id="em-ev-go"></div></div>
               <div id="em-ev-plans"></div>
               </div>
-              <div class="em-sec" data-sec="past"><i></i><span>Earlier</span><b class="grow" id="em-v-past"></b></div>
+              <div class="em-sec" data-sec="past"><i></i><span>Events history</span><b class="grow" id="em-v-past"></b></div>
             <div data-body="past">
               <div id="em-ev-log"></div>
               </div>
-              <div class="em-hint" id="em-ev-note">Events are made up: nothing breaks in the simulator. On VATSIM, a controller may ask you to drop an emergency.</div>
+              <div class="em-hint" id="em-ev-note">Events are made up: nothing breaks in the simulator. On VATSIM, a controller may ask you to cancel an emergency.</div>
             </div>
           </div>
 
@@ -289,6 +336,18 @@
               <div class="em-btn" data-zoom="-1">-</div><div class="em-btn" data-zoom="1">+</div>
               <div class="em-btn" id="em-center">Center</div>
               <span class="em-hint grow" id="em-map-hint"></span>
+            </div>
+            <div class="em-cars hidden" id="em-map-car"></div>
+            <div class="hidden" id="em-map-do">
+              <div class="em-row">
+              <div class="em-btn grow" data-one="surround" title="To a free place around the aircraft">Surround</div>
+              <div class="em-btn grow" data-one="line" title="In line behind the aircraft, where it would be without surrounding it">Move in position</div>
+              <div class="em-btn grow" data-one="move" title="Then tap the place on the map, inside the ring">Move to...</div>
+              </div>
+              <div class="em-row">
+              <div class="em-btn grow rose" data-one="recall" title="Drives back to base">Recall</div>
+              <div class="em-btn grow gone" data-one="remove" title="Disappears at once">Remove</div>
+              </div>
             </div>
             <div id="em-around-box">
             <div class="em-sec" data-sec="around"><i></i><span>Aircraft around you</span><b id="em-v-around" class="grow"></b></div>
@@ -324,9 +383,10 @@
             </div>
             </div>
             <div id="em-general">
+            <div class="em-line"><span class="grow">Wing walkers during local towing</span><div class="em-switch" data-sw="wing_walkers"><i></i></div></div>
             <div class="em-line" id="em-instant"><span class="grow">Vehicles appear at once</span><div class="em-switch" data-sw="instant"><i></i></div></div>
-            <div class="em-line" id="em-sirens"><span class="grow">Sirens</span><div class="em-switch" data-sw="sirens"><i></i></div></div>
             <div class="em-line"><span class="grow">Vehicle sounds (%)</span><div class="em-step" data-vol="-10">-</div><span class="em-num" id="em-vol"></span><div class="em-step" data-vol="10">+</div></div>
+            <div class="em-line" id="em-sirens"><span class="grow">Sirens (%)</span><div class="em-step" data-siren="-10">-</div><span class="em-num" id="em-siren"></span><div class="em-step" data-siren="10">+</div></div>
             <div class="em-line"><span class="grow">People talking outside (%)</span><div class="em-step" data-talk="-10">-</div><span class="em-num" id="em-talk"></span><div class="em-step" data-talk="10">+</div></div>
             <div class="em-row"><div class="em-btn rose grow" id="em-clear">Remove everything now</div></div>
             <div class="em-hint" id="em-about"></div>

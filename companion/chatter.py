@@ -172,7 +172,7 @@ class Chatter:
                 if who == "folk":
                     add(p, ["cuffs"] if m.get("cuffs") else ["patient"], 0.10)
                 elif m["how"] == "ground":
-                    add(p, ["carry"] if p.load == 2 else ["treat"] if "Kneeling" in o.title or who == "doctor" and not p.way else ["go"] * (m["step"] == 4 and bool(p.way)), 0.16)
+                    add(p, ["carry"] if p.load == 2 else ["treat"] if getattr(p, "care", None) is not None or who == "doctor" and not p.way else ["go"] * (m["step"] == 4 and bool(p.way)), 0.16)
                 elif m["step"] < 6:
                     add(p, ["go"], 0.07)
                 elif who in ("medic", "doctor"):

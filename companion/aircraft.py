@@ -8,6 +8,7 @@ import os
 import re
 from pathlib import Path
 
+import doorset
 import geo
 
 FT = 0.3048
@@ -259,7 +260,9 @@ def read_gsx(path):
 class Aircraft:
     def __init__(self):
         self.known_for, self.known = None, {}        # see within()
+        self.round_for, self.round_rows, self.far = None, [], 0.0                # see rounds()
         self.moved = {}                         # what the pilot has moved, see shift()
+        self.edits = {}                         # and what doors were added, removed or moved, see doorset.py
         self.key, self.title, self.source, self.profile = None, "", "typical figures", None
         self.set_type("A320")
 
@@ -279,6 +282,7 @@ class Aircraft:
         self.gear = {"L": (-1.2 * k, -lat), "R": (-1.2 * k, lat)}
         self.nose_gear = self.nose - BODY.get(key, (0, self.length * 0.1 if self.length < 22 else 5.1))[1]
         self.right_doors, self.firsts = [], {}        # firsts: side -> the first door there, if known
+        self.holds, self.told, self.bay = [], set(), None            # cargo doors (forward, right, up) as the simulator names them; those that were seen open; the one firefighters work at: (forward, right, height)
         self.props = key in ("AT7", "DH8")
         self.fan_first = False          # GSX names the front of an engine, everybody else about its middle
         self.sure_doors, self.engine_up, self.freighter = [], {}, False        # doors that somebody measured; engine -> (metres above the floor at a door, where that door is), while the ground is not known
@@ -371,7 +375,28 @@ class Aircraft:
 
     def clearance(self, p):
         """Metres from a point (forward, right) to the aircraft."""
-        return min(geo.poly_dist(p, h) for h in self.hull)
+        best, x, y = 1e18, p[0], p[1]
+        for h, cx, cy, r in self.rounds():                  # a circle around each part: whatever is further away than what was found already cannot be nearer
+            if best > 0.0 and math.hypot(x - cx, y - cy) - r < best:
+                best = min(best, geo.poly_dist(p, h))
+        return best
+
+    def rounds(self):
+        """The parts of its outline, each with a circle around it: [(part, x, y, radius)]."""
+        of = self.round_for
+        if of is None or of[0] is not self.hull or of[1] is not self.hull[1] or of[2] != len(self.hull):
+            rows = []
+            for h in self.hull:
+                cx, cy = (min(q[0] for q in h) + max(q[0] for q in h)) / 2, (min(q[1] for q in h) + max(q[1] for q in h)) / 2
+                rows.append((h, cx, cy, max(math.hypot(q[0] - cx, q[1] - cy) for q in h)))
+            self.round_for, self.round_rows = (self.hull, self.hull[1], len(self.hull)), rows
+            self.far = max(math.hypot(*q) for h in self.hull for q in h)
+        return self.round_rows
+
+    def farthest(self):
+        """Metres from its origin to the point of its outline that is furthest away."""
+        self.rounds()
+        return self.far
 
     def walls(self):
         """The outlines that nobody on foot gets through, the fuselage first. Under the wings and the tailplane of an airliner there is room to stand, and
@@ -434,6 +459,9 @@ class Aircraft:
             for c in (cfg["flight_model.cfg"], cfg["aircraft.cfg"], cfg["systems.cfg"]) if not doors and fm else ():
                 doors += [at(v[1:4]) for v in all_keys(c, name) if len(v) >= 5 and int(v[4]) == 0]
         doors += [p[:3] for p in points if p[3] == 0]
+        for f, r, up in sorted((p[:3] for p in points if p[3] == 1 and abs(p[1]) > 0.4), reverse=True):
+            if all(math.dist((f, r), q[:2]) > 1.5 for q in self.holds):
+                self.holds.append((f, r, up))
         # some aircraft (A330 of 2024) board by the second door: the first one is then only listed as an emergency exit
         spare = [p[:3] for p in points if p[3] == 2 and self.width * 0.22 < abs(p[1]) < self.width * 0.5 + 0.9]
         ahead = max((d[0] for d in (doors or spare) if abs(d[1]) > 0.4), default=None)
@@ -678,15 +706,22 @@ class Aircraft:
         return -r * math.sin(math.radians(self.down[2])) if self.down else 0.0
 
     # ------------------------------------------------ things to aim at
+    def left_doors(self, added=True):
+        """Those for stairs and crews, as the pilot wants them."""
+        return (doorset.kept(self, self.doors) + (doorset.ways(self, -1, True) if added else []) or doorset.ways(self, -1) or self.doors) if self.edits else self.doors
+
     def rear_door(self):
-        return min(self.doors, key=lambda d: d[0])
+        return min(self.left_doors(), key=lambda d: d[0])
 
     def front_door(self, side=-1):
         """The very first door on the left (-1) or right (1); not known: opposite the first one of the other side."""
-        if side in self.firsts:
-            return self.firsts[side]
-        f, r, up, _ = self.firsts.get(-side) or self.boarding_door()
-        return f, side * abs(r), max(0.2, up + self.roll(side * abs(r)) * 2), 90.0 * side
+        d = self.firsts.get(side)
+        if not d:
+            f, r, up, _ = self.firsts.get(-side) or max(self.doors, key=lambda d: d[0])
+            d = f, side * abs(r), max(0.2, up + self.roll(side * abs(r)) * 2), 90.0 * side
+        if self.edits:
+            d = max(doorset.kept(self, [d]) + doorset.ways(self, side, True) or doorset.ways(self, side) or [d], key=lambda d: d[0])
+        return d
 
     def every_door(self):
         """Forward positions of all doors along the cabin, if those that are known fit the drawing of the type: GSX and the simulator often name
@@ -700,10 +735,16 @@ class Aircraft:
 
     def boarding_door(self):
         """Where the jetway goes: the foremost door that the aircraft uses for passengers."""
-        return max(self.doors, key=lambda d: d[0])
+        return max(self.left_doors(False), key=lambda d: d[0])
+
+    def rear_right(self):
+        """The last door on the right, where caterers dock otherwise; None: this aircraft has none there, or it is the one that everybody uses anyway."""
+        rows = doorset.ways(self, 1)
+        d = min(rows, key=lambda d: d[0]) if rows and self.rear_door()[1] < 0 else None
+        return d if d and d[0] < self.front_door(1)[0] - 2 else None
 
     def way_out(self, way):
-        return self.rear_door() if way == "rear" else self.boarding_door() if way == "jetway" else self.front_door(1 if way == "front_r" else -1)
+        return self.rear_door() if way == "rear" else self.rear_right() or self.rear_door() if way == "rear_r" else self.boarding_door() if way == "jetway" else self.front_door(1 if way == "front_r" else -1)
 
     def shift(self, key):
         """(forward, right, up): how far the pilot has moved this place, see Engine.set_spot."""
@@ -732,6 +773,8 @@ class Aircraft:
             out[k] = ("Ground " + word, *(self.spots.get(k) or self.ground_spot(k)), 0.3)
         for k, s, word in (("leak_l", -1, "left"), ("leak_r", 1, "right")):         # out of the tank in the wing: aimed at is the puddle under it
             out[k] = ("Fuel leak " + word, *self.wing_mid[s], 0.2)
+        if self.bay:
+            out["hold"] = ("Cargo hold", *self.bay)
         if self.moved:
             for k, (name, f, r, h) in list(out.items()):
                 df, dr, dh = self.shift(k)
@@ -798,5 +841,5 @@ class Aircraft:
                 "nose": round(self.nose, 1), "tail": round(self.tail, 1), "width": round(self.width, 1), "sill": self.sill, "floor": [round(x, 3) for x in self.line],
                 "engines": [[round(e[0], 1), round(e[1], 1)] for e in self.engines], "doors": [[round(d[0], 1), round(d[1], 1)] for d in self.doors],
                 "hull": [[[round(a, 1), round(b, 1)] for a, b in h] for h in self.hull],
-                "targets": {k: {"name": v[0], "fwd": round(v[1], 1), "right": round(v[2], 1)} for k, v in self.targets().items() if not k.startswith("leak")},
+                "targets": {k: {"name": v[0], "fwd": round(v[1], 1), "right": round(v[2], 1)} for k, v in self.targets().items() if not k.startswith(("leak", "hold"))},
                 "leaks": {k: {"name": v[0]} for k, v in self.targets().items() if k.startswith("leak")}}

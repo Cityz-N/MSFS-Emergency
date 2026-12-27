@@ -5,6 +5,7 @@ import re
 
 import geo
 from people import Person
+import response
 
 AGENT = "MX Ops Agent"
 FAST = 17.0             # m/s along the runway: 60 km/h, they look at every metre of it
@@ -81,6 +82,7 @@ class RunwayCheck:
             c = {"u": u, "step": "go", "right": (s if i == 0 else -s) * wide, "stops": i == 0, "t": 0.0, "who": None}
             self.cars.append(c)
             p = self.at(60.0 + 30.0 * (len(cars) - 1 - i), c["right"])
+            u.allowed = True                    # the tower sent them onto it: they do not ask the pilot
             e.send(u, p, r.heading, f"To runway {r.name}", lambda c=c: self.next(c), lead=8)
             u.goal = p
         e.note(f"Airport ops check runway {r.name}")
@@ -109,7 +111,7 @@ class RunwayCheck:
             u.crew.append(p)
             e.people.append(p)
             e.get_out(u, False)
-            there = self.at(self.spot[0] - 0.75, self.spot[1])
+            there = self.at(self.spot[0] - 0.57, self.spot[1])
             p.go([geo.to_world(u.pos, u.hdg, u.spec["len"] / 2 + 0.6, 2.0 * s), there], lambda: c.update(step="look", t=0.0))
             p.face = self.rwy.heading
         elif c["step"] == "along":
@@ -139,7 +141,9 @@ class RunwayCheck:
                         self.carry_on(c)
                 elif c["step"] == "look":
                     p.stand = 4.0 if 0.4 < c["t"] < 4.5 else 0.0
-                    if c["t"] > 3.0 and self.thing and not self.held:
+                    if self.thing:
+                        response.act(p,"case" if self.found[1]==3 else "pickup", (c["t"]-.6)/4.6)
+                    if c["t"] > 2.9 and self.thing and not self.held:
                         self.held = p
                     if c["t"] > 5.2:
                         c["step"], p.stand, p.face, c["t"] = "back", 0.0, None, 0.0
@@ -149,7 +153,16 @@ class RunwayCheck:
                 c["step"] = "done"
         if self.held and self.thing:
             o = self.held.obj
-            f, r, h = (0.05, 0.30, 0.03) if self.found[1] == 3 else (0.38, 0.0, 0.86)          # a suitcase by its handle, the rest in both hands
+            case=self.found[1]==3
+            if self.held.way:
+                response.act(self.held,"carry" if case else "hold",self.held.gait.phase%1)
+            c=next((row for row in self.cars if row["who"] is self.held),None)
+            if c is None:
+                self.take_away()
+                return
+            lift=min(1.,max(0.,(c["t"]-2.9)/2.3)) if not self.held.way else 1.
+            lift=lift*lift*(3-2*lift)
+            f,r,h=.57-.13*lift,0 if case else -.15*lift,(.25 if case else .92)*lift
             self.thing.pos, self.thing.h, self.thing.hdg = geo.to_world(o.pos, o.hdg, f, r), h, o.hdg + (0 if self.found[1] == 3 else 90)
         if all(c["step"] == "done" for c in self.cars):
             seen = bool(self.cars)

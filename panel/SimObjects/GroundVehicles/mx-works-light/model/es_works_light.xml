@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{fc940246-6248-5bbd-8283-60003e732e29}">
+	<LODS>
+		<LOD minSize="9" ModelFile="es_works_light_LOD0.gltf"></LOD>
+		<LOD minSize="0.5" ModelFile="es_works_light_LOD1.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_LT_GLASS" Node="ES_LT_GLASS"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 500 } els{ 0 }</EMISSIVE_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{d946398d-6f60-5258-bbba-c2161e2847d8}">
+	<LODS>
+		<LOD minSize="9" ModelFile="es_works_cross_LOD0.gltf"></LOD>
+		<LOD minSize="0.2" ModelFile="es_works_cross_LOD1.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_CR_LAMPS" Node="ES_CR_LAMPS"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.5 &lt; if{ (E:TIME OF DAY,enum) 1 != if{ 60 } els{ 400 } } els{ 0 }</EMISSIVE_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

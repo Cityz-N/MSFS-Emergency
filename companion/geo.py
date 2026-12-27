@@ -79,10 +79,25 @@ def inside(p, poly):
 
 
 def poly_dist(p, poly):
-    """Distance from p to a polygon; 0 inside."""
-    if inside(p, poly):
-        return 0.0
-    return min(seg_point(p, poly[i - 1], poly[i])[0] for i in range(len(poly)))
+    """Distance from p to a polygon; 0 inside. In one go and without any calls: with vehicles around an aircraft that moves this is asked for a hundred thousand times a second."""
+    px, py = p
+    x0, y0 = poly[-1]
+    best, odd = 1e18, False
+    for x1, y1 in poly:
+        dx, dy, ex, ey = x1 - x0, y1 - y0, px - x0, py - y0
+        if (y1 > py) != (y0 > py) and px < dx * ey / dy + x0:
+            odd = not odd
+        l2 = dx * dx + dy * dy
+        t = (ex * dx + ey * dy) / l2 if l2 else 0.0
+        if t > 0.0:
+            t = 1.0 if t > 1.0 else t
+            ex -= dx * t
+            ey -= dy * t
+        d = ex * ex + ey * ey
+        if d < best:
+            best = d
+        x0, y0 = x1, y1
+    return 0.0 if odd else math.sqrt(best)
 
 
 def seg_cross(a, b, c, d):

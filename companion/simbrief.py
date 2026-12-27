@@ -9,6 +9,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import notams
+
 log = logging.getLogger("simbrief")
 URL = "https://www.simbrief.com/api/xml.fetcher.php?{}={}&json=1"
 FREIGHTER = re.compile(r"(?i)(\bfreighter\b|\bcargo\b|\b(BCF|BDSF|SF|ERF|LRF|PCF|P2F|F)\b|\d+(?:BC|BDS|S|ER|LR|PC|P2)?F\b)")
@@ -56,13 +58,18 @@ def parse(d):
     cargo = num(get(d, "weights", "cargo")) * kg
     name = " ".join(str(x) for x in (get(d, "aircraft", "name"), get(d, "aircraft", "icaocode")) if x)
     airline, number = get(d, "general", "icao_airline") or "", get(d, "general", "flight_number") or ""
+    fixes = d.get("navlog")                                 # "get" would take only the first of a list
+    fixes = fixes.get("fix") if isinstance(fixes, dict) else fixes
+    route = [(round(num(q.get("pos_lat")), 3), round(num(q.get("pos_long")), 3)) for q in (fixes if isinstance(fixes, list) else []) if isinstance(q, dict) and q.get("pos_lat") and q.get("pos_long")]
     return {
+        "route_pos": route[:400],
         "dest_metar": str(get(d, "destination", "metar") or get(d, "weather", "dest_metar") or "")[:300],
         "origin": origin, "origin_pos": opos, "dest": dest, "dest_pos": dpos, "alt": alt, "alt_pos": apos,
         "pax": pax, "cargo_kg": round(cargo), "freighter": pax == 0 and (cargo > 0 or bool(FREIGHTER.search(name))),
         "type": str(get(d, "aircraft", "icaocode") or ""), "aircraft": name, "callsign": f"{airline}{number}" if airline else str(number),
         "level": int(num(get(d, "general", "initial_altitude"))) // 100, "minutes": round(num(get(d, "times", "est_time_enroute")) / 60),
         "route": str(get(d, "general", "route") or "")[:400], "made": int(num(get(d, "params", "time_generated"))),
+        "notams": {str(first(d[k]).get("icao_code") or "").upper(): notams.take(first(d[k]).get("notam") or []) for k in ("destination", "origin") if isinstance(first(d.get(k)), dict)},
     }
 
 

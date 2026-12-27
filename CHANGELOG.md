@@ -1,5 +1,108 @@
 # Changelog
 
+## 4.1.1
+
+- **New license:** the mod is still free to use, change and share, and its code may be used in other free projects, but neither it nor any part of it may be sold or distributed for money. See LICENSE.
+- Medical crews now kneel to treat patients, handle their bags and load stretchers. Patients can walk with assistance or use a wheelchair at a level jetway. If you use GSX passenger animations, close the simulator and make the extras once for motion revision 4.
+
+- Firefighters brace the nozzle and can work in pairs. Airport crews signal during inspections, collect debris and can walk alongside the wings during slow towing.
+
+- For three or four passengers, two police cars now collect the group. Each officer escorts up to two passengers and opens the rear door for each one.
+
+- Police can now handcuff an unruly passenger standing in the aisle. The passenger keeps both wrists behind their back on the stairs, during the escort and while entering the police car. The optional GSX extras need one refresh for the new stair movements.
+
+- On the apron, an officer steadies the running passenger as they go down on one knee and stand up. The officer puts handcuffs on while the runner kneels. Their hands stay behind their back during the escort and car entry. A calm passenger stays upright and uncuffed.
+- The officer follows about a metre behind, opens the rear door on the passenger’s side and waits for them to sit down before closing it. Rebuild the optional GSX extras once to use these movements with GSX passengers.
+
+- **Roadworks.** An excavator, a roller, a tipper truck and workers on your taxiway, beside it, on a closed runway with a lit cross, or still on the runway while you are on approach. They pack up and drive off when the work is done. At night they bring light towers. Planned works are known long before: dispatch tells you about the NOTAM at the gate, or on the way for your destination.
+- What nobody had noticed yet still comes without a warning: a hole in the taxiway, a missing drain cover, stones, or metal on the runway.
+- **Behaviours**, a new category in the settings: everything that can be switched on or off in one place, the biggest change first.
+- **Real NOTAMs** from your SimBrief plan: dispatch tells you what is closed on the ground at your departure airport and at your destination. Where a NOTAM names a stand, taxiway or runway clearly, barriers, works or a lit cross stand there. Switch it off under Behaviours. Without SimBrief, or without a fitting NOTAM, they are made up.
+- **Surprise encounters**, a new option under Behaviours, off by default: you see an aircraft on your taxiway or runway, a passenger on the apron, or escort jets before anybody tells you about them.
+- An aircraft that skidded off really stands on the grass now. The crews walk around it and check it, and a tug winches it back onto the taxiway and tows it away.
+- An aircraft that stopped too early in front of you has a visible reason: a van has broken down right in front of it.
+- An aircraft on your runway is already there 12 nm out, leaves over the taxiway instead of the grass, and stays in sight afterwards.
+- Aircraft cross your runway only where a taxiway really leads across it.
+- Events on the approach can be picked at any time and start as soon as you are lined up.
+- The tower only thanks you for a go-around once you really climb.
+- On the approach, the program knows sooner which airport you are landing at.
+- When an event is about another aircraft, no fire truck comes to yours.
+- Skidding off is more likely in the rain, on wet ground, and most of all with snow or ice. Aircraft in the wrong place are more likely when it is hard to see.
+- The map in the panel redraws less while you drag or zoom it, and while other aircraft move.
+- The tug drives by itself: choose a gate from a list and it takes you there along the taxiways, with its way on the map. Left, right and forward tell it which way to take at the next turn, back makes it wait, and "Take manual control" and "Auto-drive" switch between you and the tug at any time.
+- Vehicles stay off the runways unless your aircraft is on one. If there is no other way they hold short, and "Allow on runway" lets them go: beside the icon, or next to the vehicle. The same goes for vehicles sent to other aircraft, and the tug stops at the holding point with you and asks.
+- Vehicles start 500 to 750 m away. The slider in the settings still changes that.
+- The tug waits on the apron now and is with you in about a minute.
+- **Next response** under an event skips the waiting. Only what really happens outside takes its time: a landing, a tug that pulls, a fire that burns
+- An "All" button lists every event from A to Z, in each category and in all of them together.
+- Water and foam show on the ground around a fire: a wet patch, and foam that spreads
+- Airport ops come to every event at an airport that anybody comes to
+- Vehicles that leave together no longer block each other forever.
+- Passengers and crews match their steps to the distance they travel. People slow for corners and come to a stop more gradually.
+- When GSX is installed, compatible passengers use alternate walks, shorter steps, starts, stops and idle movements. Trolley models stay off the slides.
+- Bundled passengers, cabin crew and pilots brace at the exit, ride the slide, get back on their feet and run. Low exits use a separate jump.
+- Bundled walkers use ascending and descending stair cycles fitted to two step heights. The optional extras also fit the mod’s own stair, slide and running animations to compatible GSX passenger skeletons.
+- Works with MSFS 2020 and 2024. GSX remains optional. Existing extras still work. The settings page and the panel tell you if yours are from before. To enable the new GSX movements, close MSFS and rebuild the extras once in Settings → Setup.
+
+## 4.1.0
+
+- Nothing to make again if you come from 3.1.0 or later
+- **A new settings page.** Wider, with the categories on the left. SimBrief, voices and sound, the panel in the browser, asset positions and troubleshooting have their own
+- **Troubleshoot** replaces "Check my setup": it checks everything live while it is open. Whatever is wrong turns red, and so does its entry in the menu
+- **Resume last events.** If the program or the simulator stopped, or you removed everything by mistake, one button brings back the event, vehicles, fires and evacuation. Your aircraft has to stand where it was, otherwise only the event comes back. Crews start again from their vehicles
+- **Despawn everything** and **Reset icon position**, always at the top right of the settings
+- **Asset positions.** Your aircraft from above: pull doors, slides, stairs, fires and leaks to where they belong. Add or remove doors, up to 16 plus 4 cargo doors. Remembered for each aircraft type
+- **Dispatch**
+  - Every number starts at 0. The green arrow sends what you added. The recall arrow is black for all of a kind, and red if you lowered the number
+  - "Full dispatch" fills in a large response for the size of your aircraft, "Reset" puts every number back to 0. Nobody moves until you press "Dispatch now"
+  - See what each vehicle is doing and where it stands. Tap one on the map to surround, move in position, move to a place up to 100 m away, recall or remove it
+- **Landing:** nobody drives onto the runway while you roll out. Tick "Plan to stop on the runway" if you want them there as soon as you stop. If you stop without having planned it, they come after 20 seconds, or sooner with the parking brake set or the engines off
+- **Aircraft in your way.** In some events another aircraft is really there: nose to nose on your taxiway, with its tail still in your way, slid into the grass, crossing the runway or standing on it in front of you. You are only cleared to land once it is off the runway. If a real aircraft is already in that place, the event is left out. You can switch this off in the settings
+- **Find an event:** all events are in groups and subgroups, in alphabetical order, with the newest ones on their own. Or search: it also knows related words, so "volcano" finds "Ash on your route". While you type, the letters stay out of the simulator, and your controllers keep working
+- **Reports from other crews (PIREPs).** Braking action, visibility, wind shear, rough air and ice, by chance only when the weather is really like that, with the real numbers from the weather report. Others see something on your aircraft: a door that is not closed, something dripping, something that fell off, an odd smell. It is the aircraft that is really behind or beside you, if there is one. Afterwards you may be asked for your own report
+- **Risky decisions.** In 18 kinds of events you can take a chance before departure and leave on time: carry on boarding after the phone fire, go with the cut in the tyre, trust the fuel figures ... Usually nothing more happens. But it may come back later in that flight, and nobody tells you beforehand
+- **A passenger on the apron,** calm or running, often with a suitcase. As soon as you have answered, six police cars, two cars of airport ops and a TV van come by themselves, protect the aircraft nearby and catch them
+- **Pushback:** the tug can break down or burn, another aircraft can come past behind you, and if your wing really touches a neighbour, the flight is over. The tug then brings you back to exactly where you stood, also as a button in the Dispatch tab
+- **Fighter jets.** F/A-18s, from the simulator's own aircraft, keep up with anything you fly
+  - Intercept: after some threats on board or radio failures, one or two come from behind and stay behind your wings. One can look into your cockpit. They leave 3 nm before the runway, or when everything is clear
+  - Friendly escort: call up to four yourself and pick a formation: vic, parade left or right, trail, combat spread or diamond
+  - Aerial show: one of them rolls over you upside down, circles three times around you, flies inverted, does rolls, crosses before your nose and draws a corkscrew ahead of you, one after the other without a pause
+  - Coloured smoke, for each jet in its own colour, and for your own aircraft: seven colours or any of a hundred shades. It stays bright when the sun is low
+  - When they go home, some of them overtake you and put on a little show before your nose
+  - Small aircraft can stray into a military area by mistake
+- **122 new stories, 1309 in all**
+  - Runway excursions: if your own aircraft really runs off a runway or a taxiway, the tower notices, and the event begins by itself, even during another one: that one waits, and goes on afterwards. Help drives out to you
+  - Others skid off too: ahead of you on the taxiway, on the runway you are waiting for, or right in front of you on final
+  - Volcanoes at real places: if your route passes one, you are told to stay so many miles away from the airport next to it. The panel shows how far the circle is, and it notices if you fly into the ash
+  - GPS trouble in regions where it really happens. It ends when you are through
+  - Something is in the way on final: a slow aircraft, a car, somebody who crosses without permission. Only when you are lined up, 4 to 8 nm out, and settled before 3 nm
+  - A controller who stops answering, from the tower to the ocean
+  - No RNAV, no RVSM, no automatic landing, the airport's landing system or the data link out of service
+- **Planes / Helicopters** is a new category in the Dispatch tab, for the jets and for the search and rescue helicopters
+- **Other aircraft:** the map and the list reach 10 nm instead of 5 and show up to 75 aircraft instead of 25. The map zooms out far enough to see them all, and drawing it takes a lot less work
+  - A free vehicle nearby comes over first, instead of a new one from far away. A fire comes before an evacuation: whoever burns gets twice as many vehicles
+  - Several aircraft can be evacuated at once. Their passengers gather apart from each other and away from every fire, and nobody is run over by the vehicles of the other one
+  - Search and medical helicopters come to them too
+  - With "In flight too", an aircraft that takes off on fire keeps burning until it is 10 nm away from you
+- **Helicopters at airports:** during an evacuation the fire chief or a paramedic calls in search and medical helicopters when you ask for them. At night on a taxiway or runway, one with a searchlight comes by itself
+- **Runway and gate at your destination:** you can choose early where the services wait, without any other program. The list comes from your simulator, so it matches your own airports
+- **Spawning distance:** choose how far away the vehicles start, from 300 to 3000 m
+- **Sirens** have their own volume
+- **Smoke on board** is light or thick, and at the front, middle or rear. When it is thick, everybody has to get off, away from the smoke
+- **Smoke in the cargo hold** comes out of the open cargo door, and firefighters put it out there
+- **Events:** your own rate in minutes, up to five planned for one part of the flight, and stories that may repeat now and then, if you allow it
+- **Inspection:** choose how many engineers and airport ops come, up to 10 each. Four fit into one vehicle
+- **Jetway button** in the PAX tab, where the stand has one
+- Passengers can also leave by the rear right door
+- Fixed: some conversations at the gate went on as if you were flying, such as "have it checked on arrival" before departure. If you do not answer, the first officer decides, not the cabin crew
+- Fixed: about 50 events led to a conversation that was not about them, such as a rudder that moves by itself and answers about the flaps. Bird strikes, late crews and trucks, and small talk from the company have conversations of their own now. And whoever sees something is the one who tells you: birds on the windscreen are no longer reported by an office
+- Fixed: smoke was choppy from further away, and stopped moving altogether at some distance
+- Fixed: short freezes of everything that moves when an aircraft with vehicles around it was pushed back or taxied
+- Fixed: the volume of "People talking" could not be changed in the panel's settings
+- Fixed: a vehicle that looked for its way while you were flying could break the connection to the simulator for a moment
+- Fixed: removing everything could fail while the slides were coming out
+- Fixed: with "Appear at once", calling vehicles while taxiing could break the connection to the simulator for a moment
+
 ## 4.0.0
 
 - Nothing to make again if you come from 3.1.0 or later

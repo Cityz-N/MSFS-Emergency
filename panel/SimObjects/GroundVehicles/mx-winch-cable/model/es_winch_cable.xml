@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{ebdda56e-166a-58e0-9f20-f306e9fbc824}">
+	<LODS>
+		<LOD minSize="8" ModelFile="es_winch_cable_LOD0.gltf"></LOD>
+		<LOD minSize="0.8" ModelFile="es_winch_cable_LOD1.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+	</Behaviors>
+</ModelInfo>

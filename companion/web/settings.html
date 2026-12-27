@@ -1,202 +1,243 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MSFS Emergency</title>
-  <link rel="icon" href="app.ico">
-  <link rel="stylesheet" href="settings.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MSFS Emergency</title>
+<link rel="icon" href="app.ico">
+<link rel="stylesheet" href="settings.css">
 </head>
 <body>
-  <header>
-    <img src="app.png" alt="" width="40" height="40">
-    <div class="grow"><b>MSFS Emergency</b><div class="muted small" id="sub">Connecting</div></div>
+<header>
+  <img src="app.png" alt="" width="40" height="40">
+  <div class="grow"><b>MSFS Emergency</b><div class="muted small" id="sub"></div></div>
+  <div class="tools">
+    <button class="ghost main" id="resume" hidden title="Brings back the last event with its vehicles, crews and fires">Resume last events</button>
     <a class="ghost" href="/" title="The same panel as in the simulator">Open the panel</a>
-    <span class="dot" id="dot"></span>
-  </header>
-  <div id="remake" role="status" hidden><div class="grow"><b id="remakeHead"></b><span id="remakeText"></span></div><button id="remakeGo"></button></div>
-  <div id="page">
-  <nav id="nav">
-    <button data-view="setup">Setup<small>vehicles, starting, state</small></button>
-    <button data-view="services">Vehicles and sound<small>colours, crews, voices</small></button>
-    <button data-view="events">Events<small>how often, which, your flight</small></button>
-    <button data-view="history">History<small>past events, reports</small></button>
-    <button data-view="look">Appearance<small>theme, colours, size</small></button>
-  </nav>
-  <main>
-    <section id="view-setup">
-     <div class="col">
-      <div class="card" id="garage" hidden>
-        <h2>Real vehicles and people</h2>
-        <p>Fire trucks, ambulances, police, a hazmat truck and their crews: they drive on the airport's own taxiways, wait for your landing, pull out hoses and take care of passengers. They are part of this download and ready to use.</p>
-        <label class="row" id="garageOn"><span class="grow">Use the vehicles and people</span><span class="switch"><input type="checkbox" id="full"><i></i></span></label>
-        <h3>Extras, made on this PC</h3>
-        <p class="muted">From files that you already have, with one button: passenger stairs that reach your door and an airport fire truck with a turning cannon (from MSFS), and passengers in handcuffs (from GSX, if you have it). They are for this PC only and may not be shared.</p>
-        <dl id="needs"></dl>
-        <div class="row"><button class="ghost main" id="make"></button><button class="ghost danger" id="unmake" hidden>Remove them</button><span class="grow muted" id="makeNote"></span></div>
-        <div class="row"><button class="ghost" id="check">Check my setup</button><button class="ghost" id="papers" hidden>Copy report</button><span class="grow muted small" id="papersNote" hidden>For asking for help. Your Windows, computer and SimBrief names are left out.</span></div>
-        <ul id="checks" hidden></ul>
-        <p class="warn" id="makeErr" hidden></p>
-      </div>
-     </div>
-     <div class="col">
-      <div class="card">
-        <h2>Starting and stopping</h2>
-        <label class="row" id="withSimRow"><span class="grow">Start with the simulator <small>adds this program to the simulator's own list (exe.xml); a copy of the list is kept</small></span><span class="switch"><input type="checkbox" data-p="with_sim"><i></i></span></label>
-        <label class="row"><span class="grow">Close when the simulator closes</span><span class="switch"><input type="checkbox" data-p="quit_with_sim"><i></i></span></label>
-        <label class="row"><span class="grow">Open this page when the program starts <small>otherwise double-click the icon next to the clock</small></span><span class="switch"><input type="checkbox" data-p="open_page"><i></i></span></label>
-        <label class="row" id="updatesRow"><span class="grow">Tell me about new versions <small>looks at the list of versions on GitHub when the program starts. Nothing is sent or downloaded</small></span><span class="switch"><input type="checkbox" data-p="updates"><i></i></span></label>
-        <p id="newVersion" hidden></p>
-      </div>
-      <div class="card">
-        <h2>The panel in the browser</h2>
-        <p>The same panel as in the simulator, on this PC. For a second screen, or if it does not open in the simulator. Both can be open at the same time.</p>
-        <div class="row"><a class="ghost" href="/">Open the panel</a><span class="grow muted small">Also in the menu of the icon next to the clock (right-click).</span></div>
-      </div>
-      <div class="card"><h2>State</h2><dl id="facts"></dl>
-        <p class="muted" id="gsxTip" hidden>GSX may know this aircraft better. In the GSX menu choose "Customize Airplane" and save, even without a change. The profile that GSX writes is used within a minute.</p></div>
-     </div>
-    </section>
-
-    <section id="view-services" hidden>
-     <div class="col">
-      <div class="card" id="cars">
-        <h2>Vehicles</h2>
-        <div class="row"><span class="grow">City fire engine colour</span><div class="seg slim" id="livery"><button data-v="">Red</button><button data-v="Yellow">Yellow</button><button data-v="Blue">Blue</button></div></div>
-        <label class="row"><span class="grow">Appear and leave at once <small>no driving to the aircraft and back; when you taxi, they follow as always</small></span><span class="switch"><input type="checkbox" data-c="instant"><i></i></span></label>
-        <label class="row"><span class="grow">Crew on foot around the vehicles</span><span class="switch"><input type="checkbox" data-c="crew"><i></i></span></label>
-        <label class="row"><span class="grow">Surround the aircraft when the parking brake is set</span><span class="switch"><input type="checkbox" data-c="autoform"><i></i></span></label>
-        <label class="row"><span class="grow">Enter the runway if I stop on it after landing</span><span class="switch"><input type="checkbox" data-c="runway_entry"><i></i></span></label>
-        <label class="row"><span class="grow">More help comes by itself when you evacuate <small>as many vehicles as an aircraft of that size needs; boats and helicopters away from an airport</small></span><span class="switch"><input type="checkbox" data-c="rescue"><i></i></span></label>
-        <label class="row"><span class="grow">A TV team comes to an evacuation <small>one or two minutes after your order, not on the water</small></span><span class="switch"><input type="checkbox" data-c="news"><i></i></span></label>
-        <label class="row"><span class="grow">Buses fetch the passengers after an evacuation <small>at an airport, two minutes after everybody is safe and every fire is out, unless you sent some</small></span><span class="switch"><input type="checkbox" data-c="buses"><i></i></span></label>
-<label class="row"><span class="grow">Show flames and smoke when an event has a fire <small>on the engine, wing, wheels or APU, or on the ground. It burns until water has been on it</small></span><span class="switch"><input type="checkbox" data-c="flames"><i></i></span></label>
-        <label class="row"><span class="grow">Show them in the air too <small>a test: fire, smoke and leaking fuel behind the aircraft in flight. They may tremble or lag a little</small></span><span class="switch"><input type="checkbox" data-c="air"><i></i></span></label>
-        <div class="row"><span>Distance behind me (m)</span><input type="range" min="20" max="120" step="2" data-r="gap"><b></b></div>
-      </div>
-      <div class="card">
-        <h2>Sound</h2>
-        <label class="row" id="sirensRow"><span class="grow">Sirens</span><span class="switch"><input type="checkbox" data-c="sirens"><i></i></span></label>
-        <div class="row"><span>Vehicles, fire and water</span><input type="range" min="0" max="100" step="5" data-r="volume"><b></b></div>
-        <div class="row"><span>People outside <small>crews, passengers and rescuers talk, each from where they stand. In MSFS 2024 you hear them from your camera, in MSFS 2020 from the aircraft</small></span><input type="range" min="0" max="100" step="5" data-r="talk"><b></b></div>
-        <p class="warn" id="soundErr" hidden></p>
-      </div>
-     </div>
-     <div class="col">
-      <div class="card" id="voice">
-        <h2>Voices <span class="muted">optional</span></h2>
-        <p>Your crew and the services speak their messages to you. You hear them when you open the panel or the pop-up, never by themselves. Made on this PC by a computer voice, without internet or account.</p>
-        <div id="voiceGet">
-          <div class="row"><button class="ghost" id="voiceLoad"></button><span class="grow muted" id="voiceNote"></span></div>
-          <details id="voiceHand"><summary class="muted small">I have the file already</summary>
-            <div class="row"><input type="text" id="voiceFile" class="grow" spellcheck="false" placeholder="Path of the MSFS-Emergency-Voices zip"><button class="ghost" id="voiceUse">Use it</button></div></details>
-        </div>
-        <div id="voiceSet" hidden>
-          <label class="row"><span class="grow">Speak the messages</span><span class="switch"><input type="checkbox" id="voiceOn"><i></i></span></label>
-          <div class="row"><span>Volume</span><input type="range" min="0" max="100" step="5" id="voiceVol"><b id="voiceVolV"></b></div>
-          <div class="row"><span class="grow">Your own voice <small>the captain says the answers that you choose</small></span><div class="seg slim" id="voiceMe"><button data-v="off">Off</button><button data-v="male">Male</button><button data-v="female">Female</button></div></div>
-          <div class="row"><span class="grow">Dispatch and other company desks <small>as text, like ACARS. Urgent: they call by satellite in an emergency, and by phone on the ground</small></span><div class="seg slim" id="voiceCo"><button data-v="acars">Text</button><button data-v="urgent">Urgent</button><button data-v="voice">Always</button></div></div>
-          <label class="row"><span class="grow">Air traffic control too <small>off is better on VATSIM and IVAO: it could be mistaken for a real controller</small></span><span class="switch"><input type="checkbox" id="voiceAtc"><i></i></span></label>
-          <div class="row"><button class="ghost" id="voiceTest">Hear a sample</button><button class="ghost danger" id="voiceGone">Remove voices</button></div>
-        </div>
-        <p class="warn" id="voiceErr" hidden></p>
-      </div>
-     </div>
-    </section>
-
-    <section id="view-events" hidden>
-     <div class="col">
-      <div class="card">
-        <h2>Random events</h2>
-        <div class="seg" id="rate"><button data-v="off">Off</button><button data-v="rare">Rare</button><button data-v="normal">Normal</button><button data-v="often">Often</button><button data-v="busy">Busy</button><button data-v="custom" id="rateCustom">Custom</button></div>
-        <div class="row" id="pctRow"><span>Chance per hour</span><input type="range" min="0" max="17" step="1" id="pct"><b id="pctV"></b></div>
-        <p class="muted" id="rateHint"></p>
-        <p class="muted" id="quiet" hidden></p>
-        <div class="row"><span class="grow">Emergencies by chance in one flight <small>the most serious kind. What you start yourself always works, and counts</small></span><div class="seg slim" id="max3"><button data-v="0">None</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="any">No limit</button></div></div>
-        <p class="muted">Events are made up: nothing breaks in the simulator. On VATSIM, a controller may ask you to drop an emergency.</p>
-      </div>
-      <div class="card">
-        <h2>Your flight</h2>
-        <div class="seg" id="flight"><button data-v="auto">Find out</button><button data-v="pax">Passengers</button><button data-v="cargo">Cargo</button></div>
-        <p class="muted" id="flightHint"></p>
-        <div class="row"><span>SimBrief user name or pilot ID</span><input type="text" id="sbUser" class="grow" spellcheck="false" autocomplete="off" placeholder="Leave empty to not use SimBrief"><button class="ghost" id="sbLoad">Load</button></div>
-        <p class="muted small" id="sbNote"></p>
-        <p class="muted small">Read from SimBrief's public address for your latest flight plan, every 15 minutes on the ground and once more 2 minutes after take-off. No password, nothing is changed there.</p>
-      </div>
-     </div>
-     <div class="col">
-      <div class="card">
-        <h2>What may come by chance <span class="muted" id="offN"></span></h2>
-        <p class="muted">Switch off what you do not want. What you start yourself in the panel always works.</p>
-        <b class="small">How serious <span class="muted">also for what you plan as "Anything" or "Surprise me"</span></b><div class="chips" id="offSev"></div>
-        <b class="small">Parts of the flight</b><div class="chips" id="offPh"></div>
-        <b class="small">Kinds of events</b><div class="chips" id="offCat"></div>
-        <button class="ghost" id="offNone" hidden>Everything on again</button>
-        <p class="warn" id="offWarn" hidden>Nothing is left that could come by chance.</p>
-        <label class="row"><span class="grow">Use weather reports <small>snow, fog and storm stories only when the airport really has that weather. Asks aviationweather.gov for the report, by airport code only. Off: the weather at the aircraft is still used</small></span><span class="switch"><input type="checkbox" data-c="metar"><i></i></span></label>
-      </div>
-     </div>
-    </section>
-
-    <section id="view-history" hidden>
-     <div class="col">
-      <div class="card">
-        <h2>History <span class="muted" id="histN"></span></h2>
-        <div class="chips" id="cats"></div>
-        <div id="hist"></div>
-        <div class="row" id="pager"><button class="ghost" id="newer">Newer</button><span class="grow muted" id="pageN"></span><button class="ghost" id="older">Older</button></div>
-        <button class="ghost danger" id="forget">Clear the history</button>
-      </div>
-     </div>
-     <div class="col">
-      <div class="card">
-        <h2>Reported as unrealistic <span class="muted" id="repN"></span></h2>
-        <p class="muted" id="repHint"></p>
-        <button class="ghost" id="repCopy" hidden>Copy all reports</button>
-      </div>
-     </div>
-    </section>
-
-    <section id="view-look" hidden>
-     <div class="col">
-      <div class="card">
-        <h2>Theme</h2>
-        <div class="seg" id="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="black">Black</button><button data-v="custom">Custom</button></div>
-        <div class="row"><span>Panel size</span><input type="range" min="70" max="160" step="5" id="scale"><b id="scaleV"></b></div>
-        <label class="row" id="glassRow"><span class="grow">Glass look <small>a shine and a bright rim on the card, the pop-up and the icon</small></span><span class="switch"><input type="checkbox" id="glass"><i></i></span></label>
-        <label class="row" id="animRow"><span class="grow">Animations <small>the icon moves for news, the pop-up slides in</small></span><span class="switch"><input type="checkbox" id="anim"><i></i></span></label>
-      </div>
-     </div>
-     <div class="col">
-      <div class="card">
-        <h2>Panel</h2>
-        <div class="row"><span class="grow">Icon out of view? <small>after a change of resolution or window</small></span><button class="ghost" id="panelReset">Put it back</button></div>
-      </div>
-      <div class="card" id="colours">
-        <h2>Colours <span class="muted" id="coloursOf"></span></h2>
-        <div class="prev" id="prev"><div class="p-icon"><svg viewBox="0 0 24 24"><path d="M9.8 3h4.400v5.100l4.400-2.500 2.200 3.800L16.400 12l4.400 2.600-2.200 3.800-4.400-2.500V21H9.800v-5.100l-4.400 2.500-2.200-3.800L7.600 12 3.200 9.400l2.200-3.800 4.400 2.500z"/></svg></div><div class="p-icon idle"><svg viewBox="0 0 24 24"><path d="M9.8 3h4.400v5.100l4.400-2.500 2.200 3.800L16.400 12l4.400 2.600-2.200 3.800-4.400-2.500V21H9.800v-5.100l-4.400 2.500-2.200-3.800L7.600 12 3.200 9.400l2.200-3.800 4.400 2.500z"/></svg></div>
-          <div class="p-card"><div class="p-head">Dispatch <em>Events</em></div><div class="p-box">2 police cars on the way</div><div class="p-btn">Call now</div></div></div>
-        <p class="warn" id="hard" hidden>Text may be hard to read on this background.</p>
-        <div class="grid">
-          <label><input type="color" data-k="bg">Background</label><label><input type="color" data-k="box">Boxes</label>
-          <label><input type="color" data-k="accent">Accent</label><label><input type="color" data-k="text">Text</label>
-          <label><input type="color" data-k="icon_bg">Icon</label><label><input type="color" data-k="icon_fg">Icon symbol</label>
-        </div>
-        <div class="row"><span>How solid: panel</span><input type="range" min="5" max="100" data-n="alpha"><b></b></div>
-        <div class="row"><span>How solid: boxes</span><input type="range" min="5" max="100" data-n="box_alpha"><b></b></div>
-        <div class="row"><span>Icon transparency <small>100% is solid</small></span><input type="range" min="0" max="100" data-n="icon_alpha"><b></b></div>
-        <div class="row"><span>Icon, nobody out</span><input type="range" min="5" max="100" data-n="icon_idle"><b></b></div>
-        <label class="row"><span class="grow">Two-colour background</span><span class="switch"><input type="checkbox" id="grad"><i></i></span></label>
-        <div id="gradBox"><div class="grid"><label><input type="color" data-k="bg2">Second colour</label></div>
-          <div class="row"><span>Direction</span><input type="range" min="0" max="360" step="5" data-n="grad_dir"><b></b></div>
-          <div class="row"><span>Blend width</span><input type="range" min="0" max="100" data-n="grad_size"><b></b></div></div>
-        <button class="ghost" id="reset">Reset this theme</button>
-      </div>
-     </div>
-    </section>
-  </main>
+    <button class="ghost orange" data-reset title="If the round icon is out of view">Reset icon position</button>
+    <button class="delete" id="despawn" title="Removes all vehicles, people, fires and slides from the simulator at once">Despawn everything</button>
   </div>
-  <div id="toast" hidden></div>
-  <script src="settings.js"></script>
+  <span class="dot" id="dot"></span>
+</header>
+<div id="remake" role="status" hidden><div class="grow"><b id="remakeHead"></b><span id="remakeText"></span></div><button id="remakeGo"></button></div>
+<div id="page">
+<nav id="nav">
+  <button data-view="setup"><svg viewBox="0 0 24 24"><path d="M14.500 6.500a4 4 0 0 0-5.300 5l-5.700 5.700 3.300 3.300 5.700-5.700a4 4 0 0 0 5-5.300l-2.600 2.600-2.600-.4-.4-2.600z"/></svg><span>Setup<small>extras, starting</small></span></button>
+  <button data-view="behaviours"><svg viewBox="0 0 24 24"><path d="M8 5.500h8a3.500 3.500 0 0 1 0 7H8a3.500 3.500 0 0 1 0-7zM8 14.500h8a3 3 0 0 1 0 6H8a3 3 0 0 1 0-6z"/><circle cx="16" cy="9" r="1.200"/><circle cx="8" cy="17.500" r="1.200"/></svg><span>Behaviours<small>everything on or off</small></span></button>
+  <button data-view="vehicles"><svg viewBox="0 0 24 24"><path d="M2.500 7h11v9h-11zM13.500 10h4l4 3.500V16h-8z"/><circle cx="7" cy="17.500" r="1.800"/><circle cx="17" cy="17.500" r="1.800"/></svg><span>Vehicles<small>colour, distance, fire</small></span></button>
+  <button data-view="sound"><svg viewBox="0 0 24 24"><path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg><span>Voices and sound<small>volumes, who speaks</small></span></button>
+  <button data-view="events"><svg viewBox="0 0 24 24"><path d="M12 4l9 15.500H3zM12 10v4.500M12 17v.2"/></svg><span>Events<small>how often, which</small></span></button>
+  <button data-view="simbrief"><svg viewBox="0 0 24 24"><path d="M6 3.500h8.500L18.500 8v12.500H6zM9 11h6.500M9 14h6.500M9 17h4"/></svg><span>SimBrief<small>your flight plan</small></span></button>
+  <button data-view="history"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/></svg><span>History<small>past events, repeats</small></span></button>
+  <button data-view="look"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 3.500v17M12 8h7.500M12 12h8.500M12 16h7.500"/></svg><span>Appearance<small>theme, colours, size</small></span></button>
+  <button data-view="browser"><svg viewBox="0 0 24 24"><path d="M3.500 5h17v14h-17zM3.500 9h17M6 7h.2M8.500 7h.2"/></svg><span>Panel in the browser<small>second screen</small></span></button>
+  <button data-view="positions"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-2.500 2.500M12 3l2.500 2.500M12 21l-2.500-2.500M12 21l2.500-2.500M3 12l2.500-2.500M3 12l2.500 2.500M21 12l-2.500-2.500M21 12l-2.500 2.500"/></svg><span>Asset positions<small>doors, fires, stairs</small></span></button>
+  <button data-view="trouble"><svg viewBox="0 0 24 24"><path d="M3 12h4l2.500-6 4.500 12 2.500-6H21"/></svg><span>Troubleshoot<small id="tsSmall">live check, report</small></span><i class="count" id="tsCount" hidden></i></button>
+</nav>
+<main>
+
+<section id="view-setup" class="flow">
+  <div class="card"><h2>Vehicles and people</h2>
+    <p>Fire trucks, ambulances, police, a hazmat truck and their crews. They are part of this download and ready to use.</p>
+    <p class="muted small">Switch them on or off under Behaviours.</p></div>
+  <div class="card" id="extras"><h2>Extras, made on this PC</h2>
+    <p class="muted">From files that you already have, with one button: stairs that reach your door and an airport fire truck with a turning cannon (from MSFS), and local passenger animations for running, evacuation slides, stairs and police escorts (if you have GSX). They are for this PC only and may not be shared.</p>
+    <dl id="needs"></dl>
+    <div class="actions"><button class="ghost main" id="make"></button><button class="delete" id="unmake" hidden>Remove them</button></div>
+    <p class="muted small" id="makeNote"></p><p class="err" id="makeErr" hidden></p></div>
+  <div class="card" id="newCard" hidden><h2>New version</h2>
+    <p id="newVersion"></p></div>
+</section>
+
+<section id="view-behaviours" class="grid3" hidden>
+  <div class="card span3"><h2>Changes the most</h2>
+    <label class="row" id="garage"><span class="grow">Use the vehicles and people <small>fire trucks, ambulances, police and their crews in the simulator. Off: events in words only</small></span><span class="switch"><input type="checkbox" id="full"><i></i></span></label>
+    <label class="row"><span class="grow">Spawn other aircraft and people <small>when an event is about another aircraft, roadworks or a passenger on the apron, they are really there, and only you see them. The event is left out if a real aircraft is already in that place</small></span><span class="switch"><input type="checkbox" data-c="strangers"><i></i></span></label>
+    <label class="row" id="surpriseRow"><span class="grow">Surprise encounters <small>you see it before anybody tells you: an aircraft on your taxiway or runway, a passenger on the apron, or escort jets. On the runway you are told once you wait there, and on the approach 5 nm out, in time to go around. Planned roadworks are still announced</small></span><span class="switch"><input type="checkbox" data-c="surprise"><i></i></span></label>
+    <label class="row"><span class="grow">Surround the aircraft when the parking brake is set <small>the vehicles that are out take their places by themselves</small></span><span class="switch"><input type="checkbox" data-c="autoform"><i></i></span></label>
+    <label class="row"><span class="grow">I plan to stop on the runway <small>while you roll out, nobody drives onto the runway. On: they come as soon as you have stopped. Off: only when the parking brake is set, the engines are off, or after 20 seconds. The panel asks this for each landing and begins with what you choose here</small></span><span class="switch"><input type="checkbox" data-c="runway_entry"><i></i></span></label>
+    <label class="row"><span class="grow">More help comes after an evacuation <small>as many vehicles as an aircraft of that size needs, boats and helicopters away from an airport, and at night on a taxiway or runway a helicopter with a searchlight</small></span><span class="switch"><input type="checkbox" data-c="rescue"><i></i></span></label>
+    <label class="row"><span class="grow">Fighter jets may intercept you <small>one or two come behind your wings after a threat on board or a radio failure, or when a small aircraft strays into a military area. They leave 3 nm before the runway. You can always call them in the panel, under Dispatch</small></span><span class="switch"><input type="checkbox" data-c="jets"><i></i></span></label></div>
+  <div class="card span3"><h2>Changes some of it</h2>
+    <label class="row"><span class="grow">Buses fetch the passengers <small>after an evacuation at an airport, two minutes after everybody is safe and every fire is out</small></span><span class="switch"><input type="checkbox" data-c="buses"><i></i></span></label>
+    <label class="row"><span class="grow">A TV team comes <small>one or two minutes after an evacuation, not on the water</small></span><span class="switch"><input type="checkbox" data-c="news"><i></i></span></label>
+    <label class="row"><span class="grow">Crew on foot around the vehicles <small>people get out and stand beside their vehicles</small></span><span class="switch"><input type="checkbox" data-c="crew"><i></i></span></label>
+    <label class="row"><span class="grow">Allow events to repeat <small>a story that you have had may come again</small></span><span class="switch"><input type="checkbox" id="repeat"><i></i></span></label>
+    <label class="row"><span class="grow">Use real NOTAMs <small>from your SimBrief plan. Dispatch reads out what is closed on the ground, and barriers, works or a lit cross stand where a NOTAM names the place clearly. Controllers on VATSIM or IVAO may not follow them. Without SimBrief, or without a fitting one, they are made up</small></span><span class="switch"><input type="checkbox" data-c="notams"><i></i></span></label>
+    <label class="row"><span class="grow">Use weather reports <small>snow, fog and storm stories only when the airport really has that weather. Asks aviationweather.gov, by airport code only. Off: the weather at the aircraft is still used</small></span><span class="switch"><input type="checkbox" data-c="metar"><i></i></span></label>
+    <label class="row" id="voiceOnRow"><span class="grow">Speak the messages <small>when you open the panel or the pop-up, never by themselves</small></span><span class="switch"><input type="checkbox" id="voiceOn"><i></i></span></label>
+    <label class="row" id="voiceAtcRow"><span class="grow">Air traffic control speaks too <small>off is better on VATSIM and IVAO: it could be mistaken for a real controller</small></span><span class="switch"><input type="checkbox" id="voiceAtc"><i></i></span></label></div>
+  <div class="card span3"><h2>Convenience</h2>
+    <label class="row" id="withSim"><span class="grow">Start with the simulator <small>adds this program to the simulator's own list (exe.xml). A copy of the list is kept</small></span><span class="switch"><input type="checkbox" data-p="with_sim"><i></i></span></label>
+    <label class="row"><span class="grow">Close with the simulator <small>otherwise it waits for the next flight</small></span><span class="switch"><input type="checkbox" data-p="quit_with_sim"><i></i></span></label>
+    <label class="row"><span class="grow">Keep the keyboard while you search <small>what you type into the event search stays out of the simulator, so it does not press its shortcuts. Only while the cursor is in that field</small></span><span class="switch"><input type="checkbox" data-c="hold_keys"><i></i></span></label>
+    <label class="row"><span class="grow">Open this page when the program starts <small>otherwise double-click the icon next to the clock</small></span><span class="switch"><input type="checkbox" data-p="open_page"><i></i></span></label>
+    <label class="row"><span class="grow">Look for a new version when the program starts <small>only reads the list on GitHub. Nothing is sent or downloaded</small></span><span class="switch"><input type="checkbox" data-p="updates"><i></i></span></label>
+    <label class="row"><span class="grow">Animations <small>the icon jumps for news, the pop-up slides in</small></span><span class="switch"><input type="checkbox" data-fx="anim"><i></i></span></label>
+    <label class="row"><span class="grow">Glass look <small>a shine and a bright rim</small></span><span class="switch"><input type="checkbox" data-fx="glass"><i></i></span></label></div>
+</section>
+
+<section id="view-vehicles" class="flow" hidden>
+  <div class="card"><h2>Vehicles and crews</h2>
+    <div class="row"><span class="grow">City fire engine colour</span><div class="seg slim" id="livery"><button data-v="">Red</button><button data-v="Yellow">Yellow</button><button data-v="Blue">Blue</button></div></div>
+    <div class="row"><span class="grow">Coming and leaving <small>when you taxi, they follow as always</small></span><div class="seg slim" id="how"><button data-v="0">Drive</button><button data-v="1">Appear at once</button></div></div>
+    <div class="row" id="awayRow"><span>Spawning distance</span><input type="range" min="0" max="10" step="1" id="away"><b></b></div>
+    <div class="row"><span>Distance behind me</span><input type="range" min="20" max="120" step="2" data-r="gap"><b></b></div>
+    <small>Spawning distance: about how far they drive to reach you. They start at a suitable place near there, never on a runway. Distance behind me: when they follow you.</small></div>
+  <div class="card"><h2>Fire and smoke</h2>
+    <p>Show flames and smoke when an event has a fire</p>
+    <div class="seg" id="flames"><button data-v="off">Off</button><button data-v="ground">On the ground</button><button data-v="air">In flight too</button></div>
+    <p class="muted small">On the engine, wing, wheels or APU, or on the ground. It burns until water has been on it. "In flight too" is a test: fire, smoke and leaking fuel may tremble or lag a little.</p>
+      <div class="row"><span>Smoke luminosity in low sun and at night</span><input type="range" min="0" max="300" step="10" data-r="smoke_glow"><b></b></div>
+      <small>How strongly the smoke of the fighter jets, and yours, shines by itself when the sun is low or down. Without it, white smoke is dark grey then. By day it makes no difference.</small></div>
+</section>
+
+<section id="view-sound" class="flow" hidden>
+  <div class="card"><h2>Volume</h2>
+    <div class="row"><span>Vehicles, fire and water</span><input type="range" min="0" max="100" step="5" data-r="volume"><b></b></div>
+    <div class="row" id="sirensRow"><span>Sirens</span><input type="range" min="0" max="100" step="5" data-r="siren"><b></b></div>
+    <div class="row"><span>People outside</span><input type="range" min="0" max="100" step="5" data-r="talk"><b></b></div>
+    <div class="row" id="voiceVolRow"><span>Crew and services</span><input type="range" min="0" max="100" step="5" id="voiceVol"><b id="voiceVolV"></b></div>
+    <p class="muted small">People outside are crews, passengers and rescuers, each heard from where they stand: in MSFS 2024 from your camera, in MSFS 2020 from the aircraft.</p><p class="err" id="soundErr" hidden></p></div>
+  <div class="card" id="voiceSet"><h2>Who speaks to you</h2>
+    <p class="muted" id="voiceNone">Download the voices first.</p>
+    <div class="row"><span class="grow">Your own voice <small>the captain says the answers that you choose</small></span><div class="seg slim" id="voiceMe"><button data-v="off">Off</button><button data-v="male">Male</button><button data-v="female">Female</button></div></div>
+    <div class="row"><span class="grow">Your airline's offices <small>dispatch, maintenance and operations</small></span><div class="seg slim" id="voiceCo"><button data-v="acars">Never</button><button data-v="urgent">Important</button><button data-v="voice">Always</button></div></div>
+    <small class="note" id="deskNote"></small></div>
+  <div class="card"><h2>Voice files <span class="muted">optional</span></h2>
+    <p id="voiceNote"></p>
+    <div class="actions"><button class="ghost main" id="voiceLoad">Download voices</button><button class="ghost" id="voiceTest">Hear a sample</button><button class="delete" id="voiceGone">Remove voices</button></div>
+    <details id="voiceHand"><summary class="muted small">I have the file already</summary>
+      <div class="row"><input type="text" id="voiceFile" class="grow" spellcheck="false" placeholder="Path of the MSFS-Emergency-Voices zip" aria-label="Path of the voices zip"><button class="ghost" id="voiceUse">Use it</button></div></details>
+    <p class="err" id="voiceErr" hidden></p></div>
+</section>
+
+<section id="view-events" class="grid3" hidden>
+  <div class="col">
+    <div class="card"><h2>Events rate</h2>
+      <div class="seg" id="rate"><button data-v="off">Off</button><button data-v="rare">Rare</button><button data-v="normal">Normal</button><button data-v="often">Often</button><button data-v="busy">Busy</button><button data-v="custom" id="rateCustom">Custom</button></div>
+      <div class="row" id="pctRow"><span>Chance per hour</span><input type="range" min="0" max="17" step="1" id="pct"><b id="pctV"></b></div>
+      <p class="muted" id="rateHint"></p><p class="muted" id="quiet" hidden></p>
+      <div class="row"><span class="grow">Emergencies by chance in one flight <small>what you start yourself always works, and counts</small></span><div class="seg slim" id="max3"><button data-v="0">None</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="any">No limit</button></div></div>
+      <p class="muted small">Events are made up: nothing breaks in the simulator. On VATSIM, a controller may ask you to cancel an emergency.</p></div>
+    <div class="card"><h2>Your flight</h2>
+      <div class="seg" id="flight"><button data-v="auto">Automatic</button><button data-v="pax">Passengers</button><button data-v="cargo">Cargo</button></div>
+      <p class="muted" id="flightHint"></p></div>
+  </div>
+  <div class="card span2"><h2>What may come by chance <span class="muted" id="offN"></span></h2>
+    <p class="muted">Switch off what you do not want. What you start yourself in the panel always works.</p>
+    <b class="small">How serious <span class="muted">also for what you plan as "Anything" or "Surprise me"</span></b><div class="chips" id="offSev"></div>
+    <b class="small">Parts of the flight</b><div class="chips" id="offPh"></div>
+    <b class="small">Kinds of events</b><div class="chips" id="offCat"></div>
+    <button class="ghost" id="offNone" hidden>Everything on again</button>
+    <p class="warn" id="offWarn" hidden>Nothing is left that could come by chance.</p></div>
+</section>
+
+<section id="view-simbrief" class="grid3" hidden>
+  <div class="card"><h2>Your account</h2>
+    <div class="row"><input type="text" class="grow" placeholder="User name or pilot ID" id="sbUser" spellcheck="false" autocomplete="off" aria-label="SimBrief user name or pilot ID"><button class="ghost main" id="sbLoad">Load</button></div>
+    <p class="muted small">Leave it empty to not use SimBrief. No password, nothing is changed there.</p>
+    <p class="muted small">Your latest plan is read from SimBrief's public address, every 15 minutes on the ground and once more 2 minutes after take-off.</p><p class="err" id="sbErr" hidden></p></div>
+  <div class="card span2"><h2>Your latest plan <span class="muted" id="sbUsed"></span></h2>
+    <dl id="sbPlan"></dl>
+    <p class="muted small" id="sbNote">Without SimBrief everything works too. The stories then just do not know your destination.</p></div>
+</section>
+
+<section id="view-history" class="grid3" hidden>
+  <div class="card span2"><h2>History <span class="muted" id="histN"></span></h2>
+    <div class="chips" id="cats"></div>
+    <div id="hist"></div>
+    <div class="row pager" id="pager"><button class="ghost" id="newer">Newer</button><span class="grow muted" id="pageN"></span><button class="ghost" id="older">Older</button></div></div>
+  <div class="col">
+    <div class="card"><h2>Repeats</h2>
+      <p class="muted" id="repeatNote"></p>
+      <div class="bar"><i id="hadBar"></i></div><p class="muted small" id="had"></p></div>
+    <div class="card"><h2>Reported as unrealistic <span class="muted" id="repN"></span></h2>
+      <p class="muted" id="repHint"></p>
+      <button class="ghost" id="repCopy" hidden>Copy all reports</button></div>
+    <div class="card"><h2>Clear the history</h2>
+      <p class="muted">Deletes all past events and their conversations. This cannot be undone.</p>
+      <button class="delete" id="forget">Clear the history</button></div>
+  </div>
+</section>
+
+<section id="view-look" class="flow" hidden>
+  <div class="card"><h2>Theme</h2>
+    <div class="seg" id="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="black">Black</button><button data-v="custom">Custom</button></div>
+    <div class="row"><span>Panel size</span><input type="range" min="70" max="160" step="5" id="scale"><b id="scaleV"></b></div>
+    <div class="prev stage" id="stage"><div class="p-icon"><svg viewBox="0 0 24 24"><path d="M9.800 3h4.400v5.100l4.400-2.500 2.200 3.800L16.400 12l4.400 2.600-2.200 3.800-4.400-2.500V21H9.800v-5.100l-4.400 2.500-2.200-3.800L7.600 12 3.200 9.400l2.200-3.800 4.400 2.500z"/></svg></div>
+      <div class="p-peek"><small><i>Urgent</i>Cabin crew, now</small><b>Passenger feels faint</b><span>A passenger in row 14 feels faint. We are looking after them.</span></div></div>
+    <button class="ghost" id="play">Show it again</button></div>
+  <div class="card"><h2>Colours <span class="muted" id="coloursOf"></span></h2>
+    <div class="prev" id="prev"><div class="p-icon"><svg viewBox="0 0 24 24"><path d="M9.8 3h4.400v5.100l4.400-2.500 2.200 3.800L16.400 12l4.400 2.600-2.200 3.800-4.400-2.500V21H9.800v-5.100l-4.400 2.500-2.200-3.800L7.600 12 3.200 9.400l2.200-3.800 4.400 2.500z"/></svg></div><div class="p-icon idle"><svg viewBox="0 0 24 24"><path d="M9.8 3h4.400v5.100l4.400-2.500 2.200 3.800L16.400 12l4.400 2.600-2.200 3.800-4.400-2.500V21H9.800v-5.100l-4.400 2.500-2.200-3.800L7.600 12 3.200 9.400l2.200-3.800 4.400 2.500z"/></svg></div>
+          <div class="p-card"><div class="p-head">Dispatch <em>Events</em></div><div class="p-box">2 police cars on the way</div><div class="p-btn">Call now</div></div></div>
+    <p class="warn" id="hard" hidden>Text may be hard to read on this background.</p>
+    <div class="grid"><label><input type="color" data-k="bg">Background</label><label><input type="color" data-k="box">Boxes</label><label><input type="color" data-k="accent">Accent</label><label><input type="color" data-k="text">Text</label><label><input type="color" data-k="icon_bg">Icon</label><label><input type="color" data-k="icon_fg">Icon symbol</label></div>
+    <label class="row"><span class="grow">Two-colour background</span><span class="switch"><input type="checkbox" id="grad"><i></i></span></label>
+    <div id="gradBox"><div class="grid"><label><input type="color" data-k="bg2">Second colour</label></div>
+      <div class="row"><span>Direction</span><input type="range" min="0" max="360" step="5" data-n="grad_dir"><b></b></div>
+      <div class="row"><span>Blend width</span><input type="range" min="0" max="100" data-n="grad_size"><b></b></div></div>
+    <button class="ghost" id="reset">Reset this theme</button></div>
+  <div class="card"><h2>How solid</h2>
+    <div class="row"><span>Panel</span><input type="range" min="5" max="100" data-n="alpha"><b></b></div>
+    <div class="row"><span>Boxes</span><input type="range" min="5" max="100" data-n="box_alpha"><b></b></div>
+    <div class="row"><span>Icon</span><input type="range" min="0" max="100" data-n="icon_alpha"><b></b></div>
+    <div class="row"><span>Icon, nobody out</span><input type="range" min="5" max="100" data-n="icon_idle"><b></b></div>
+    <p class="muted small">100% is solid, less lets the simulator shine through.</p></div>
+</section>
+
+<section id="view-browser" class="grid3" hidden>
+  <div class="card span2"><h2>The panel in the browser</h2>
+    <p>The same panel as in the simulator, on this PC. For a second screen, or if it does not open in the simulator. Both can be open at the same time.</p>
+    <div class="actions"><a class="ghost main" href="/">Open the panel</a><span class="addr" id="addr"></span><button class="ghost" id="addrCopy">Copy the address</button></div></div>
+  <div class="card"><h2>Other ways to open it</h2>
+    <p>Right-click the icon next to the clock and choose <b>Open the panel in the browser</b>.</p>
+    <p class="muted small">It works on this PC only, not on a tablet or phone.</p></div>
+</section>
+
+<section id="view-trouble" class="grid3" hidden>
+  <div class="card span3 live" id="live"><span class="mark"></span><div class="grow"><b id="sum"></b><div class="muted small"><span class="pulse"></span>Live while this page is open, checked <span id="ago">just now</span></div></div></div>
+  <div class="card"><h2>Installation</h2><div id="stIn"></div></div>
+  <div class="card"><h2>Right now</h2><div class="state" id="stNow"></div>
+    <p class="muted small" id="gsxTip" hidden>GSX may know this aircraft better. In the GSX menu choose "Customize Airplane" and save, even without a change. The profile that GSX writes is used within a minute.</p></div>
+  <div class="col">
+    <div class="card"><h2>Icon out of view?</h2>
+      <p class="muted">After a change of resolution or window, the round icon can be outside the screen.</p>
+      <button class="ghost orange" data-reset>Reset icon position</button></div>
+    <div class="card"><h2>Ask for help</h2>
+      <p class="muted">The report holds everything on this page. Your Windows, computer and SimBrief names are left out.</p>
+      <button class="ghost main" id="papers">Copy report</button></div>
+    <div class="card"><h2>Something in the wrong place?</h2>
+      <p class="muted">Stairs beside the door, a fire next to the engine: every aircraft is built a little differently, and you can move all of it.</p>
+      <button class="ghost" data-view="positions">Asset positions</button></div>
+  </div>
+</section>
+
+<section id="view-positions" class="grid3" hidden>
+  <div class="card" id="posOff" hidden></div>
+  <div class="card"><h2><span id="posPlane"></span> <span class="muted">click a point, or pull it to where it belongs</span></h2>
+    <div class="chips one" id="posKinds"></div>
+    <div class="plan"><svg id="plan" role="group" aria-label="The aircraft from above"></svg></div>
+    <ul class="legend" id="legend" aria-label="What the points mean"></ul>
+    <small id="planNote"></small></div>
+  <div class="card"><h2 id="posName"></h2>
+    <p class="muted" id="posText"></p>
+    <div class="chips one" id="posItems"></div>
+    <div id="doorBox"><div class="actions"><button class="ghost main" id="doorAdd"></button><button class="delete" id="doorDrop"></button><button class="ghost" id="doorOwn">All doors as before</button></div>
+      <div id="doorKinds" class="chips"><button data-deck="main">Main deck, with slides</button><button data-deck="upper">Upper deck, with slides</button><button data-deck="cargo">Cargo door</button></div>
+      <small id="doorCount"></small></div>
+    <div id="posRows"></div>
+    <div class="actions"><button class="ghost main" id="posShow"></button><button class="ghost" id="posBack">Back to where it was</button></div>
+    <p class="muted small" id="posHint"></p></div>
+  <div class="col">
+    <div class="card"><h2>Remembered <span class="muted">for each aircraft type</span></h2>
+      <div id="posKept"></div>
+      <p class="muted small">Doors still wrong? GSX may know this aircraft better: in its menu choose "Customize Airplane" and save, even without a change. It is used within a minute.</p></div>
+  </div>
+</section>
+</main>
+</div>
+<div id="toast" role="status" hidden></div>
+<script src="settings.js"></script>
 </body>
 </html>

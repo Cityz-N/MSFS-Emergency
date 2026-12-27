@@ -26,7 +26,7 @@ DLLS = [Path(os.environ.get("SIMCONNECT_DLL") or "-"), COMPANION / "SimConnect.d
 
 def details(path):
     n = tuple(([int(x) for x in VERSION.split(".")] + [0] * 4)[:4])
-    words = {"CompanyName": "Cityz-N", "FileDescription": TITLE + " companion for MSFS", "FileVersion": VERSION, "InternalName": NAME, "LegalCopyright": "MIT License",
+    words = {"CompanyName": "Cityz-N", "FileDescription": TITLE + " companion for MSFS", "FileVersion": VERSION, "InternalName": NAME, "LegalCopyright": "(c) 2026 Cityz-N. Free, not for sale",
              "OriginalFilename": NAME + ".exe", "ProductName": TITLE, "ProductVersion": VERSION}
     path.write_text(f"VSVersionInfo(ffi=FixedFileInfo(filevers={n}, prodvers={n}, mask=0x3f, flags=0, OS=0x40004, fileType=1, subtype=0, date=(0, 0)), kids=["
                     f"StringFileInfo([StringTable('040904B0', [{', '.join(f'StringStruct({k!r}, {v!r})' for k, v in words.items())}])]), "
@@ -53,6 +53,12 @@ def main():
     cmd += ["--add-data", f"{ROOT / 'panel' / 'html_ui' / 'InGamePanels'};panel/html_ui/InGamePanels",
             "--distpath", str(WORK / "out"), "--workpath", str(WORK / "work"), "--specpath", str(WORK), str(COMPANION / "run.py")]
     subprocess.run(cmd, check=True, cwd=WORK, env={**os.environ, "PYINSTALLER_CONFIG_DIR": str(WORK / "cache")})
+    # Windows 10 and 11 supply these. Some Python environments collect extra copies.
+    bundled = WORK / "out" / NAME / "_internal"
+    for pattern in ("api-ms-win-*.dll", "ucrtbase.dll"):
+        for library in bundled.glob(pattern):
+            if library.is_file() and not library.is_symlink():
+                library.unlink()
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.parent.mkdir(exist_ok=True)

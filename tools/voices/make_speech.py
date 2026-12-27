@@ -15,6 +15,8 @@ ROOT = next(p for p in Path(__file__).resolve().parents if (p / "companion" / "e
 sys.path.insert(0, str(ROOT / "companion"))
 import events  # noqa: E402
 import items  # noqa: E402
+import notams  # noqa: E402
+import places  # noqa: E402
 import pronounce  # noqa: E402
 import runway  # noqa: E402
 import voices  # noqa: E402
@@ -30,16 +32,17 @@ def texts():
     for line in events.TALK.read_text(encoding="utf-8").splitlines():
         m = re.match(r"^(?::\S+ (?:[\w:.-]+ )?|~(?:better|same|worse) )[A-Z][\w /-]*?(?: \([^)]*\))?: (.+)$", line)
         if m:
-            out += m[1].split(" | ")
+            out += [events.wording(t) for t in m[1].split(" | ")]
         m = re.match(r"^- (?:\{\w+\} )?(.+?) > ", line)               # an answer: said by the captain
         if m:
             out.append(m[1].strip().rstrip(".") + ("" if m[1].strip()[-1] in "!?" else "."))
-        m = re.match(r"^\[[xf]_\w+\].*;([^;]+)$", line)
+        m = re.match(r"^\[[xfr]_\w+\].*;([^;]+)$", line)
         if m:
-            out.append(m[1].strip())
+            out += [t.strip() for t in m[1].split(" | ")]
     for n in ast.walk(ast.parse((ROOT / "companion" / "events.py").read_text(encoding="utf-8"))):
         if isinstance(n, ast.Constant) and isinstance(n.value, str) and re.fullmatch(r"[A-Z][^\n;<>]*\s[^\n;<>]*[.!?]", n.value):
             out.append(n.value)
+    out += [*notams.samples(), "I've got the real NOTAMs for LFPG."]
     return list(dict.fromkeys(out))
 
 
@@ -51,13 +54,13 @@ def main():
         d.plan = PLAN
     for x in texts():
         if "{" in x:
-            changing += [d.fill(x, {**d.words(), "what": "chest pain", "near": "LFPG", "until": f"{(len(changing) + 7 * i) % 24:02d}{5 * (len(changing) + i) % 60:02d}Z", "found": runway.NAMES[(len(changing) + i) % len(runway.NAMES)], "thing": items.NAMES[(len(changing) + i) % len(items.NAMES)]}) for i, d in enumerate(ds)]
+            changing += [d.fill(x, {**d.words(), **d.numbers({}), "what": "chest pain", "near": "LFPG", "until": f"{(len(changing) + 7 * i) % 24:02d}{5 * (len(changing) + i) % 60:02d}Z", "found": runway.NAMES[(len(changing) + i) % len(runway.NAMES)], "thing": items.NAMES[(len(changing) + i) % len(items.NAMES)]}) for i, d in enumerate(ds)]
         for s in re.split(r"(?<=[.!?])\s+", x):
             if "{" not in s:
                 fixed += voices.sentences(s)
     fixed = list(dict.fromkeys(fixed))
     more = [s for x in dict.fromkeys(changing) for s in voices.sentences(x) if s not in set(fixed)]
-    extra = [voices.number(n) for n in range(0, 1000)] + voices.NATO + "left right man woman year old hundred thousand point percent".split() + [f for v in events.FIRS.values() for f in v.split(",")] + items.NAMES + runway.NAMES
+    extra = [voices.number(n) for n in range(0, 1000)] + voices.NATO + "left right man woman year old hundred thousand point percent".split() + [f for v in events.FIRS.values() for f in v.split(",")] + items.NAMES + runway.NAMES + [v["name"] for k in places.load().values() for v in k]
     for lang in (voices.US, voices.GB):
         say[lang], votes = {}, collections.defaultdict(collections.Counter)
         for i, s in enumerate(fixed + more + extra):

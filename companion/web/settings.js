@@ -2,7 +2,7 @@
 const $ = (id) => document.getElementById(id), all = (q) => [...document.querySelectorAll(q)];
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 let S = null, held = null, notice = null, cat = "", page = 0, histKey = "", view = "setup";
-const goTo = (v) => { view = $("view-" + v) ? v : "setup"; };        // "program" of older versions is part of Setup now
+const goTo = (v) => { view = v === "services" ? "vehicles" : $("view-" + v) ? v : "setup"; };        // "services" was one page until 4.0.0
 goTo(location.hash.slice(1));
 window.addEventListener("hashchange", () => { goTo(location.hash.slice(1)); render(); });
 const LADDER = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 33, 40, 50, 66, 80, 100];
@@ -32,6 +32,9 @@ const lum = (h) => { const c = rgb(h).map((v) => (v /= 255) <= 0.03928 ? v / 12.
 const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 
 function preview(v, glass) {
+  const st = $("stage"), dot_ = st.querySelector(".p-icon"), peek = st.querySelector(".p-peek");                 // the pop-up as it comes in the simulator, in the same colours
+  st.classList.toggle("glass", glass);
+  dot_.style.background = rgba(v.icon_bg, v.icon_alpha); peek.style.backgroundColor = rgba(v.bg, v.alpha); peek.style.color = v.text;
   const p = $("prev"), card = p.querySelector(".p-card"), icon = p.querySelector(".p-icon"), idle = p.querySelector(".p-icon.idle"), box = p.querySelector(".p-box"), btn = p.querySelector(".p-btn"), half = v.grad_size / 2;
   card.style.background = v.grad ? `linear-gradient(${v.grad_dir}deg, ${rgba(v.bg, v.alpha)} ${50 - half}%, ${rgba(v.bg2, v.alpha)} ${50 + half}%)` : rgba(v.bg, v.alpha);
   card.style.color = v.text; card.style.borderColor = rgba(mix(v.box, v.text, 0.2), 0.6); card.classList.toggle("glass", glass);
@@ -62,19 +65,25 @@ function edit(k, v, done) {
 
 // ---------------------------------------------------------------- drawing
 const seg = (id, v) => all(`#${id} button`).forEach((b) => b.classList.toggle("on", b.dataset.v === v));
+const tick = (n, on) => { n.classList.toggle("on", !!on); n.setAttribute("aria-pressed", !!on); };
+const AWAY = [300, 400, 500, 625, 750, 950, 1200, 1500, 2000, 2500, 3000];
 const put = (n, v) => { if (document.activeElement !== n || n.type === "checkbox") { if (n.type === "checkbox") n.checked = !!v; else n.value = v; } };
 function render() {
-  all("nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
+  all("nav button").forEach((b) => { b.classList.toggle("on", b.dataset.view === view); b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false"); });
+  const R = S && S.resume;
+  $("resume").hidden = !R; $("despawn").disabled = !S || !S.loose;
   all("main > section").forEach((s) => { s.hidden = s.id !== "view-" + view; });
   $("dot").className = "dot" + (!S ? "" : S.connected ? " on" : " wait");
   $("sub").textContent = !S ? "The program is not running" : !S.connected ? "Waiting for the simulator" : S.airport ? `${S.water ? "On the water" : S.wild ? "Away from any airport" : `At ${S.airport.icao}`}${S.units.length ? `, ${S.units.length} vehicles out` : ""}` : "Connected, no airport nearby";
+  if (R) $("sub").textContent += R.crash ? `. The program stopped ${R.min < 1 ? "just now" : R.min < 90 ? R.min + " min ago" : Math.round(R.min / 60) + " h ago"} during: ${R.what}` : `. Can be brought back: ${R.what}`;
   document.querySelector("main").classList.toggle("off", !S);
   if (!S) return;
   const L = S.look, v = { ...L.v, ...(held || {}) }, c = S.config, P = S.program;
+  $("resume").title = R ? (R.how === "all" ? "Brings back: " : "Brings back only the event: ") + R.what : "";
   document.documentElement.dataset.theme = lum(v.bg) > 0.4 ? "light" : L.theme === "black" ? "black" : "dark";
   paint(v);
   seg("theme", L.theme);
-  put($("glass"), L.glass); put($("anim"), L.anim);
+  all("[data-fx]").forEach((n) => put(n, L[n.dataset.fx])); $("stage").classList.toggle("anim", !!L.anim);
   if (!render.size) { put($("scale"), L.scale); $("scaleV").textContent = L.scale + "%"; }
   $("coloursOf").textContent = "of " + L.theme[0].toUpperCase() + L.theme.slice(1);
   all("[data-k]").forEach((n) => { if (n.value !== v[n.dataset.k]) n.value = v[n.dataset.k]; });
@@ -88,11 +97,14 @@ function render() {
 
   garage(S.vehicles);
   voice(S.voice);
-  $("cars").hidden = $("sirensRow").hidden = !S.full;
+  $("sirensRow").hidden = !S.full;
+  seg("how", c.instant ? "1" : "0"); seg("flames", !c.flames ? "off" : c.air ? "air" : "ground");
+  $("awayRow").classList.toggle("dim", c.instant); $("away").disabled = c.instant;
+  if (!awayHeld) { $("away").value = AWAY.reduce((q, x, i) => Math.abs(x - c.away) < Math.abs(AWAY[q] - c.away) ? i : q, 0); $("away").nextElementSibling.textContent = c.away + " m"; }
   seg("livery", c.livery);
-  all("[data-c]").forEach((n) => put(n, c[n.dataset.c]));
-  all("[data-r]").forEach((n) => { if (n !== render.moving) n.value = c[n.dataset.r]; n.parentNode.querySelector("b").textContent = n.value + (n.dataset.r === "gap" ? "" : "%"); });
-  put(document.querySelector('[data-c="metar"]'), P.metar);
+  all("[data-c]").forEach((n) => n.tagName === "BUTTON" ? tick(n, c[n.dataset.c]) : put(n, c[n.dataset.c]));
+  all("[data-r]").forEach((n) => { if (n !== render.moving) n.value = c[n.dataset.r]; n.parentNode.querySelector("b").textContent = n.dataset.r === "gap" ? n.value + " m" : n.value === "0" ? "Off" : n.value + "%"; });
+  put(document.querySelector('[data-c="metar"]'), P.metar); put(document.querySelector('[data-c="hold_keys"]'), P.hold_keys);
   $("soundErr").hidden = !P.sound; $("soundErr").textContent = P.sound ? "No sound: " + P.sound : "";
 
   seg("rate", S.events.rate);
@@ -110,18 +122,16 @@ $("rateHint").textContent = (S.events.rate === "off" ? RATE.off : `A ${S.events.
   const key = S.events.history + "|" + cat + "|" + page;
   if (view === "history" && key !== histKey) { histKey = key; history_(); }
 
-  $("newVersion").hidden = !P.new;
+  $("newCard").hidden = !P.new;
   if (P.new && $("newVersion").dataset.v !== P.new) $("newVersion").innerHTML = ((v) => { $("newVersion").dataset.v = v; return `Version ${esc(P.new)} is available. <a href="https://github.com/Cityz-N/MSFS-Emergency/releases" target="_blank" rel="noopener">Get it on GitHub</a>`; })(P.new);
   all("[data-p]").forEach((n) => put(n, n.dataset.p === "with_sim" ? P.with_sim.on : P[n.dataset.p]));
-  $("withSimRow").hidden = !P.with_sim.available;
-  const a = S.aircraft, facts = [["Version", S.version], ["Simulator", S.connected ? "connected" : "not connected"], ["Aircraft", a ? a.type : "none yet"],
-    a && ["Doors and engines", a.profile ? (a.profile === "own" ? "from your GSX profile" : "from the GSX profile that came with the aircraft") : { "aircraft files": "from the aircraft's own files", simulator: "from the simulator" }[a.measured] || "typical figures for this type"],
-    ["Airport", S.wild ? "none, you are away from any airport" : S.airport ? `${S.airport.icao}, taxiways from ${S.airport.source}` : "none nearby"], S.full && ["GSX passengers", S.gsx ? "found" : "not found: this mod's own people are used"],
-    P.gatefinder && ["GateFinder", "linked"], P.known !== null && ["Airports to divert to", `${P.known} looked up so far`],
-    ["Stories", S.events.total]].filter(Boolean);
-  const h = facts.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join("");
-  if ($("facts").dataset.h !== h) { $("facts").dataset.h = h; $("facts").innerHTML = h; }
-  $("gsxTip").hidden = !(S.connected && S.full && S.gsx && a && !a.profile);
+  $("withSim").hidden = !P.with_sim.available;
+  $("surpriseRow").classList.toggle("dim", !c.strangers); document.querySelector("[data-c=surprise]").disabled = !c.strangers;
+  $("addr").textContent = location.origin + "/";
+  $("repeat").checked = S.events.repeat;
+  $("repeatNote").textContent = S.events.repeat ? "Now and then, in about 1 of 20 events, a story that you already had comes back. Never one of your last 10." : "A story only comes back after you have had all the others of its kind for that part of the flight.";
+  $("had").textContent = `You have had ${S.events.had} of ${S.events.total} stories.`; $("hadBar").style.width = 100 * S.events.had / S.events.total + "%";
+  trouble(); if (view === "positions") drawPositions();
   const n = S.notices.at(-1);
   if (n && notice !== null && n.t > notice && n.kind === "warn") toast(n.text);
   notice = n ? n.t : 0;
@@ -153,41 +163,85 @@ function flight(S) {
     S.events.cargo ? "Only stories that fit a freighter: the crew, the load, dangerous goods, animals, cold chain, doors." : "Stories with passengers and cabin crew, and all the others.");
   if (!flight.typed) put($("sbUser"), B.user || "");
   const kg = p && p.cargo_kg >= 1000 ? `${(p.cargo_kg / 1000).toFixed(1)} t` : p ? `${p.cargo_kg} kg` : "";
-  $("sbNote").textContent = B.busy ? "Loading..." : B.error ? B.error : p ? `${p.callsign ? p.callsign + ", " : ""}${p.origin} to ${p.dest}${p.alt ? " (alternate " + p.alt + ")" : ""}, ${p.type}, ` +
-    `${p.pax ? p.pax + " passengers" : "no passengers"}, ${kg} of cargo, FL${p.level}, ${Math.floor(p.minutes / 60)} h ${String(p.minutes % 60).padStart(2, "0")}.` +
-    (B.used ? " Used for the events." : " Not used now: it is not for where the aircraft is.") : B.user ? "" : S.program.gatefinder ? "Without SimBrief, the flight in GateFinder is used." : "Without SimBrief everything works too; the stories then just do not know your destination.";
+  const rows = p ? [["Flight", p.callsign || "without a number"], ["Route", `${p.origin} to ${p.dest}`], ["Alternate", p.alt || "none"], ["Aircraft", p.type], ["On board", `${p.pax ? p.pax + " passengers" : "no passengers"}, ${kg} of cargo`],
+    ["Cruise", `FL${p.level}, ${Math.floor(p.minutes / 60)} h ${String(p.minutes % 60).padStart(2, "0")}`]] : [];
+  fill("sbPlan", rows.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join(""));
+  $("sbUsed").textContent = B.busy ? "loading" : p ? (B.used ? "used for the events" : "not used now: it is not for where the aircraft is") : "";
+  $("sbErr").hidden = !B.error; $("sbErr").textContent = B.error || "";
+  $("sbNote").textContent = p ? "The stories know your route, alternate, passengers and cargo." : S.program.gatefinder ? "Without SimBrief, the flight in GateFinder is used." : "Without SimBrief everything works too. The stories then just do not know your destination.";
   $("sbLoad").disabled = !!B.busy;
 }
 
+const DESK = { acars: "They only write to you, like ACARS messages. Nobody reads them out.", urgent: "In the air they write, and call only in an emergency. On the ground they phone you.",
+  voice: "Every message is spoken: by satellite phone in the air, by phone on the ground." };
 function voice(V) {
-  $("voiceGet").hidden = V.there && !V.busy; $("voiceSet").hidden = !V.there || V.busy;
-  $("voiceLoad").disabled = $("voiceUse").disabled = V.busy; $("voiceHand").hidden = V.busy;
+  const there = V.there && !V.busy;
+  all("#voiceSet > :not(h2):not(#voiceNone)").forEach((n) => { n.hidden = !there; }); $("voiceNone").hidden = there; $("voiceOnRow").hidden = $("voiceAtcRow").hidden = !there; $("voiceVolRow").hidden = !there;
+  $("voiceLoad").hidden = there; $("voiceTest").hidden = $("voiceGone").hidden = !there; $("voiceHand").hidden = V.there || V.busy;
+  $("voiceLoad").disabled = $("voiceUse").disabled = V.busy;
   $("voiceLoad").textContent = V.busy ? `Working, ${V.part}%` : "Download voices";
-  $("voiceNote").textContent = V.busy ? "You can go on using everything else." : `${V.mb} MB to download, about ${Math.round(V.mb * 1.88 / 10) * 10} MB on the disk. While somebody speaks, it uses about 500 MB of memory.`;
-  put($("voiceOn"), V.on); put($("voiceAtc"), V.atc); seg("voiceMe", V.captain); seg("voiceCo", V.company);
+  const disk = Math.round(V.mb * 1.88 / 10) * 10;
+  $("voiceNote").textContent = V.busy ? "You can go on using everything else." : there ? `Installed, about ${disk} MB on the disk. Made on this PC by a computer voice, without internet or account. While somebody speaks, it uses about 500 MB of memory.` :
+    `Your crew and the services speak their messages to you, with a computer voice made on this PC. ${V.mb} MB to download, about ${disk} MB on the disk. No account.`;
+  put($("voiceOn"), V.on); put($("voiceAtc"), V.atc); seg("voiceMe", V.captain); seg("voiceCo", V.company); $("deskNote").textContent = DESK[V.company] || "";
   if (!voice.held) $("voiceVol").value = V.volume;
-  $("voiceVolV").textContent = $("voiceVol").value + "%"; $("voiceTest").disabled = !V.on;
+  $("voiceVolV").textContent = $("voiceVol").value === "0" ? "Off" : $("voiceVol").value + "%"; $("voiceTest").disabled = !V.on;
   $("voiceErr").hidden = !V.error; $("voiceErr").textContent = V.error;
 }
 
 function garage(G) {
-  $("garage").hidden = !G;
+  $("garage").hidden = $("extras").hidden = !G;
   if (!G) { $("remake").hidden = true; return; }
-  const ready = G.sims.filter((s) => s.base || s.gsx), made = G.sims.some((s) => s.made && !s.remake), any = G.sims.some((s) => s.made);
-  const rows = G.sims.flatMap((s) => [[`MSFS ${s.year}`, s.remake ? "extras of an older version: make them again" : s.made ? "extras are made" : "no extras yet"],
-    ["MSFS's own vehicles", s.base ? "found" : "not found: no stairs"], ["GSX", s.gsx ? "found" : "not found: no passengers in handcuffs"]]);
-  const h = rows.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join("") || "<dt>Simulator</dt><dd>MSFS was not found on this PC</dd>";
-  if ($("needs").dataset.h !== h) { $("needs").dataset.h = h; $("needs").innerHTML = h; }
-  const remake = G.sims.filter((s) => s.remake).map((s) => s.year);
+  const ready = G.sims.filter((s) => s.base || s.gsx), any = G.sims.some((s) => s.made);
+  fill("needs", G.sims.map((s) => {
+    const lack = [s.base ? "" : "MSFS's own vehicles", s.gsx ? "" : "GSX"].filter(Boolean).join(" and "), k = s.remake ? "bad" : "";
+    const hint = s.lacks ? ". Make them again for the new movements of the passengers" : s.motion ? `, ${s.motion} passengers with the new movements` : "";
+    return `<dt class="${k}">MSFS ${s.year}</dt><dd class="${k}">${k ? "\u2717 from an older version: make them again" : (s.made ? "made" : "not made yet") + (lack ? `, without ${lack}` : ", with GSX")}${hint}</dd>`;
+  }).join("") || '<dt class="bad">Simulator</dt><dd class="bad">\u2717 MSFS was not found on this PC</dd>');
+  const old = G.sims.filter((s) => s.remake).map((s) => s.year), lacks = old.length ? [] : G.sims.filter((s) => s.lacks).map((s) => s.year), remake = [...old, ...lacks];
   $("remake").hidden = !remake.length; $("remake").classList.toggle("busy", G.busy);
-  $("remakeHead").textContent = G.busy ? "Making the extras again" : "The vehicles are part of the download now";
-  $("remakeText").textContent = G.busy ? "Leave the simulator closed until this is done." : G.error || `The ones you made for MSFS ${remake.join(" and ")} are not used any more. ` + (S.connected ? "Close the simulator, then make the extras again" : "Make the extras again before you start the simulator") + ": that brings back the stairs and the airport fire truck, and frees about 500 MB.";
+  $("remakeHead").textContent = G.busy ? "Making the extras again" : lacks.length ? "New movements for the passengers" : "The vehicles are part of the download now";
+  $("remakeText").textContent = G.busy ? "Leave the simulator closed until this is done." : G.error || (lacks.length ? `Your extras for MSFS ${lacks.join(" and ")} still work, but they are from before the latest GSX passenger animations, including cuffed stair descents, police escorts and car entry. ` + (S.connected ? "Close the simulator, then make" : "Make") + " the extras again, once. It takes less than a minute." : "") || `The ones you made for MSFS ${remake.join(" and ")} are not used any more. ` + (S.connected ? "Close the simulator, then make the extras again" : "Make the extras again before you start the simulator") + ": that brings back the stairs and the airport fire truck, and frees about 500 MB.";
   $("remakeGo").textContent = G.busy ? `${G.part}%` : "Make them again"; $("remakeGo").disabled = G.busy || !ready.length;
   put($("full"), G.on);
   $("make").textContent = G.busy ? `Working, ${G.part}%` : any ? "Make them again" : "Make the extras";
   $("make").disabled = G.busy || !ready.length; $("unmake").hidden = !any || G.busy;
-  $("makeNote").textContent = G.busy ? "Leave the simulator closed until this is done." : made ? "Made. Start the simulator after making them." : "Takes less than a minute. Close the simulator first.";
+  $("makeNote").textContent = G.busy ? "Leave the simulator closed until this is done." : "Takes less than a minute. Close the simulator first.";
   $("makeErr").hidden = !G.error; $("makeErr").textContent = G.error;
+}
+
+const fill = (id, h) => { if ($(id).dataset.h !== h) { $(id).dataset.h = h; $(id).innerHTML = h; } };
+
+// ---------------------------------------------------------------- troubleshoot
+let U = null, checked = 0;                                       // the last answer of the check, and when
+async function check() {
+  if (check.busy) return;
+  check.busy = true;
+  try { U = await (await fetch("/api/setup")).json(); checked = Date.now(); } catch { U = null; }
+  check.busy = false;
+  trouble();
+}
+function trouble() {
+  if (!U || !S) return;
+  const P = S.program, a = S.aircraft, own = !S.who;
+  const rows = U.rows.map((r) => ({ ...r, what: r.year ? r.what.replace(/^MSFS [0-9]+: /, "").replace(/^./, (c) => c.toUpperCase()) : r.what }));
+  const both = rows.filter((r) => r.what === "Voices"), now = rows.filter((r) => !r.year && r.what !== "Voices"), broken = P.sound ? [{ ok: false, what: "Sound", text: P.sound }] : [];
+  now.push(...broken);
+  if (own) now.push({ ok: a ? true : null, what: "Aircraft", text: a ? a.type : "none yet" });
+  if (own && a) now.push({ ok: true, what: "Doors and engines", text: a.profile ? (a.profile === "own" ? "from your GSX profile" : "from the GSX profile that came with the aircraft") : { "aircraft files": "from the aircraft's own files", simulator: "from the simulator" }[a.measured] || "typical figures for this type" });
+  now.push({ ok: S.airport && !S.wild ? true : null, what: "Airport", text: S.wild ? "none, you are away from any airport" : S.airport ? `${S.airport.icao}, taxiways from ${S.airport.source}` : "none nearby" });
+  if (P.gatefinder) now.push({ ok: true, what: "GateFinder", text: "linked" });
+  if (P.known !== null) now.push({ ok: null, what: "Airports to divert to", text: `${P.known} looked up so far` });
+  both.push({ ok: true, what: "Version", text: S.version + (P.new ? `. ${P.new} is available` : "") }, { ok: null, what: "Stories", text: S.events.total });
+  const lines = (l) => l.map((r) => { const k = r.ok === false ? "bad" : ""; return `<i class="${r.ok ? "ok" : k}">${r.ok ? "\u2713" : k ? "\u2717" : "\u2013"}</i><b class="${k}">${esc(r.what)}</b><span class="${k}">${esc(r.text)}</span>`; }).join("");
+  const table = (l) => `<div class="state">${lines(l)}</div>`, years = [...new Set(rows.map((r) => r.year).filter(Boolean))];
+  fill("stIn", years.map((y) => `<h3>MSFS ${y}</h3>` + table(rows.filter((r) => r.year === y))).join("") + (years.length ? "<h3>For both</h3>" : "") + table(both));
+  fill("stNow", lines(now));
+  $("gsxTip").hidden = !(S.connected && S.full && S.gsx && own && a && !a.profile);
+  const n = rows.filter((r) => r.ok === false).length + broken.length;
+  $("live").classList.toggle("bad", n > 0); $("live").querySelector(".mark").textContent = n ? "!" : "\u2713";
+  $("sum").textContent = n ? `${n} thing${n > 1 ? "s need" : " needs"} your attention. Start with the first line marked with a cross` : "Everything needed is in place";
+  document.querySelector("nav [data-view=trouble]").classList.toggle("bad", n > 0); $("tsCount").hidden = !n; $("tsCount").textContent = n; $("tsSmall").textContent = n ? `${n} problem${n > 1 ? "s" : ""} found` : "live check, report";
 }
 
 async function history_() {
@@ -236,12 +290,27 @@ $("repCopy").addEventListener("click", () => navigator.clipboard.writeText(repor
 
 // ---------------------------------------------------------------- clicks
 const click = (id, f) => $(id).addEventListener("click", f);
-$("nav").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) { view = b.dataset.view; history.replaceState(null, "", "#" + view); scrollTo(0, 0); render(); } });
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) { view = b.dataset.view; history.replaceState(null, "", "#" + view); scrollTo(0, 0); render(); if (view === "trouble") check(); if (view === "positions") places(); } });
+all("nav button").forEach((b) => { b.title = b.querySelector("span").firstChild.textContent; b.setAttribute("aria-label", b.title); });
 click("theme", (e) => { if (e.target.dataset.v) act({ cmd: "look", theme: e.target.dataset.v }); });
 click("reset", () => act({ cmd: "look", reset: true }));
 $("scale").addEventListener("input", () => { render.size = true; $("scaleV").textContent = $("scale").value + "%"; });
 $("scale").addEventListener("change", () => act({ cmd: "look", scale: +$("scale").value }).then(() => { $("scale").blur(); render.size = false; }));
-for (const k of ["glass", "anim"]) $(k).addEventListener("change", () => act({ cmd: "look", [k]: $(k).checked }));
+all("[data-fx]").forEach((b) => b.addEventListener("change", () => act({ cmd: "look", [b.dataset.fx]: b.checked })));
+function play() {                                                // the pop-up comes as it would in the simulator; without animations it is simply there
+  const st = $("stage"); clearTimeout(play.t);
+  st.classList.remove("now"); st.classList.add("before");
+  play.t = setTimeout(() => { st.classList.remove("before"); st.classList.add("now"); }, 700);
+}
+click("play", play);
+click("how", (e) => { if (e.target.dataset.v) act({ cmd: "config", instant: e.target.dataset.v === "1" }); });
+click("flames", (e) => { const v = e.target.dataset.v; if (v) act({ cmd: "config", flames: v !== "off", air: v === "air" }); });
+let awayHeld = false;
+$("away").addEventListener("input", () => { awayHeld = true; $("away").nextElementSibling.textContent = AWAY[$("away").value] + " m"; });
+$("away").addEventListener("change", () => act({ cmd: "config", away: AWAY[$("away").value] }).then(() => setTimeout(() => { awayHeld = false; }, 200)));
+$("repeat").addEventListener("change", () => act({ cmd: "event", do: "repeat", on: $("repeat").checked }));
+click("resume", () => act({ cmd: "resume" })); click("despawn", () => { act({ cmd: "clear" }); toast("Everything is removed. Resume last events brings it back"); });
+click("addrCopy", () => navigator.clipboard.writeText($("addr").textContent).then(() => toast("Copied")));
 all("[data-k]").forEach((n) => { n.addEventListener("input", () => edit(n.dataset.k, n.value)); n.addEventListener("change", () => edit(n.dataset.k, n.value, true)); });
 all("[data-n]").forEach((n) => {
   const val = () => n.dataset.n.startsWith("grad") ? +n.value : n.value / 100;
@@ -249,7 +318,7 @@ all("[data-n]").forEach((n) => {
 });
 $("grad").addEventListener("change", () => edit("grad", $("grad").checked, true));
 click("livery", (e) => { if (e.target.dataset.v !== undefined) act({ cmd: "config", livery: e.target.dataset.v }); });
-all("[data-c]").forEach((n) => n.addEventListener("change", () => act({ cmd: "config", [n.dataset.c]: n.checked })));
+all("[data-c]").forEach((n) => n.tagName === "BUTTON" ? n.addEventListener("click", () => act({ cmd: "config", [n.dataset.c]: !S.config[n.dataset.c] })) : n.addEventListener("change", () => act({ cmd: "config", [n.dataset.c]: n.checked })));
 all("[data-r]").forEach((n) => {
   n.addEventListener("input", () => { render.moving = n; render(); });
   n.addEventListener("change", () => act({ cmd: "config", [n.dataset.r]: +n.value }).then(() => setTimeout(() => { render.moving = null; }, 200)));
@@ -264,17 +333,7 @@ $("voiceOn").addEventListener("change", () => say({ on: $("voiceOn").checked }))
 $("voiceVol").addEventListener("input", () => { voice.held = true; $("voiceVolV").textContent = $("voiceVol").value + "%"; });
 $("voiceVol").addEventListener("change", () => say({ volume: +$("voiceVol").value }).then(() => { voice.held = false; }));
 click("max3", (e) => { const v = e.target.dataset.v; if (v) act({ cmd: "event", do: "limit", n: v === "any" ? null : +v }); });
-click("check", async () => {
-  $("check").disabled = true;
-  try {
-    const r = await (await fetch("/api/setup")).json(), bad = r.rows.filter((x) => x.ok === false).length;
-    $("checks").innerHTML = r.rows.map((x) => `<li class="${x.ok ? "ok" : x.ok === null ? "meh" : "no"}"><b>${esc(x.what)}</b> <span>${esc(x.text)}</span></li>`).join("") + `<li class="sum">${bad ? "Start with the first line marked with a cross." : "Everything needed is in place."}</li>`;
-    $("checks").hidden = $("papers").hidden = $("papersNote").hidden = false;
-    click.report = r.report;
-  } catch { toast("The program is not running"); }
-  $("check").disabled = false;
-});
-click("papers", () => navigator.clipboard.writeText(click.report).then(() => toast("Copied")));
+click("papers", async () => { await check(); if (U) navigator.clipboard.writeText(U.report).then(() => toast("Copied")); else toast("The program is not running"); });
 for (const id of ["make", "remakeGo"]) click(id, () => act({ cmd: "vehicles", do: "make" }));
 click("unmake", () => { if (confirm("Remove the extras from the Community folder? They can be made again.")) act({ cmd: "vehicles", do: "remove" }); });
 click("flight", (e) => { if (e.target.dataset.v) act({ cmd: "event", do: "flight", flight: e.target.dataset.v }); });
@@ -284,7 +343,7 @@ click("sbLoad", sbSave);
 $("sbUser").addEventListener("keydown", (e) => { if (e.key === "Enter") sbSave(); });
 click("offPh", (e) => { const k = e.target.closest("[data-ph]")?.dataset.ph, o = S.events.off_phases || ""; if (k) act({ cmd: "event", do: "pick", phases: o.includes(k) ? o.replace(k, "") : o + k }); });
 click("offCat", (e) => { const k = e.target.closest("[data-ct]")?.dataset.ct, o = S.events.off_cats || []; if (k) act({ cmd: "event", do: "pick", cats: o.includes(k) ? o.filter((x) => x !== k) : [...o, k] }); });
-click("offSev", (e) => { const k = +e.target.closest("[data-sv]")?.dataset.sv, o = S.events.off_sev || []; if (!k) return; if (!o.includes(k) && o.length > 1) return toast("One of them stays on"); act({ cmd: "event", do: "pick", sev: o.includes(k) ? o.filter((x) => x !== k) : [...o, k] }); });
+click("offSev", (e) => { const k = +e.target.closest("[data-sv]")?.dataset.sv, o = S.events.off_sev || []; if (!k) return; act({ cmd: "event", do: "pick", sev: o.includes(k) ? o.filter((x) => x !== k) : [...o, k] }); });
 click("offNone", () => act({ cmd: "event", do: "pick", phases: "", cats: [], sev: [] }));
 click("rate", (e) => { if (e.target.dataset.v && e.target.dataset.v !== "custom") act({ cmd: "event", do: "rate", rate: e.target.dataset.v }); });
 let pctHeld = false;
@@ -295,7 +354,162 @@ click("newer", () => { page--; render(); });
 click("older", () => { page++; render(); });
 click("forget", () => { if (confirm("Clear the whole event history? This cannot be undone.")) act({ cmd: "event", do: "forget" }); });
 all("[data-p]").forEach((n) => n.addEventListener("change", () => act({ cmd: "program", [n.dataset.p]: n.checked })));
-click("panelReset", () => { act({ cmd: "program", panel_reset: true }); toast("The icon goes back to the left side of the screen"); });
+all("[data-reset]").forEach((b) => b.addEventListener("click", () => { act({ cmd: "program", panel_reset: true }); toast("The icon goes back to the left side of the screen"); }));
 
-poll();
-setInterval(() => { if (!document.hidden) poll(); }, 1500);
+// ---------------------------------------------------------------- asset positions: metres outwards and behind the nose. What is moved on one side moves on the other
+const KINDS = {
+  door: { name: "Doors", max: 3, text: "The door itself. Its slide, the stairs and everybody who goes in or out move along, so start here.", rows: ["f", "r", "h"] },
+  slide: { name: "Slides", max: 8, text: "The evacuation slides, one for each passenger door. Those that are out move at once.", rows: ["f", "r", "h"] },
+  stairs: { name: "Stairs", max: 2.5, text: "Where the stairs stand at the door, the same at each door. Those that are there move at once.", rows: ["f", "d", "h"] },
+  fire: { name: "Fire and smoke", max: 8, text: "Where flames and smoke come out, and what the water is aimed at.", rows: ["f", "r", "h"], show: "Light it" },
+  leak: { name: "Fuel leaks", max: 8, text: "Where the fuel comes out and the puddle grows.", rows: ["f", "r"], show: "Let it leak" } };
+const WORD = { f: "Forward", y: "Behind the nose", r: "Outwards", d: "Gap to the door", h: "Height" }, POINT = { slide: "Slide", stairs: "Stairs", fire: "Fire and smoke", leak: "Fuel leak" };
+const num = (v) => (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v).toFixed(1) + " m";
+let G = null, kind = "door", item = "", adding = false, pull = null, had = null;
+async function places() {
+  if (pull || places.busy) return;
+  places.busy = true;
+  try { const q = await (await fetch("/api/places")).json(); if (!pull) G = q; } catch { G = null; }
+  places.busy = false;
+  if (G && had) { const n = G.doors.list.find((d) => !had.includes(d.id)); if (n) { item = n.id; had = null; } }
+  drawPositions();
+}
+const send = (q) => act(q).then(() => { setTimeout(places, 120); setTimeout(places, 500); });
+const shut = (d) => d.deck !== "cargo" && d.slide === false, sides = (d) => (d.side === "both" ? 2 : 1);
+function doorName(d) {
+  const row = G.doors.list.filter((x) => x.deck === d.deck), n = row.indexOf(d), s = d.side === "both" ? "s" : "";
+  return d.deck === "upper" ? `Upper deck ${n + 1}` : d.deck === "cargo" ? `Cargo door ${n + 1}` : n === 0 ? "Front door" + s : n === row.length - 1 ? "Rear door" + s : `Door${s} ${n + 1}`;
+}
+// {id: {name, x: metres outwards before it was moved, y: behind the nose, side, m: {f, r, d, h} moved by}}
+function items() {
+  const w = G.width / 2, k = G.span / 40, D = G.doors.list, out = {};
+  if (kind === "door") for (const d of D) out[d.id] = { name: doorName(d), x: w, y: d.at + (d.added ? 0 : d.f), side: d.side, m: { f: d.f, r: d.r, h: d.h }, d };
+  if (kind === "slide") {
+    out.all = { name: "All slides", x: null, side: "both", m: G.slides.all || {} };
+    for (const d of D) if (d.deck !== "cargo" && d.slide !== null) out[d.id] = { name: doorName(d).replace(/ doors?/, ""), x: w + d.r + k, y: d.at, side: d.side, m: G.slides[d.id] || {}, d };
+  }
+  if (kind === "stairs") { const d = D.find((x) => x.deck === "main" && x.side !== "right"); if (d) out.all = { name: "Stairs", x: w + d.r + 2 * k, y: d.at, side: "left", m: G.stairs }; }
+  if (kind === "fire" || kind === "leak") for (const [key, id, name, y, x] of G.places) if ((id === "leak") === (kind === "leak")) out[id] = { name, x, y, side: "both", m: G.spots[id] || {}, key };
+  return out;
+}
+const moved = (m) => Object.values(m).some((v) => Math.abs(v) > 0.04);
+const dot = (square, x, y, k) => (square ? `<rect class="dot2" x="${x - 0.8 * k}" y="${y - 0.8 * k}" width="${1.6 * k}" height="${1.6 * k}" rx="${0.3 * k}"/>` : `<circle class="dot2" cx="${x}" cy="${y}" r="${0.8 * k}"/>`) + `<circle class="ring" cx="${x}" cy="${y}" r="${1.35 * k}"/>`;
+function plan(I) {
+  const k = Math.max(G.span, G.length) / 40, w = G.span + 6 * k;
+  $("plan").setAttribute("viewBox", `${-w / 2} ${-2 * k} ${w} ${G.length + 4 * k}`); $("plan").style.setProperty("--k", k);
+  let h = [...G.hull.keys()].reverse().map((i) => `<polygon class="${i > 2 ? "pod" : "hull"}" points="${G.hull[i].map(([f, r]) => `${r},${G.nose - f}`).join(" ")}"/>`).join("");
+  const plus = pull ? pull.d : { f: 0, r: 0 }, every = kind === "slide" ? I.all.m : {};
+  for (const [i, q] of Object.entries(I)) {
+    if (q.x === null) continue;
+    const on = i === item || kind === "slide" && item === "all", f = (q.m.f || 0) + (every.f || 0) + (on ? plus.f : 0), out = (q.m.r || 0) + (q.m.d || 0) + (every.r || 0) + (on ? plus.r : 0), mid = q.x < 0.5;
+    const added = q.d && q.d.added && kind === "door", up = added ? plus.f * on : f;                 // an added one is drawn where it is
+    for (const s of mid ? [1] : q.side === "left" ? [-1] : q.side === "right" ? [1] : [-1, 1]) {
+      const x = s * (q.x + out), y = q.y - up;
+      if (Math.abs(up) + Math.abs(out) > 0.05) h += `<circle class="was" cx="${s * q.x}" cy="${q.y}" r="${0.8 * k}"/>`;
+      h += `<g class="at${on ? " on" : ""}${q.d && shut(q.d) ? " shut" : added ? " new" : moved(q.m) ? " moved" : ""}${q.d && q.d.deck === "cargo" ? " cargo" : ""}" data-item="${esc(i)}" data-side="${s}" tabindex="0" role="button" aria-label="${esc(q.name)}${mid ? "" : s < 0 ? ", left" : ", right"}"><circle class="hit" cx="${x}" cy="${y}" r="${1.7 * k}"/>${dot(q.d && q.d.deck === "cargo", x, y, k)}</g>`;
+    }
+  }
+  const at = document.activeElement && document.activeElement.closest && document.activeElement.closest("#plan g.at"), key = at && [at.dataset.item, at.dataset.side];
+  if (plan.h === h) return;
+  plan.h = h; $("plan").innerHTML = h;
+  if (key) { const n = all("#plan g.at").find((x) => x.dataset.item === key[0] && x.dataset.side === key[1]); if (n) n.focus(); }
+}
+function legend() {
+  const d = kind === "door", sign = (c) => `<svg viewBox="-1.6 -1.6 3.2 3.2" aria-hidden="true">${c === "was" ? '<circle class="was" r=".8"/>' : `<g class="at ${c}">${dot(c.includes("cargo"), 0, 0, 1)}</g>`}</svg>`;
+  const rows = (d ? [[G.has_slides ? "Door with slide" : "Door", ""], ["Cargo door", "cargo"], ["Door without slide", "shut"], ["Added cargo door", "new cargo"], ["Added door", "new"], ["Moved cargo door", "moved cargo"], ["Moved door", "moved"]] :
+    [[POINT[kind], ""], ...(kind === "slide" ? [["No slide", "shut"]] : []), ["Moved", "moved"]]).concat([["Selected", "on"], ["Where it was", "was"]]);
+  fill("legend", rows.map(([t, c]) => `<li>${sign(c)}${t}</li>`).join(""));
+  $("planNote").textContent = [(d || kind === "slide") && "Above the wing there is no room for a slide.", kind === "stairs" && "Drawn at the first door.", KINDS[kind].rows.includes("h") && "Height can only be changed with the buttons."].filter(Boolean).join(" ");
+}
+function drawPositions() {
+  const why = !G || !S ? "The program is not running." : S.who ? `Your orders go to ${S.who.name} now. Choose your own aircraft on the panel's map first.` : !G.ready ? "Load a flight first. Then your aircraft appears here, seen from above." : "";
+  $("posOff").hidden = !why; $("posOff").textContent = why;
+  all("#view-positions > :not(#posOff)").forEach((n) => { n.hidden = !!why; });
+  if (why) return;
+  const K = KINDS[kind], I = items(); if (!I[item]) item = Object.keys(I)[0] || "";
+  $("posPlane").textContent = G.type;
+  fill("posKinds", Object.entries(KINDS).map(([k, x]) => `<button data-kind="${k}" class="${k === kind ? "on" : ""}">${x.name}</button>`).join(""));
+  fill("posKept", G.kept.map(([t, w]) => `<div class="kept"><span class="grow"><b>${esc(t)}</b>${t === G.type ? " now" : ""}<small>${w.join(", ")}</small></span><span class="acts"><button class="delete" data-drop="${esc(t)}">Remove</button></span></div>`).join("") || '<p class="muted">Nothing was moved yet.</p>');
+  const q = I[item], isDoor = kind === "door", d = isDoor && q ? q.d : null, none = !q || kind === "slide" && !G.has_slides;
+  $("posText").textContent = none ? kind === "slide" ? "This aircraft has no slides." : "There is nothing to move here on this aircraft." : d && d.deck === "cargo" ? "Smoke from the hold comes out here while the door is open, and the firefighters go to the hold here. It has no slide." : K.text;
+  $("posItems").hidden = none || Object.keys(I).length < 2; $("doorBox").hidden = !isDoor; $("posRows").hidden = $("posBack").hidden = none; $("posShow").hidden = none || !K.show;
+  legend();
+  if (none) { $("posName").textContent = K.name; $("posHint").textContent = ""; return plan(kind === "slide" ? { all: I.all } : {}); }
+  const mid = q.x !== null && q.x < 0.5, plus = pull ? pull.d : { f: 0, r: 0 };
+  $("posName").innerHTML = esc(q.name) + (mid || kind === "stairs" ? "" : ` <span class="muted">${q.side === "both" ? "both sides move together" : `on the ${q.side} only`}</span>`);
+  fill("posItems", Object.entries(I).map(([i, x]) => `<button data-pick="${esc(i)}" class="${i === item ? "on" : ""}">${esc(x.name)}${!(x.d && x.d.added && isDoor) && moved(x.m) ? ", moved" : ""}</button>`).join(""));
+  if (d) {
+    const D = G.doors, cargo = D.list.filter((x) => x.deck === "cargo").reduce((n, x) => n + sides(x), 0);
+    $("doorCount").textContent = `${D.count} of at most ${D.most} doors, ${D.slides} with a slide. Cargo doors: ${cargo} of at most ${D.holds}.`;
+    all("[data-deck]").forEach((x) => { x.disabled = x.dataset.deck === "cargo" ? cargo >= D.holds : D.count > D.most - 2; });
+    $("doorAdd").disabled = D.count > D.most - 2 && cargo >= D.holds; $("doorAdd").textContent = adding ? "Cancel" : "Add doors"; $("doorKinds").hidden = !adding;
+    $("doorDrop").disabled = d.deck !== "cargo" && D.list.filter((x) => x.deck !== "cargo").length < 2; $("doorDrop").textContent = d.side === "both" ? "Remove these doors" : "Remove this door"; $("doorOwn").disabled = !D.changed;
+  }
+  fill("posRows", (d && d.added ? ["y", "r", "h"] : K.rows).map((a) => {
+    const v = a === "y" ? d.at - plus.f : (q.m[a] || 0) + (a === "f" ? plus.f : a === "h" ? 0 : plus.r), w = mid && a === "r" ? "To the right" : WORD[a];
+    return `<div class="row"><span class="grow">${w}</span><div class="stepper"><button data-by="${a}:-1" aria-label="${w}, less">\u2212</button><b class="${a !== "y" && Math.abs(v) > 0.04 ? "moved" : ""}">${a === "y" ? v.toFixed(1) + " m" : num(v)}</b><button data-by="${a}:1" aria-label="${w}, more">+</button></div></div>`;
+  }).join("") + (d && (d.deck !== "cargo" || d.added) ? `<div class="row"><span class="grow">Side</span><div class="seg slim">${[["left", "Left"], ["both", "Both"], ["right", "Right"]].map(([v, t]) => `<button data-side-is="${v}" class="${v === d.side ? "on" : ""}">${t}</button>`).join("")}</div></div>` : ""));
+  const f = q.key && G.fires[q.key], lit = f && !f.out;
+  $("posBack").disabled = !moved(d && d.added ? { r: d.r, h: d.h } : q.m); $("posShow").textContent = lit ? "Take it away again" : K.show || "";
+  $("posHint").textContent = q.d && shut(q.d) && (isDoor || kind === "slide") ? "Above the wing: no slide here, so it stays shut in an evacuation." :
+    d && d.deck === "cargo" ? (d.added ? "If your aircraft never tells the program when this door is open, it counts as open while you stand with the engines off." : "The simulator tells the program when this one is open.") :
+    K.show ? lit ? "It is out there now and follows every click." : "The first button shows it in the simulator while you move it. Only on the ground." : "";
+  plan(I);
+}
+// by: {f, r, h}, metres; r: outwards, for the stairs the gap to the door
+function shove(by) {
+  const q = items()[item]; if (!q) return;
+  if (kind === "door") send({ cmd: "doors", do: "move", id: item, ...by });
+  else if (kind === "slide") send({ cmd: "slide", door: item, ...by });
+  else if (kind === "stairs") send({ cmd: "tune", f: by.f || 0, d: by.r || 0, h: by.h || 0 });
+  else send({ cmd: "spot", target: q.key, ...by });
+}
+const where = (e) => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($("plan").getScreenCTM().inverse()); return [p.x, p.y]; };
+$("plan").addEventListener("pointerdown", (e) => {
+  const g = e.target.closest("g.at"); if (!g) return;
+  if (!(kind === "slide" && item === "all")) item = g.dataset.item;
+  pull = { at: where(e), side: +g.dataset.side, d: { f: 0, r: 0 } }; $("plan").setPointerCapture(e.pointerId); drawPositions();
+});
+$("plan").addEventListener("pointermove", (e) => {
+  if (!pull) return;
+  const [x, y] = where(e), q = items()[item], max = KINDS[kind].max, fix = (v, was) => Math.round((Math.max(-max, Math.min(max, was + v)) - was) * 10) / 10;
+  pull.d = { f: q.d && q.d.added && kind === "door" ? Math.round((pull.at[1] - y) * 10) / 10 : fix(pull.at[1] - y, q.m.f || 0), r: fix((x - pull.at[0]) * pull.side, q.m.r || q.m.d || 0) }; drawPositions();
+});
+["pointerup", "pointercancel"].forEach((k) => $("plan").addEventListener(k, () => {
+  if (!pull) return;
+  const d = pull.d; pull = null;
+  if (k === "pointerup" && (d.f || d.r)) shove(d); else drawPositions();
+}));
+$("plan").addEventListener("keydown", (e) => {
+  const g = e.target.closest("g.at"), by = { ArrowUp: ["f", 0.1], ArrowDown: ["f", -0.1], ArrowRight: ["r", 0.1], ArrowLeft: ["r", -0.1] }[e.key];
+  if (!g || !by && e.key !== "Enter" && e.key !== " ") return;
+  e.preventDefault(); item = g.dataset.item;
+  if (by) shove({ [by[0]]: by[1] * (by[0] === "r" ? +g.dataset.side : 1) });
+  drawPositions();
+});
+$("view-positions").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b || !G) return;
+  const t = b.dataset, q = items()[item];
+  if (t.kind) { kind = t.kind; item = ""; adding = false; return drawPositions(); }
+  if (t.pick) { item = t.pick; return drawPositions(); }
+  if (b.id === "doorAdd") { adding = !adding; return drawPositions(); }
+  if (t.deck) { had = G.doors.list.map((d) => d.id); adding = false; toast(t.deck === "cargo" ? "Added on the right. Now pull it to its place" : "Added on both sides. Now pull them to their place"); return send({ cmd: "doors", do: "add", deck: t.deck }); }
+  if (b.id === "doorDrop") return send({ cmd: "doors", do: "drop", id: item });
+  if (b.id === "doorOwn") return send({ cmd: "doors", do: "back" });
+  if (t.sideIs) return send({ cmd: "doors", do: "side", id: item, side: t.sideIs });
+  if (t.by) { const [a, n] = t.by.split(":"), v = 0.1 * n; return shove(a === "y" ? { f: -v } : { [a === "d" ? "r" : a]: v }); }
+  if (b.id === "posBack") return send(kind === "door" ? { cmd: "doors", do: "back", id: item } : kind === "slide" ? { cmd: "slide", door: item, back: true } : kind === "stairs" ? { cmd: "tune", f: -q.m.f, d: -q.m.d, h: -q.m.h } : { cmd: "spot", target: q.key, back: true });
+  if (b.id === "posShow") { const f = G.fires[q.key]; return send({ cmd: "fire", target: q.key, on: !(f && !f.out) }); }
+  if (t.drop && confirm(`Forget what was moved on the ${t.drop}?`)) send({ cmd: "kept", type: t.drop });
+});
+
+poll(); check(); if (view === "positions") places();
+let beat = 0;
+setInterval(() => {
+  if (document.hidden) return;
+  beat++;
+  if (beat % 3 === 0) poll();
+  if (view === "trouble" ? beat % 8 === 0 : beat % 120 === 0) check();
+  if (view === "positions" && beat % 6 === 0) places();
+  const s = Math.round((Date.now() - checked) / 1000); $("ago").textContent = !U ? "never: the program is not running" : s < 1 ? "just now" : s + " s ago";
+}, 500);

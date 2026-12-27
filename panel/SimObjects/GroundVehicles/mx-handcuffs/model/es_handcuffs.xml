@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{d93be333-7d61-5ec4-82e8-9796bf9d6a67}">
+	<LODS>
+		<LOD minSize="4" ModelFile="es_handcuffs_LOD0.gltf"></LOD>
+		<LOD minSize="0.4" ModelFile="es_handcuffs_LOD1.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+	</Behaviors>
+</ModelInfo>

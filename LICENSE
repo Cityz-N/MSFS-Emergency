@@ -1,21 +1,61 @@
-MIT License
+MSFS Emergency License: free to use and share, not for sale
 
-Copyright (c) 2026 Cityz-N
+Copyright (c) 2026 Cityz-N. All rights reserved, except for what is allowed below.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+"The Mod" means MSFS Emergency: its program, source code, models, textures,
+animations, sounds, stories, texts and pictures, whole or in part, changed or
+unchanged. It does not include the parts by others named in section 4.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. YOU MAY, FREE OF CHARGE
+   - use the Mod,
+   - copy it, and share it with others for free,
+   - change it, and share your changed version for free,
+   - use its source code and other parts of it in your own projects, as long as
+     those are free as well,
+   - show it in pictures, videos and live streams, also if you earn money with
+     those.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. YOU MAY NOT
+   - sell, rent or license the Mod for money or anything else of value,
+   - include it in, or deliver it with, anything that has to be paid for, such
+     as a paid add-on, a paid pack, a paid installer or a paid service,
+   - make a payment, donation, subscription or membership a condition for
+     getting it, for getting it earlier, or for getting more of it.
+   This holds for the whole Mod and for any part of it, such as a single
+   vehicle, person, sound or story, and also for changed versions.
+
+   A website may offer the Mod if everybody can download it there for free. It
+   may show advertising, and may offer paid memberships for faster downloads.
+
+3. IF YOU SHARE IT
+   Keep this license and the credits with every copy, name Cityz-N as the
+   author of the original, and say what you have changed. Changed versions, and
+   the parts of the Mod in your own projects, stay under this same license. What
+   you have made yourself is yours.
+
+4. PARTS BY OTHERS
+   These keep their own licenses. This license does not add to them, restrict
+   them or replace them:
+   - Seven vehicles are based on the "Generic civil service vehicles pack" by
+     Comrade1280: CC BY 4.0
+   - The people are made from the Microsoft Rocketbox avatars,
+     Copyright (c) 2020 Microsoft: MIT License
+   - The Selawik font by Microsoft: SIL Open Font License 1.1
+   - Siren, engine, water and radio recordings by Joseph Sardin,
+     BigSoundBank: CC0
+   - The voices: Kokoro-82M by hexgrad, Apache License 2.0, and the libraries
+     that come with the programs, each under its own license
+
+5. OTHER USES, AND LATER VERSIONS
+   Anything that is not allowed above needs the written permission of Cityz-N.
+   Whoever breaks these terms loses the rights given here. Later versions of the
+   Mod may come with a different license. A copy keeps the one it came with.
+
+6. NO WARRANTY
+   THE MOD IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+   FROM, OUT OF OR IN CONNECTION WITH THE MOD OR THE USE OF IT.
+   For flight simulation only.

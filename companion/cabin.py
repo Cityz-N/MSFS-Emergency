@@ -6,6 +6,8 @@ the skin: nothing of it can show outside. A cabin that is too narrow stays empty
 from __future__ import annotations
 
 from people import Obj, Person
+import apron_pickup
+import motion
 
 NARROW, WIDE = 2.6, 4.7             # metres: from here on there is room for people to stand and lie in the aisle; and there are two aisles
 TARGET = 2.6                        # metres from the door to whoever lies there, or what burns
@@ -18,10 +20,11 @@ class Scene:
     def __init__(self, e, side, way, m=None):
         self.e, self.m, self.s, self.way = e, m, side, way
         self.f, self.r, self.sill, _ = e.craft.way_out(way)
-        self.d = 1 if way == "rear" else -1                     # from the door into the cabin: ahead or aft
+        self.d = 1 if way in ("rear", "rear_r") else -1                     # from the door into the cabin: ahead or aft
         self.aisle = 1.2 * side if e.craft.width > WIDE else 0.0
         self.mates, self.guests, self.lying, self.things, self.gone = [], [], [], [], None
         self.item = None
+        self.securing = None
 
     # ------------------------------------------------ places
     @property
@@ -67,7 +70,7 @@ class Scene:
         else:
             for i in range(n):
                 k = e.pick_guest(m)
-                own = next((g for g in e.gsx if g["title"].split("_Passenger_")[-1] == k["title"].split()[-1]), k) if m["cuffs"] else k          # not in handcuffs yet
+                own = next((g for g in e.gsx if g["title"].split("_Passenger_")[-1] == k["title"].split()[-1]), k) if m["cuffs"] and not k.get("secure") else k          # not in handcuffs yet
                 last = 2.2 + 0.8 * i
                 p = self.person(own, last)
                 p.later = k
@@ -99,7 +102,10 @@ class Scene:
         if m["who"] in ("medic", "fire"):
             after(2.5, lambda: self.put("MX Medical Bag", 1.85, 180, aside=0.28) if m["who"] == "medic" else None)
         elif m["who"] == "police" and m["cuffs"]:
-            after(long * 0.5, self.cuff)
+            if self.guests and self.guests[0].kind.get("secure"):
+                after(3.,lambda: self.start_restraint(0))
+            else:
+                after(long * 0.5, self.cuff)
         elif m["who"] == "board":
             first, second = m["people"][0], m["last"]
             jet = THROUGH if self.way == "jetway" else 0.0
@@ -110,6 +116,8 @@ class Scene:
                 j = e.effect("MX Smoke Powder", (x, y), self.into, h + 0.75, 26.0)
                 j.pitch = 28.0
                 self.things.append(j)
+                after(1.5,lambda:(setattr(j,"state",0.),setattr(first,"stand",0.)))
+                after(2.2,lambda:(setattr(j,"state",26.),setattr(first,"stand",3.)))
                 after(4.0, lambda: (setattr(j, "dead", True), setattr(first, "stand", 0.0)))
 
             def swap():                                 # the other one takes it along
@@ -118,6 +126,41 @@ class Scene:
             after(jet + 5.0, spray)
             if m["item"]:
                 after(max(jet + 11.0, long * 0.6 + 2.0), swap)
+
+    def start_restraint(self,i):
+        officer = self.m["people"][0]
+        along = 2.2+.8*i
+        path = [] if not i else [self.spot(along-.8,.58)]
+        officer.go([*path,self.spot(along-.69)])
+        officer.face = self.into
+        self.securing = (i,officer,0.)
+        self.m["stage"] = "Applying handcuffs"
+
+    def secure_tick(self,dt):
+        i,m,t = self.securing
+        if m.way or m.wait>0:
+            return
+        p = self.guests[i]
+        t += dt
+        p.directed = m.directed = True
+        apron_pickup.turn(p,self.into,dt)
+        u = max(0.,min(1.,(t-1.)/2.5))
+        p.obj.frame = motion.sample(p.kind["secure"],u)
+        m.obj.state = 5+.4*u
+        if u>=.61 and not getattr(p,"cuffs",None):
+            frame = p.obj.frame
+            apron_pickup.bind(p)
+            p.obj.frame = frame
+        self.securing = i,m,t
+        if u>=1:
+            m.directed = p.directed = False
+            self.securing = None
+            if i+1<len(self.guests):
+                self.start_restraint(i+1)
+            else:
+                if i:
+                    m.go([self.spot(2.2+.8*i-.7,.58),self.spot(1.5,.58),self.spot(1.5)])
+                self.m["stage"] = "Passengers in handcuffs"
 
     def cuff(self):
         for i, p in enumerate(self.guests):
@@ -162,6 +205,9 @@ class Scene:
         """They are done. The cabin crew goes back to work."""
         for o in self.things:
             o.dead = True
+        self.securing = None
+        for p in self.guests:
+            p.directed = False
         self.gone = 0.0
         for i, p in enumerate(self.mates + self.guests):
             if now:
@@ -172,12 +218,15 @@ class Scene:
         self.mates, self.guests = self.mates + self.guests, []
 
     def tick(self, dt):
+        if self.securing and self.gone is None:
+            self.secure_tick(dt)
         for p in self.mates + self.guests:
             p.tick(dt)
         self.mates, self.things = [p for p in self.mates if not p.obj.dead], [o for o in self.things if not o.dead]
 
     def objects(self):
-        return self.things + [p.obj for p in self.mates + self.guests]
+        people = self.mates + self.guests
+        return self.things + [p.obj for p in people] + [o for p in people for o in apron_pickup.handcuffs(p)]
 
 
 class Cabin:

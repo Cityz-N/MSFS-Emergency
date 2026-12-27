@@ -81,6 +81,23 @@ class Wet:
             p.obj.dead = True
         self.all = self.all[-most:]
 
+    def pour(self, at, size, dt):
+        """Water or foam lands around a fire (user, 2026-12-26): the ground there gets wet, wider than the fire. Called for as long as it does."""
+        if {"rain", "snow", "ice"} & set(self.e.ac.get("weather") or ()):
+            return
+        across = self.e.water.get("wet")
+        near = [p for p in self.all if getattr(p, "poured", None) and geo.dist(p.poured, at) < 4.0]
+        if not near and across:
+            self.frame = self.e.frame
+            turn = random.Random(round(at[0]) * 7919 + round(at[1])).uniform(0, 360)
+            for kind, wide, late, off in (("Damp", size * 3.0 + 6.0, 4.0, 1.2), ("Wet", size * 2.0 + 3.5, 0.0, 0.0)):
+                p = Patch(self.e.effect(f"ES {kind} Ground {across}", geo.step(at, turn, off), turn, 0.05), min(1.0, wide / across), late)
+                p.poured = at
+                self.all.append(p)
+                near.append(p)
+        for p in near:
+            p.soaked, p.age = min(SOAKS + p.late, p.soaked + dt), 0.0
+
     def lean(self, p):
         """As steep as the ground: a plane through the heights of the patches around it."""
         o, rows = p.obj, []
@@ -122,7 +139,7 @@ class Wet:
             elif not wets:
                 p.age += dt
             much = max(0.0, min(1.0, (p.soaked - p.late) / SOAKS)) ** 0.5 * (1.0 - max(0.0, p.age - STAYS) / DRIES)
-            if (much <= 0.05 and not wets) or geo.dist(o.pos, self.e.pos) > FAR:
+            if (much <= 0.05 and not wets and p.age > 1.0) or geo.dist(o.pos, self.e.pos) > FAR:
                 o.dead = True
                 self.all.remove(p)
                 continue

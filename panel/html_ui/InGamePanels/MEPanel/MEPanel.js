@@ -1,5 +1,5 @@
 /* MSFS Emergency panel. Talks to the companion on http://127.0.0.1:8802.
-   ES5 on purpose: the sim's browser is old. No text fields, so the sim never loses its keyboard. */
+   ES5 on purpose: the sim's browser is old. One text field, the search for events: see "The keyboard" below. */
 (function () {
   "use strict";
   var LOCAL = /^https?:$/.test(location.protocol) && /^(127\.0\.0\.1|localhost)$/.test(location.hostname);      // the simulator loads this page from coui://
@@ -10,12 +10,18 @@
   var COLOURS = { crash: "#ff7b4a", engine: "#ff5f5f", ambulance: "#f4f4f4", police: "#5b8cff", command: "#c58cff", hazmat: "#c9e265", ops: "#f5c542", engineer: "#ff9f43", bus: "#55cfa0", tv: "#4fb3ff", stairs: "#b9c0cc", tug: "#8fa8ff" };
   var PHASES = { armed: "Waiting until you are in range", deploying: "On the way", ready: "Ready and waiting", following: "Following you",
                  onscene: "Around the aircraft", leaving: "Going back to base", salute: "Water salute" };
-  var HINTS = { runway: "Crews wait at the holding points along the runway, follow you when you land, and surround the aircraft when you stop.",
+  var HINTS = { runway: "Crews wait at the holding points along the runway. They follow you once you have taxied off it.",
                 gate: "Crews wait beside your stand and move in when you have parked.",
                 now: "Taxiing: they catch up and follow you. Stopped: they surround the aircraft." };
-  var THEIRS = { runway: "Crews wait at the holding points along the runway, follow it when it has landed, and surround it when it has parked.",
+  var THEIRS = { runway: "Crews wait at the holding points along the runway, follow it once it has taxied off, and surround it when it has parked.",
                  gate: "Crews wait beside its stand and move in when it has parked.",
                  now: "Taxiing: they catch up and follow it. Stopped: they surround it." };
+
+  /* the pilot's plan for the landing: decides how soon they come onto the runway */
+  function tick(attr, on) {
+    return '<div class="em-tick' + (on ? " on" : "") + '" ' + attr + '="' + (on ? 0 : 1) + '"><b><svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></b><span class="grow">Plan to stop on the runway</span></div><div class="em-hint">' +
+      (on ? "They come onto the runway and surround you as soon as you have stopped." : "They stay beside the runway. If you stop on it anyway, they come when the parking brake is set, the engines are off, or after 20 seconds.") + "</div>";
+  }
 
   function el(id) { return document.getElementById(id); }
   /* what the panel does, for the log of the program (see the page's head) */
@@ -63,26 +69,67 @@
   function up2(t, id) { while (t) { if (t.id === id) return true; t = t.parentNode; } return false; }
   function tap(node, fn) { node.addEventListener("click", fn); }
 
+  var stopHere = null, landing = false;
   var S = null, MAP = null, mapKey = "", mapBusy = false, open = false, tab = "dispatch", lastError = 0, timer = null;
   var prefs = load("MSFSEM_PREFS", null) || {};
-  var want = prefs.want || { crash: 1, engine: 1, ambulance: 1, police: 1, command: 0, ops: 0, bus: 0 };
+  var add = {}, late = {}, added = {};          // how many more of each kind were chosen than are out there (below 0: fewer); what was just sent for or sent home and is not right in the list yet: [how many there will be, when that was, is it fewer]; how many of the chosen ones are there for more people of an inspection
   var mode = prefs.mode || "now", runway = null, stand = null, group = null, page = 0;
-  var place_ = "ahead", picking = false, pan = null, medWho = "medic", medCuffs = 0, STORIES = null, evCat = "", evId = "", evPage = 0, evWhen = "now", evParts = "", allTalk = false, medKey = "";
+  var place_ = "ahead", picking = false, pan = null, medWho = "medic", medCuffs = 0, STORIES = null, evCat = "", evAll = false, evFind = null, FOUND = [], finding = 0, evId = "", evPage = 0, evWhen = "now", evParts = "", evMin = 20, evMany = 1, allTalk = false, medKey = "";
   var found = !!(load("MSFSEM_FOUND", 0) || load("MSFSEM_POS", null) || load("MSFSEM_PREFS", null));     // the icon was clicked before: until then it does not fade, or new users miss it
   var peek = null, peekSeen = "", peekTimer = null, peekHover = false, lastRight = 0;     // peek: { mode: "news" or "hand", key }
   var LOOKS = [["all", "All the way round"], ["wheels", "Wheels"], ["brakes", "Brakes"], ["wing", "Wings"], ["flaps", "Flaps"], ["lights", "Lights"], ["doors", "Doors"], ["engine", "Engines"], ["belly", "Belly"], ["tail", "Tail"], ["cockpit", "Cockpit"]];
-  var looks = { all: 1 }, lookers = { engineer: 1, ops: 1 };       // what is looked at, and who does it
+  var looks = { all: 1 }, crew = null;                             // what is looked at; how many people were asked for a moment ago: { engineer, ops, at }
+  var FIT = 4, PEOPLE = 10;                                        // as in companion/survey.py: how many come in one vehicle, and at most
   var medExit = "", ARR = null, arrAt = "", arrTime = 0, arrGroup = "", arrPage = 0;     // ARR: runways and stands where the services can wait
-  var medN = 1, medItems = 0, medHow = "walk", zoom = prefs.zoom2 || 4, fold = {};                    // fold: the parts that were opened, until the panel is closed
+  var medN = 1, medItems = 0, medHow = "walk", zoom = prefs.zoom3 || 6, fold = {};                    // fold: the parts that were opened, until the panel is closed
 
+  var ALL = { crash: 4, engine: 4, ambulance: 6, police: 4, command: 1, hazmat: 3, ops: 2, engineer: 2, bus: 4, tv: 2 };          // "Full dispatch"; for a small aircraft half of each, and one bus
+  var ask = { engineer: 0, ops: 0 };             // people chosen for an inspection while none of their vehicles is out: they come once that is confirmed
   var MOST = 32;                              // vehicles at once, shared freely between the kinds
-  /* those who can come here: airport vehicles do not leave the airport */
-  function chosen() {
-    var out = {}, i, k;
-    for (i = 0; i < KINDS.length; i++) { k = KINDS[i][0]; if (want[k] && !(S && S.wild && (k === "ops" || k === "engineer" || k === "crash"))) out[k] = want[k]; }
+  /* how many of each kind are out there, or will be once the aircraft is in range */
+  function there() {
+    var o = {}, w = S && S.mission && S.mission.want || {}, i, k;
+    for (i = 0; S && i < S.units.length; i++) { k = S.units[i]; if (!k.leaving) o[k.kind] = (o[k.kind] || 0) + 1; }
+    for (k in w) if (w.hasOwnProperty(k) && w[k] > (o[k] || 0)) o[k] = w[k];
+    return o;
+  }
+  function soon() {                                                // the same, with those who were sent for a moment ago
+    var o = there(), k;
+    for (k in late) if (late.hasOwnProperty(k)) { if (Date.now() - late[k][1] > 3000) delete late[k]; else if (late[k][2] ? late[k][0] < (o[k] || 0) : late[k][0] > (o[k] || 0)) o[k] = late[k][0]; }
+    return o;
+  }
+  function homing(k) {                                             // how many of them are on their way home, with those recalled a moment ago
+    var n = 0, m = 0, i, l = late[k];
+    for (i = 0; S && i < S.units.length; i++) if (S.units[i].kind === k) { if (S.units[i].leaving) n++; else m++; }
+    return n + (l && l[2] && Date.now() - l[1] < 3000 && l[0] < m ? m - l[0] : 0);
+  }
+  /* the numbers in the boxes: what is out there, and what comes on top or goes. more: only what comes on top, for an order: who is sent home needs the red arrow.
+     Airport vehicles do not leave the airport */
+  function chosen(more) {
+    var out = {}, o = soon(), i, k, n;
+    for (i = 0; i < KINDS.length; i++) {
+      k = KINDS[i][0]; n = S && S.wild && (k === "ops" || k === "engineer" || k === "crash") ? 0 : add[k] || 0;
+      n = (o[k] || 0) + (more ? Math.max(0, n) : Math.max(-(o[k] || 0), n));
+      if (n) out[k] = n;
+    }
     return out;
   }
   function wanted() { var n = 0, q = chosen(), k; for (k in q) n += q[k]; return n; }
+  function sent(units) { var k; for (k in units) if (units.hasOwnProperty(k)) { late[k] = [units[k], Date.now()]; if (add[k] > 0) add[k] = added[k] = 0; } }
+  function everyone(kinds) {                                       // what "Full dispatch" adds to those that are out: {kind: how many}. Never less than are out. kinds: those that can come
+    var o = soon(), out = {}, left = MOST, small = !!S.aircraft && S.aircraft.small, i, k, n;
+    for (k in o) if (ALL[k]) left -= o[k];
+    for (i = 0; i < KINDS.length; i++) {
+      k = KINDS[i][0]; out[k] = 0;
+      if (!ALL[k] || kinds && kinds.indexOf(k) < 0 || S.wild && (k === "ops" || k === "engineer" || k === "crash")) continue;
+      n = Math.max(0, Math.min(left, (small ? k === "bus" ? 1 : Math.ceil(ALL[k] / 2) : ALL[k]) - (o[k] || 0)));
+      left -= n; out[k] = n;
+    }
+    return out;
+  }
+  function same(q) { for (var k in q) if ((add[k] || 0) !== q[k]) return false; return true; }        // the numbers show that already
+  function none() { var o = soon(), q = {}, i; for (i = 0; i < KINDS.length; i++) q[KINDS[i][0]] = -(o[KINDS[i][0]] || 0); return q; }          // every number at 0
+  function lit(t) { while (t && t.classList) { if (t.classList.contains("em-do")) return t.classList.contains("lit"); t = t.parentNode; } return false; }
   var known = found;                                              // the settings were there when the page was loaded
   /* MSFS 2020 only lets us read what was saved a moment after the page is loaded ("dataStorageReady"): then once more */
   function recall() {
@@ -90,14 +137,14 @@
     var p = load("MSFSEM_PREFS", null);
     if (!p && !load("MSFSEM_POS", null) && !load("MSFSEM_FOUND", 0)) return;
     known = found = true;
-    if (p) { prefs = p; want = p.want || want; mode = p.mode || mode; zoom = p.zoom2 || zoom; }
+    if (p) { prefs = p; mode = p.mode || mode; zoom = p.zoom3 || zoom; }
     if (!S) LOOK = load("MSFSEM_LOOK", LOOK); else if (LOOK) save("MSFSEM_LOOK", LOOK);
     locked = load("MSFSEM_LOCK", null); lockShown();
     save("MSFSEM_UP", Date.now());
     tell("settings read", "a moment after the start");
     applyLook(); scale(); render();
   }
-  function remember() { save("MSFSEM_PREFS", { want: want, mode: mode, zoom2: zoom, nocars: prefs.nocars, remade: prefs.remade }); }
+  function remember() { save("MSFSEM_PREFS", { mode: mode, zoom3: zoom, nocars: prefs.nocars, remade: prefs.remade }); }
 
   // ------------------------------------------------------------ appearance
   var LOOK = load("MSFSEM_LOOK", null), lookKey = "", PAL = { light: false };
@@ -148,7 +195,7 @@
     if (body) { x.setRequestHeader("Content-Type", "application/json"); x.send(JSON.stringify(body)); } else x.send();
   }
   function act(body) { request("POST", "/api/do", body, function () { setTimeout(poll, 120); }); }
-  var began = false, run = 0;
+  var began = false, run = 0, told = false;                       // told: the page is only drawn because the program said something, not because of a click
   function poll() {
     clearTimeout(timer);
     request("GET", "/api/state" + (WEB ? "?by=web&see=" + (document.hidden ? 0 : 1) : "?see=" + (open || peek && peek.mode === "hand" ? 1 : 0)), null, function (r) {
@@ -156,7 +203,7 @@
       if (r && r.run !== run) { if (run && window.rsLog) window.rsLog.again(); run = r.run; }
       if (!r) lastError = Date.now(); else checkMap();
       if (WEB && r && !began) { began = true; if (r.events.active) { setTab("events"); return; } }         // the page is often opened because somebody calls
-      careful("render", render);
+      told = true; careful("render", render); told = false;
       clearTimeout(timer);
       timer = setTimeout(poll, !r ? 4000 : (open || peek) && steering() ? 400 : open ? (tab === "map" ? 250 : 700) : 2500);
     });
@@ -249,9 +296,13 @@
     if (up2(t, "em-bubble")) { n.icon = 4; return; }
     if (m.type === "attributes" && (t.id === "em-card" || t.id === "em-peek" || t.id === "em-scroll" || up2(t, "em-sbar") || moves(m.oldValue) !== moves(now))) { n.card = 8; return; }
     if (n.card === 8) return;
-    if (t.tagName === "SPAN" && t.parentNode && t.parentNode.className === "em-veh") {          // the whole row: its name and its x are painted anew too
+    if (t.tagName === "SPAN" && t.parentNode && /^em-veh(?! plane)/.test(t.parentNode.className)) {          // the whole row: its name and its x are painted anew too
       if ((q = spotOf(t.parentNode))) nudge("spot", 4, q);
       return;
+    }
+    if (t.id === "em-around" || up2(t, "em-around")) {           // up to 75 lines that all change at once: looked at as one
+      if (n.list) return;
+      n.list = 1; t = el("em-around");
     }
     if (/^(SPAN|B|I)$/.test(t.tagName) && t.parentNode) t = t.parentNode;                    // with its neighbours in the same line
     q = t.offsetWidth + "x" + t.offsetHeight;
@@ -313,7 +364,7 @@
     if (tab === "water") renderWater();
     if (tab === "medical") renderMedical();
     if (tab === "events") renderEvents();
-    if (tab === "map") { renderAround(); drawMap(); }
+    if (tab === "map") { renderAround(); renderCar(); drawMap(); }
     if (tab === "settings") renderSettings();
     renderFolds();
     var card = el("em-card");
@@ -337,14 +388,64 @@
   function renderAround() {                                       // the list under the map: a tap picks one
     var O = S.others || { list: [] }, l = [], i, q, no = !full() || S.water || S.wild;
     show(el("em-around-box"), !no);
-    if (no || folded("around")) return;
-    for (i = 0; i < O.list.length && l.length < 12; i++) {
+    if (no || folded("around")) { renderAround.key = ""; return; }
+    for (q = O.at + "|" + O.list.length, i = 0; i < O.list.length; i++) if (O.list[i].picked) q += "|" + O.list[i].id;
+    if (renderAround.key === q && Date.now() - renderAround.when < 2000) return;             // somebody always moves: that is no reason to write the whole list four times a second
+    renderAround.key = q; renderAround.when = Date.now();
+    for (i = 0; i < O.list.length; i++) {
       q = O.list[i];
       l.push(['<div class="em-veh plane' + (q.picked ? " on" : q.why ? " no" : "") + '" data-other="' + q.id + '"' + (q.why ? ' title="' + esc(q.why) + '"' : "") + '><i></i><div class="grow">' + esc(q.name) + (q.type && q.type !== q.name ? ", " + esc(q.type) : "") + "</div>",
         esc(q.how) + (/^On final/.test(q.how) ? "" : ", " + (q.nm < 0.3 ? "close by" : q.nm.toFixed(1) + " nm")), "<em>" + (O.at === q.id ? "Chosen" : q.picked ? "Choose" : q.why ? "" : "Pick") + "</em></div>"]);
     }
     rows(el("em-around"), l);
-    text("em-around-hint", !O.list.length ? "Nobody within 5 miles." : "Pick one, here or on the map, and Dispatch, PAX and Fire / Water work for it. Up to three besides your own; they share the vehicles and people that there are for one.");
+    text("em-around-hint", !O.list.length ? "Nobody within 10 miles." : "Pick one, here or on the map, and Dispatch, PAX and Fire / Water work for it. Up to three besides your own; they share the vehicles and people that there are for one.");
+  }
+  /* a vehicle that was tapped on the map: marked there and in the list, with what it does below the map */
+  var sel = 0, selWhen = 0, tapped = [-99, -99];
+  function carsAt(x, y) {                                         // those that can be meant, the nearest first
+    var out = [], l = S.units.concat(S.others ? S.others.units : []), i, d;
+    for (i = 0; i < l.length; i++) {
+      d = Math.sqrt(Math.pow(view.w / 2 + (l[i].x - view.x) * view.s - x, 2) + Math.pow(view.h / 2 - (l[i].y - view.y) * view.s - y, 2));
+      if (d < Math.max(11, 5 * view.s)) out.push([d, l[i]]);
+    }
+    out.sort(function (a, b) { return a[0] - b[0] || a[1].id - b[1].id; });
+    return out;
+  }
+  function selectAt(x, y) {                                       // the same place tapped again: the next one there
+    var l = carsAt(x, y), i = 0, k, q;
+    if (Math.abs(x - tapped[0]) + Math.abs(y - tapped[1]) < 5) for (k = 0; k < l.length; k++) if (l[k][1].id === sel) i = (k + 1) % l.length;
+    tapped = [x, y];
+    if (!l.length) return false;
+    q = l[i][1]; sel = q.id; selWhen = Date.now(); kinds_[q.kind] = true;
+    if (q.at !== undefined) act({ cmd: "other", id: q.at });     // it is there for another aircraft: that one is chosen with it
+    return true;
+  }
+  function selected() {
+    for (var i = 0; i < S.units.length; i++) if (S.units[i].id === sel) return S.units[i];
+    if (sel && Date.now() - selWhen > 4000) sel = 0;             // it has gone home
+    return null;
+  }
+  var REACH = 100;                                               // metres around the aircraft: as far as a vehicle can be moved from the map
+  var missed = false;                                            // the last tap was outside that ring
+  var aiming = 0;                                                // the vehicle that waits for a place on the map
+  function renderCar() {
+    var u = tab === "map" ? selected() : null, h = [], b = el("em-map-do").querySelectorAll("[data-one]"), i, k, a = S.aircraft || {};
+    if (!u || u.leaving || u.id !== aiming) aiming = 0;
+    if (u) vehicle(h, u, false, false, true);
+    show(el("em-map-car"), !!u); rows(el("em-map-car"), h);
+    show(el("em-map-do"), !!u && u.kind !== "tug");
+    for (i = 0; u && i < b.length; i++) {
+      k = b[i].getAttribute("data-one");
+      b[i].classList.toggle("off", k !== "remove" && (u.leaving || k !== "recall" && (u.kind === "stairs" || !a.stopped && !(k === "line" && S.mission && S.mission.phase === "following"))));
+      if (k === "move") { b[i].classList.toggle("primary", !!aiming); if (b[i]._text !== !!aiming) { b[i]._text = !!aiming; b[i].textContent = aiming ? "Cancel" : "Move to..."; } }
+    }
+  }
+  function order(k) {                                             // what the selected vehicle does
+    var u = selected();
+    if (!u || u.leaving && k !== "remove" || u.kind === "stairs" && k !== "remove" && k !== "recall" || k !== "remove" && k !== "recall" && !(S.aircraft && S.aircraft.stopped) && !(k === "line" && S.mission && S.mission.phase === "following")) return;
+    if (k === "move") { aiming = aiming ? 0 : u.id; if (aiming) { zoom = SPANS.indexOf(400); pan = null; missed = false; } }
+    else { aiming = 0; act(k === "recall" ? { cmd: "dismiss", id: u.id } : { cmd: "unit", id: u.id, "do": k }); if ((k === "recall" || k === "remove") && add[u.kind] < 0) add[u.kind]++; }
+    render();
   }
   function planeAt(x, y) {                                        // the one that was tapped on the map
     var best = null, i, q, d, l = S.others ? S.others.list : [], me = S.who ? S.others.own : null;
@@ -356,33 +457,64 @@
     }
     return best;
   }
+  /* writing is the slowest thing on a map: every name is written once, on a sheet of its own, and copied from there */
+  var tags = { cv: null, key: "", at: {}, x: 0, y: 0 };
+  function tag(name, colour, size) {
+    var key = size + PAL.text + PAL.muted, k = colour + name, q = tags.key === key && tags.at[k], f, w, H = Math.ceil(size * 1.5), full;
+    if (q) return q;
+    if (!tags.cv) { tags.cv = document.createElement("canvas"); tags.cv.width = 1024; tags.cv.height = 512; }
+    f = tags.cv.getContext("2d"); f.font = "normal " + size + "px Selawik, Roboto, sans-serif"; f.textAlign = "left"; f.textBaseline = "middle";
+    w = Math.min(1024, Math.ceil(f.measureText(name).width) + 2);
+    if (tags.x + w > 1024) { tags.x = 0; tags.y += H; }
+    full = tags.y + H > 512;
+    if (full || tags.key !== key) { f.clearRect(0, 0, 1024, 512); tags.key = key; tags.at = {}; tags.x = tags.y = 0; }
+    f.fillStyle = colour; f.fillText(name, tags.x + 1, tags.y + H / 2);
+    q = tags.at[k] = { x: tags.x, y: tags.y, w: w, h: H };
+    tags.x += w + 1;
+    return q;
+  }
+  /* half an aircraft from its nose to its tail: along it in half lengths, across it in half spans and in half widths of its body. The short one is for those of a few pixels */
+  var SHAPE = [[1, 0, 0], [0.8, 0, 1], [0.2, 0, 1], [-0.25, 1, 0], [-0.42, 1, 0], [-0.2, 0, 1], [-0.75, 0, 1], [-0.95, 0.36, 0], [-1, 0.36, 0], [-0.9, 0, 0]],
+    SMALL = [[1, 0, 0], [0.2, 0, 1], [-0.36, 1, 0], [-0.22, 0, 1], [-1, 0.4, 0], [-0.9, 0, 0]];
+  function outline(g, q) {
+    var p = q.w * q.L > 9 ? SHAPE : SMALL, n = p.length, j, m, f, r;
+    for (j = 0; j < 2 * n - 2; j++) {
+      m = p[j < n ? j : 2 * n - 2 - j]; f = m[0] * q.L * q.w; r = (m[1] * q.W + m[2] * q.L * 0.1) * q.w * (j < n ? 1 : -1);
+      if (j) g.lineTo(q.x + q.sn * f + q.cs * r, q.y - q.cs * f + q.sn * r); else g.moveTo(q.x + q.sn * f, q.y - q.cs * f);
+    }
+    g.closePath();
+  }
   function drawOthers(g, X, Y, s, light) {
-    var O = S.others, l = O ? O.list.slice() : [], i, j, p, q, k, used = [], w, x, y, r, size = Math.round(view.h / 26), box, L, W, b, shape;
+    var O = S.others, l = O ? O.list.slice() : [], i, j, p, q, k, used = [], x, y, r, t, size = Math.round(view.h / 26), box, heaps = [[], [], []], seen = [];
     if (!O) return;
     if (S.who && O.own) l.unshift({ id: 0, name: "You", x: O.own.x, y: O.own.y, hdg: O.own.hdg, len: O.own.len, span: O.own.span, picked: true });
-    g.font = "normal " + size + "px Selawik, Roboto, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
     for (i = 0; i < l.length; i++) {
       q = l[i]; x = X(q.x); y = Y(q.y);
       if (x < -20 || y < -20 || x > view.w + 20 || y > view.h + 20) continue;
-      r = q.hdg * Math.PI / 180; w = Math.max(s, 13 / q.len);     // never too small to be tapped
-      k = function (f, rt) { return [x + (Math.sin(r) * f + Math.cos(r) * rt) * w, y - (Math.cos(r) * f - Math.sin(r) * rt) * w]; };
-      L = q.len / 2; W = q.span / 2; b = q.len * 0.05;
-      shape = [[L, 0], [L * 0.8, b], [L * 0.2, b], [-L * 0.25, W], [-L * 0.42, W], [-L * 0.2, b], [-L * 0.75, b], [-L * 0.95, W * 0.36], [-L, W * 0.36], [-L * 0.9, 0]];
+      r = q.hdg * Math.PI / 180;
+      p = { q: q, x: x, y: y, sn: Math.sin(r), cs: Math.cos(r), w: Math.max(s, 13 / q.len), L: q.len / 2, W: q.span / 2 };        // never too small to be tapped
+      seen.push(p);
+      if (!S.who || q.id !== S.who.id) heaps[q.picked ? 2 : q.why ? 0 : 1].push(p);          // the chosen one is drawn already
+    }
+    g.strokeStyle = light ? "#39435a" : "#05101a"; g.lineWidth = 1;
+    k = [PAL.taxi, PAL.text, light ? "#c27a10" : "#f5b14c"];
+    for (i = 0; i < 3; i++) if (heaps[i].length) {               // all of one colour in one go
       g.beginPath();
-      for (j = 0; j < shape.length; j++) { p = k(shape[j][0], shape[j][1]); if (j) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); }
-      for (j = shape.length - 1; j >= 0; j--) { p = k(shape[j][0], -shape[j][1]); g.lineTo(p[0], p[1]); }
-      g.closePath();
-      g.fillStyle = q.picked ? (light ? "#c27a10" : "#f5b14c") : q.why ? PAL.taxi : PAL.text; g.strokeStyle = light ? "#39435a" : "#05101a"; g.lineWidth = 1;
-      if (!S.who || q.id !== S.who.id) { g.fill(); g.stroke(); }  // the chosen one is drawn already
-      x += 5 + w * Math.max(Math.abs(Math.sin(r)) * L, Math.abs(Math.cos(r)) * W);
-      box = [x, y - size * 0.6, x + q.name.length * size * 0.62, y + size * 0.6];
-      for (j = 0, p = false; j < used.length; j++) if (box[0] < used[j][2] && box[2] > used[j][0] && box[1] < used[j][3] && box[3] > used[j][1]) p = true;
-      if (p && !q.picked) continue;                               // names never on top of each other: closer in there is room
+      for (j = 0; j < heaps[i].length; j++) outline(g, heaps[i][j]);
+      g.fillStyle = k[i]; g.fill(); g.stroke();
+    }
+    for (i = 0; i < seen.length; i++) {
+      p = seen[i]; q = p.q;
+      x = Math.round(p.x + 5 + p.w * Math.max(Math.abs(p.sn) * p.L, Math.abs(p.cs) * p.W)); y = Math.round(p.y);
+      if (x > view.w) continue;
+      t = tag(q.name, q.picked ? (light ? "#8a5200" : "#f5b14c") : q.why ? PAL.muted : PAL.text, size);
+      box = [x, y - size * 0.6, x + t.w, y + size * 0.6];
+      for (j = 0, r = false; j < used.length && !r; j++) r = box[0] < used[j][2] && box[2] > used[j][0] && box[1] < used[j][3] && box[3] > used[j][1];
+      if (r && !q.picked) continue;                               // names never on top of each other: closer in there is room
       used.push(box);
-      g.fillStyle = q.picked ? (light ? "#8a5200" : "#f5b14c") : q.why ? PAL.muted : PAL.text; g.fillText(q.name, x, y);
+      g.drawImage(tags.cv, t.x, t.y, t.w, t.h, x - 1, y - Math.round(t.h / 2), t.w, t.h);
     }
     for (i = 0; i < O.units.length; i++) { q = O.units[i]; g.beginPath(); g.arc(X(q.x), Y(q.y), Math.max(2.5, 1.8 * s), 0, 6.3); g.fillStyle = COLOURS[q.kind]; g.fill(); }
-    g.textAlign = "center";
   }
 
   // ------------------------------------------------------------ events
@@ -390,13 +522,14 @@
   function talkKey(a) { return a ? a.n + ":" + a.talk.length + (a.end ? "e" : "") : ""; }
   function armPeek() {                                           // closes by itself: later for news than after a right click
     clearTimeout(peekTimer);
-    if (peek && !peekHover && !(steering() && peek.mode === "hand")) peekTimer = setTimeout(function () {         // the tug's arrows stay until a right click
+    if (peek && peek.mode !== "ask" && !peekHover && !(steering() && peek.mode === "hand")) peekTimer = setTimeout(function () {         // the tug's arrows stay until a right click
       if (peek && peek.mode === "news") peekSeen = peek.key;
-      peek = peek && peek.keep && steering() ? { mode: "hand", key: peek.key } : null; render();
+      peek = peek && peek.keep && steering() ? { mode: "hand", key: peek.key } : null; render();             // a question about a runway comes up again by itself
     }, peek.mode === "news" ? 15000 : 8000);
   }
   function closePeek(read) {
     if (peek && peek.mode === "news") peekSeen = peek.key;
+    askOff = askKey();
     peek = null; peekHover = false; clearTimeout(peekTimer);
     if (read && S && S.events.unseen) act({ cmd: "event", do: "seen" });
     render();
@@ -435,7 +568,7 @@
       for (i = 0; i < WHY.length; i++) h += '<span data-why="' + WHY[i][0] + '">' + WHY[i][1] + "</span>";
       return '<div class="em-sub">What is unrealistic about it?</div><div class="em-links">' + h + '<span data-why="">Back</span></div>';
     }
-    return '<div class="em-links">' + (S.voice && S.voice.again ? '<span data-ev="again">Say again</span>' : "") + (a.can_ask ? '<span data-ev="news">Ask for news</span>' : "") + (a.end ? "" : '<span data-ev="stop">Cancel this event</span>') +
+    return '<div class="em-links">' + (S.voice && S.voice.again ? '<span data-ev="again">Say again</span>' : "") + (a.can_ask ? '<span data-ev="news">Ask for news</span>' : "") + (a.can_skip === null || a.can_skip === undefined ? "" : '<span data-ev="skip"' + (a.can_skip ? "" : ' class="dim"') + '>Next response</span>') + (a.end ? "" : '<span data-ev="stop">Cancel this event</span>') +
       (a.reported ? "<i>Reported, thank you</i>" : '<span data-ev="report">Report as unrealistic</span>') + "</div>";
   }
   function answer(q) {                                           // one that opens a web page looks different: the question stays open
@@ -462,11 +595,11 @@
     h = S.medical ? S.medical.stage + (S.medical.how === "ground" || !S.medical.count ? "" : ", " + S.medical.left + " of " + S.medical.count + " still on board") : S.salute ? { on: "Water salute", ready: "Salute ready: taxi slowly ahead", moving: "Salute trucks on their way" }[S.salute] :
       u ? (S.mission && (S.mission.says ? S.mission.label.charAt(0).toUpperCase() + S.mission.label.slice(1) + ": " + S.mission.says : PHASES[S.mission.phase]) || "Vehicles out") : S.standby ? "Meeting you after landing" : "Nothing going on";
     h = '<div class="em-peek-title">' + esc(h) + '</div><div class="em-peek-text">' + (u ? u + (u > 1 ? " vehicles" : " vehicle") + " out" + (way ? ", " + way + " on the way" : "") :
-      S.standby ? esc(names(S.standby)) : helping() ? esc(helpText()) : S.water ? "On the water: boats and a helicopter can come" : S.airport ? (S.wild ? "Away from any airport. " : "At " + esc(S.airport.icao) + ". ") + esc(names(chosen()) || "No vehicles chosen") : "No airport nearby") + "</div>";
+      S.standby ? esc(names(S.standby)) : helping() ? esc(helpText()) : S.water ? "On the water: boats and a helicopter can come" : S.airport ? (S.wild ? "Away from any airport. " : "At " + esc(S.airport.icao) + ". ") + esc(names(chosen())) : "No airport nearby") + "</div>";
     if (S.medical && S.medical.door) b.push('<div class="em-btn primary grow" data-pk="door">Open the ' + esc(S.medical.name) + "</div>");
     if (u) b.push('<div class="em-btn grow" data-pk="follow">Follow me</div>', '<div class="em-btn rose grow" data-pk="dismiss">Dismiss</div>');
     else if (S.water) b.push(helping() ? '<div class="em-btn rose grow" data-pk="home">Send them all home</div>' : '<div class="em-btn primary grow" data-pk="rescue">Call them</div>');
-    else if (S.airport) b.push('<div class="em-btn primary grow" data-pk="now">Dispatch now</div>');
+    else if (S.airport) b.push(wanted() ? '<div class="em-btn primary grow" data-pk="now">Dispatch now</div>' : '<div class="em-btn primary grow" data-pk="choose">Dispatch vehicles</div>');
     if (!u) b.push('<div class="em-btn grow" data-pk="event">Start an event</div>');
     return { c: "s1", h: tow + h + '<div class="em-row">' + b.join("") + "</div>" + (S.tug && !S.tug.step && !S.tug.no && !S.medical ? '<div class="em-row"><div class="em-btn primary grow" data-pk="call">Request tug</div></div>' : "") };
   }
@@ -475,10 +608,15 @@
     if (open) peek = null;
     else if (news && key !== peekSeen && (!peek || peek.key !== key)) { peek = { mode: "news", key: key, keep: !!peek && (peek.keep || peek.mode === "hand") }; armPeek(); }
     else if (peek && peek.mode === "hand" && peek.key !== key) { peek.key = key; armPeek(); }       // an answer was given, or the story went on
+    var l = askers(), k = askKey();
+    if (!k) askOff = "";
+    if (peek && peek.mode === "ask" && !k) { peek = peek.keep ? { mode: "hand", key: key, keep: true } : null; armPeek(); }
+    if (!open && !peek && k && k !== askOff) peek = { mode: "ask", key: key };
     if (renderPeek.tow !== steering()) { renderPeek.tow = steering(); armPeek(); }
     show(p, !!peek);
     if (!peek) return;
-    v = peekBody(a);
+    v = peek.mode === "ask" ? { c: "s2", h: askBody(l) } : peekBody(a);
+    if (l.length && peek.mode !== "ask") v.h = askBody(l) + v.h;
     if (p.className !== v.c) p.className = v.c;
     html(p, v.h);
     if (el("em-pk-1")) { v = tugWords(); text("em-pk-1", v[0]); text("em-pk-2", v[1]); }
@@ -508,6 +646,7 @@
   }
   function waitAt(k, v) {
     var w = S.wait_at && S.wait_at.icao === ARR.icao ? S.wait_at : {}, q = { cmd: "wait", icao: ARR.icao, runway: w.runway || "", stand: w.stand || "" };
+    if (typeof w.stop === "boolean") q.stop = w.stop;
     q[k] = v; S.wait_at = q; act(q); render();
   }
   function chip(attr, value, label, on) { return '<div class="em-chip' + (on ? " on" : "") + '" ' + attr + '="' + esc(value) + '">' + esc(label) + "</div>"; }
@@ -542,18 +681,35 @@
         h += "</div>";
       }
       h += '<div class="em-hint">' + (w.runway && w.stand ? (a && a.sev === 3 ? "An emergency: everybody waits at the runway and follows you to the gate." : "The fire truck and airport ops wait at the runway, ambulance and police at the gate.") : w.stand ? "Everybody waits beside the gate." : w.runway ? "Everybody waits at the runway." : "Without an answer they wait at the runway that you line up with.") + "</div>";
+      if (w.runway || !w.stand) h += tick("data-wstop", typeof w.stop === "boolean" ? w.stop : S.config.runway_entry);
     }
     html(el("em-wait"), h);
   }
-  var WHEN = [["now", "Now"], ["10", "10 min"], ["30", "30 min"], ["60", "1 hour"], ["180", "3 hours"]];
+  var WHEN = [["now", "Now"], ["10", "10 min"], ["30", "30 min"], ["60", "1 hour"], ["180", "3 hours"], ["own", "Custom"]];
   var PARTS = [["g", "At the gate"], ["o", "Taxiing out"], ["h", "On the runway"], ["c", "Climb"], ["r", "Cruise"], ["d", "Descent"], ["i", "Taxiing in"], ["p", "Parked"]];
   var SEVS = [[1, "Minor"], [2, "Urgent"], [3, "Emergency"]];
+  function offAll() { return (S.events.off_sev || []).length > 2; }              // nothing by chance: what is planned here may be anything then
   function planText(p) { return p.length > 1 ? p.length + " events" : p.length ? p[0].what + ", " + p[0].label.toLowerCase() : ""; }
   /* the stories that can come: of this kind (or any), as serious as the pilot wants them. A story picked by its name always can. */
   function stories(cat, id) {
-    var out = [], k, i, l, off = S && S.events.off_sev || [];
-    for (k in STORIES) if (STORIES.hasOwnProperty(k) && (!cat || k === cat)) for (l = STORIES[k].list, i = 0; i < l.length; i++) if (id ? l[i][0] === id : off.indexOf(l[i][3]) < 0) out.push(l[i]);
-    return out;
+    var out = [], k, n, i, l, off = S && !offAll() && S.events.off_sev || [];
+    for (k = 0; STORIES && k < STORIES.length; k++) {              // [group, name, [[subgroup, name, [story, ...]], ...]]; the newest ones are in there twice
+      if (cat ? cat.split("/")[0] + "/" !== STORIES[k][0] : STORIES[k][0] === "new/") continue;
+      for (n = 0; n < STORIES[k][2].length; n++) {
+        if (cat && cat !== STORIES[k][0] && cat !== STORIES[k][2][n][0]) continue;
+        for (l = STORIES[k][2][n][2], i = 0; i < l.length; i++) if (id ? l[i][0] === id : off.indexOf(l[i][3]) < 0) out.push(l[i]);
+      }
+    }
+    return out.sort(function (a, b) { a = a[1].toLowerCase(); b = b[1].toLowerCase(); return a < b ? -1 : a > b ? 1 : 0; });
+  }
+  /* The words are looked up by the program: it also knows what an event is about (companion/groups.py). */
+  function look(q) {
+    evFind = q; evId = ""; evPage = 0; clearTimeout(finding);
+    if (q === null || !/\S/.test(q)) { finding = 0; FOUND = []; render(); replace(); return; }
+    finding = setTimeout(function () {
+      request("GET", "/api/find?q=" + encodeURIComponent(q), null, function (r) { if (evFind !== q) return; finding = 0; FOUND = r || []; render(); replace(); });
+    }, 180);
+    render();
   }
   function partsOf(l) { for (var o = "", i = 0; i < PARTS.length; i++) for (var j = 0; j < l.length; j++) if (l[j][2].indexOf(PARTS[i][0]) >= 0) { o += PARTS[i][0]; break; } return o; }
   var LADDER = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 33, 40, 50, 66, 80, 100];
@@ -562,11 +718,11 @@
                often: "About one every 3 hours of running time.", busy: "About one every hour of running time." };
   /* after an update that changed what is made: on every tab, until made again or put off for this version */
   function renderRemake() {
-    var V = S && S.vehicles, i, old = false;
-    for (i = 0; V && i < V.sims.length; i++) if (V.sims[i].remake) old = true;
-    var on = old && !V.busy && prefs.remade !== S.version;
+    var V = S && S.vehicles, i, old = false, lacks = false;
+    for (i = 0; V && i < V.sims.length; i++) { if (V.sims[i].remake) old = true; if (V.sims[i].lacks) lacks = true; }
+    var on = (old || lacks) && !V.busy && prefs.remade !== S.version;
     show(el("em-remake"), on);
-    if (on) html(el("em-remake"), '<div class="em-steps">Make the extras again<span>The vehicles are part of the download now. To have the stairs and the airport fire truck back, close the simulator and press "Make them again" at the top of the settings.' +
+    if (on) html(el("em-remake"), '<div class="em-steps">Make the extras again<span>' + (old ? "The vehicles are part of the download now. To have the stairs and the airport fire truck back, close" : "There are new walking, stair and slide movements for GSX\'s passengers. Everything still works without them. To get them, close") + ' the simulator and press "Make them again" at the top of the settings.' +
       '</span><div class="em-row"><div class="em-btn primary grow" data-cars="show">Open the settings</div><div class="em-btn" data-cars="later">Not now</div></div></div>');
   }
   /* the vehicles are switched off: say so once */
@@ -577,6 +733,12 @@
     html(el("em-nocars"), '<div class="em-steps">Vehicles are switched off<span>Fire trucks, ambulances and police are there, but switched off in the settings.' +
       '</span><div class="em-row"><div class="em-btn primary grow" data-cars="show">Open the settings</div><div class="em-btn" data-cars="no">Not now</div></div></div>');
   }
+  /* a circle on the map: to stay out of, or where GPS does not work */
+  function zoneCard(z) {
+    var far = z.dist + " NM, " + ("00" + z.brg).slice(-3) + " deg", v = z.kind === "volcano";
+    return '<div class="em-zone' + (v && z.inside ? " hot" : "") + '"><div class="grow">' + (v ? z.inside ? "You are inside the circle around " + esc(z.icao) : "Stay " + z.nm + " NM away from " + esc(z.icao) : z.inside ? "GPS trouble over " + esc(z.name) : "Out of the GPS trouble") +
+      "<span>" + (v ? esc(z.name) + (z.inside ? ". Its edge is " + Math.max(1, z.nm - z.dist) + " NM from here" : ". The circle begins " + Math.max(0, z.dist - z.nm) + " NM from here") : "About " + z.nm + " NM around its middle") + "</span></div><b>" + far + "</b></div>";
+  }
   function renderEvents() {
     var E = S.events, a = E.active, h = "", i, k, on, l, p;
     renderWait(a);
@@ -586,8 +748,10 @@
     if (a) {
       h = '<div class="em-peek-head">' + pill(a, ["", "Minor", "Urgent", "Emergency"][a.sev]) + esc(a.kind) + ", " + esc(a.from) + ", " + since(a.time) + "</div>" +
         '<div class="em-ev-title">' + esc(a.title) + '</div><div class="em-ev-text">' + esc(a.text) + "</div>";
+      if (a.held) h += '<div class="em-hint">On hold until this is over: ' + esc(a.held) + "</div>";
+      if (a.zone) h += zoneCard(a.zone);
       k = allTalk ? 0 : Math.max(0, a.talk.length - 3);
-      if (a.talk.length > 3) h += '<div class="em-more" data-talk="1">' + (allTalk ? "Show the latest only" : k + (k > 1 ? " earlier messages" : " earlier message")) + "</div>";
+      if (a.talk.length > 3) h += '<div class="em-more" data-older="1">' + (allTalk ? "Show the latest only" : k + (k > 1 ? " earlier messages" : " earlier message")) + "</div>";
       for (i = k; i < a.talk.length; i++) {
         l = a.talk[i];
         h += '<div class="em-ev-up' + (l.me ? " me" : l.worse > 0 ? " worse" : l.worse < 0 ? " better" : "") + '"><span>' + esc(l.by) + "</span>" + esc(l.text) + "</div>";
@@ -610,34 +774,50 @@
       html(el("em-event"), h);
       return;
     }
-    if (!STORIES) { STORIES = {}; request("GET", "/api/scenarios", null, function (r) { STORIES = r || null; render(); }); }
+    if (!STORIES) { STORIES = []; request("GET", "/api/groups", null, function (r) { STORIES = r || null; render(); }); }
     text("em-ev-state", "Nothing going on. " + E.count + (E.count === 1 ? " event" : " events") + " in " + E.hours.toFixed(1) + " hours of running time. " + E.total + " stories in the library." + (E.quiet ? " " + calmText(E) : ""));
     html(el("em-ev-later"), E.later ? (E.later > 1 ? E.later + " things" : "Something") + ' from earlier events may come back.<div class="em-links"><span data-ev="no_more">No follow-ups, please</span></div>' : "");
     show(el("em-ev-later"), !!E.later);
     seg("em-rate", "data-rate", E.rate);
     show(el("em-rate-custom"), E.rate === "custom"); show(el("em-pct-row"), E.rate !== "off"); text("em-pct", E.pct + "%");
     var off = E.off_sev || [], P = E.planned;
-    text("em-rate-hint", E.rate === "off" ? RATE.off : "A " + E.pct + "% chance per hour of running time: " + every(E.pct) + "." + (E.possible ? E.possible.left ? " With what is switched off, " + E.possible.left + " of " + E.total + " stories are left." : " But with what is switched off no story is left, so nothing comes by chance." : "") +
+    text("em-rate-hint", offAll() ? "Minor, urgent and emergency are all switched off, so only the events you plan come." : E.rate === "off" ? RATE.off : "A " + E.pct + "% chance per hour of running time: " + every(E.pct) + "." + (E.possible ? E.possible.left ? " With what is switched off, " + E.possible.left + " of " + E.total + " stories are left." : " But with what is switched off no story is left, so nothing comes by chance." : "") +
       (off.indexOf(1) >= 0 && off.indexOf(3) < 0 && E.max3 !== null && E.possible && E.possible.left ? " Emergencies by chance: " + (E.max3 ? "at most " + E.max3 : "none") + " in one flight, see the settings page." : ""));
     for (h = "", i = 0; i < SEVS.length; i++) h += '<div class="em-chip' + (off.indexOf(SEVS[i][0]) < 0 ? " on" : "") + '" data-evsev="' + SEVS[i][0] + '">' + SEVS[i][1] + "</div>";
     html(el("em-ev-sev"), h);
-    h = '<div class="em-chip' + (evCat ? "" : " on") + '" data-evcat="">Anything</div>';
-    for (k in STORIES) if (STORIES.hasOwnProperty(k)) h += '<div class="em-chip' + (k === evCat ? " on" : "") + (stories(k).length ? "" : " dim") + '" data-evcat="' + k + '">' + esc(STORIES[k].name) + "</div>";
-    html(el("em-ev-cats"), h);
-    l = evCat ? stories(evCat) : [];
+    var top = evCat ? evCat.split("/")[0] + "/" : "", G = null, SUB = null;       // step by step: the groups, then the subgroups of one, then its stories. The way there stays on top and leads back
+    for (i = 0; i < STORIES.length; i++) if (STORIES[i][0] === top) G = STORIES[i];
+    for (i = 0; G && i < G[2].length; i++) if (G[2][i][0] === evCat) SUB = G[2][i];
+    if (!SUB && evAll) SUB = [top, "All"];                       // every story of the group, or of all of them, in one list (user, 2026-12-26)
+    if (G) html(el("em-ev-path"), '<span data-evcat="">All events</span><i></i>' + (SUB && (evCat !== top || evAll) ? '<span data-evcat="' + top + '">' + esc(G[1]) + "</span><i></i><b>" + esc(SUB[1]) + "</b>" : "<b>" + esc(G[1]) + "</b>"));
+    else html(el("em-ev-path"), SUB ? '<span data-evcat="">All events</span><i></i><b>All</b>' : "<b>All events</b>");
+    var F = evFind !== null;                                     // searching: the words, the keys to click in the simulator, and what fits
+    show(el("em-ev-find"), F); el("em-ev-glass").classList.toggle("on", F);
+    show(el("em-ev-path"), !F); show(el("em-ev-cats"), !SUB && !F);
+    if (!SUB && !F) {
+      l = G ? G[2] : STORIES;
+      h = '<div class="em-chip on" data-evcat="' + top + '">' + (G ? "Surprise me" : "Anything") + "</div>";
+      h += '<div class="em-chip" data-evcat="' + top + '" data-evall="1">All<b>' + stories(top).length + "</b></div>";
+      for (i = 0; i < l.length; i++) { k = stories(l[i][0]).length; h += '<div class="em-chip' + (k ? "" : " dim") + '" data-evcat="' + l[i][0] + '">' + esc(l[i][1]) + "<b>" + k + "</b></div>"; }
+      html(el("em-ev-cats"), h);
+    }
+    l = F ? FOUND : SUB ? stories(evCat) : [];
+    if (SUB && evAll) l.sort(function (x, y) { x = x[1].toLowerCase(); y = y[1].toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; });
+    show(el("em-ev-none"), F && !!evFind && !l.length && !finding); text("em-ev-none", "Nothing fits \"" + evFind + "\". Try another word.");
     for (k = false, i = 0; i < l.length; i++) if (l[i][0] === evId) k = true;
     if (!k) evId = "";                                           // it is not in the list any more
     evPage = Math.max(0, Math.min(evPage, Math.ceil(l.length / 9) - 1));
     show(el("em-ev-list"), !!l.length);
     if (l.length) {
-      h = '<div class="em-chip' + (evId ? "" : " on") + '" data-evid="">Surprise me</div>';
-      for (i = evPage * 9; i < Math.min(l.length, evPage * 9 + 9); i++) h += '<div class="em-chip' + (l[i][0] === evId ? " on" : "") + '" data-evid="' + esc(l[i][0]) + '">' + esc(l[i][1]) + "</div>";
+      h = F ? "" : '<div class="em-chip' + (evId ? "" : " on") + '" data-evid="">Surprise me</div>';
+      for (i = evPage * 9; i < Math.min(l.length, evPage * 9 + 9); i++) h += '<div class="em-chip' + (l[i][0] === evId ? " on" : "") + '" data-evid="' + esc(l[i][0]) + '">' + esc(l[i][1]) + (F ? "<b>" + esc(l[i][4]) + "</b>" : "") + "</div>";
       k = Math.ceil(l.length / 9);
-      if (k > 1) h += '<div class="em-pager"><div class="em-chip" data-evmore="-1">Back</div><span>' + (evPage + 1) + " of " + k + '</span><div class="em-chip" data-evmore="1">Next</div></div>';
+      if (k > 1) h += '<div class="em-pager">' + (k > 20 ? '<div class="em-chip" data-evmore="-10">-10</div>' : "") + '<div class="em-chip" data-evmore="-1">Back</div><span>' + (evPage + 1) + " of " + k + '</span><div class="em-chip" data-evmore="1">Next</div>' + (k > 20 ? '<div class="em-chip" data-evmore="10">+10</div>' : "") + "</div>";
       html(el("em-ev-list"), h);
     }
     for (h = "", i = 0; i < WHEN.length; i++) h += '<div class="em-chip' + (WHEN[i][0] === evWhen ? " on" : "") + '" data-evwhen="' + WHEN[i][0] + '">' + WHEN[i][1] + "</div>";
     html(el("em-ev-when"), h);
+    show(el("em-ev-own"), evWhen === "own"); text("em-ev-min", String(evMin));
     var can = partsOf(stories(evCat, evId));
     for (h = "", k = "", i = 0; i < PARTS.length; i++) {
       p = PARTS[i][0];
@@ -646,10 +826,14 @@
     }
     evParts = k;
     html(el("em-ev-parts"), h);
-    text("em-ev-go", evWhen === "now" ? "Start it now" : evWhen ? "Plan it" : evParts.length > 1 ? "Plan " + evParts.length + " events" : evParts ? "Plan it" : "Choose when");
+    show(el("em-ev-many-row"), !!evParts && !evId); text("em-ev-many", String(evMany));      // one that was picked by its name comes once
+    k = evParts.length * (evId ? 1 : evMany);
+    text("em-ev-go", evWhen === "now" ? "Start it now" : evWhen === "own" ? "Plan it in " + evMin + (evMin > 1 ? " minutes" : " minute") : evWhen ? "Plan it" : k > 1 ? "Plan " + k + " events" : k ? "Plan it" : "Choose when");
     el("em-ev-go").classList.toggle("off", !evWhen && !evParts);
-    for (h = "", i = 0; i < P.length; i++)
-      h += '<div class="em-alt"><div class="grow">' + esc(P[i].what) + "</div><span>" + esc(P[i].label.charAt(0).toUpperCase() + P[i].label.slice(1)) + '</span><b class="em-x" data-unplan="' + P[i].n + '" title="Cancel this one">' + CROSS + "</b></div>";
+    for (h = "", i = 0; i < P.length; i++) {                      // the same several times in one part: one line, and the cross takes one of them away
+      for (k = 1; i + 1 < P.length && P[i + 1].what === P[i].what && P[i + 1].label === P[i].label; i++) k++;
+      h += '<div class="em-alt"><div class="grow">' + esc(P[i].what) + (k > 1 ? ", " + k + " times" : "") + "</div><span>" + esc(P[i].label.charAt(0).toUpperCase() + P[i].label.slice(1)) + '</span><b class="em-x" data-unplan="' + P[i].n + '" title="Cancel ' + (k > 1 ? "one of them" : "this one") + '">' + CROSS + "</b></div>";
+    }
     html(el("em-ev-plans"), h + (P.length > 1 ? '<div class="em-links"><span data-unplan="0">Cancel all of them</span></div>' : ""));
     for (h = "", i = 0; i < Math.min(4, E.log.length); i++)
       h += '<div class="em-alt"><div class="grow">' + esc(E.log[i].title) + "</div><span>" + since(E.log[i].time) + "</span></div>";
@@ -668,10 +852,10 @@
     var t = S.stairs, E = S.events, n = 0, k, i, f, s = document.querySelectorAll(".em-sec");
     for (k in S.hoses) if (S.hoses.hasOwnProperty(k)) n++;
     var ev = S.evac;
-    var v = { rescue: S.rescue ? helping() ? helpText() : "none called" : "", med: S.jobs && S.jobs.length ? S.jobs.length + (S.jobs.length > 1 ? " crews at work" : " crew at work") : "", fire: burning() ? burning() + " burning" : "", evac: !ev ? "" : ev.stage === "waiting" ? "waiting" : ev.stage === "packing" ? "packing up" : ev.out + " of " + ev.count + " out",
+    var v = { air: [S.who ? "" : jetsText(), S.rescue && helping() ? helpText() : ""].filter(Boolean).join(", ") || "none called", jets: S.who ? "only for your aircraft" : jetsText() || "none called", heli: S.rescue ? helping() ? helpText() : "none called" : "", med: S.jobs && S.jobs.length ? S.jobs.length + (S.jobs.length > 1 ? " crews at work" : " crew at work") : "", fire: burning() ? burning() + " burning" : "", evac: !ev ? "" : ev.stage === "waiting" ? "waiting" : ev.stage === "packing" ? "packing up" : ev.out + " of " + ev.count + " out",
               units: names(chosen()) || "none", look: S.survey ? S.survey.of ? S.survey.seen + " of " + S.survey.of + " places" : "in the cockpit" : "", hoses: n ? n + " on" : "off", salute: S.salute ? { on: "water on", ready: "ready", moving: "trucks on the way" }[S.salute] : "",
               stairs: t.h.toFixed(1) + " / " + t.d.toFixed(1) + " / " + t.f.toFixed(1), rate: E.rate === "custom" ? E.pct + "% per hour" : E.rate.charAt(0).toUpperCase() + E.rate.slice(1),
-              spots: count(S.spots), slides: count(S.slides), plan: planText(E.planned), around: S.others && S.others.list.length ? S.others.list.length + (S.others.list.length > 24 ? " or more" : "") : "nobody within 5 miles", past: E.log.length ? "" : "none yet" };
+              spots: count(S.spots), slides: count(S.slides), plan: planText(E.planned), around: S.others && S.others.list.length ? S.others.list.length + (S.others.list.length > 74 ? " or more" : "") : "nobody within 10 miles", past: E.log.length ? "" : "none yet" };
     for (i = 0; i < s.length; i++) {
       k = s[i].getAttribute("data-sec"); f = folded(k);
       s[i].classList.toggle("open", !f);
@@ -721,6 +905,7 @@
   }
 
   var CROSS = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  var SEND = '<svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg>', BACK = '<svg viewBox="0 0 24 24"><path d="M9 4L4 9l5 5M4 9h10a5.500 5.500 0 0 1 0 11H8"/></svg>';
   // boats and helicopters: on the water, or on land away from an airport
   var resc = { boats: null, search: 1, medical: 1 };         // how many to call; until something was chosen: as many as this aircraft needs
   function helping() {                          // somebody is here or on the way, not only going home
@@ -737,7 +922,8 @@
   function renderRescue() {
     var R = S.rescue, h = "", rows = [], i, k, n, list = [];
     show(el("em-rescue"), !!R && !!S.aircraft && (S.aircraft.ground || helping()));
-    show(el("em-units-sec"), !S.water); show(el("em-go-row"), !S.water);
+    show(el("em-rescue-row"), !!R && !!S.aircraft && (S.aircraft.ground || helping()) && (!!S.water || !!S.wild || !folded("air") && !folded("heli")));         // on the water and in open country always at hand
+    show(el("em-units-sec"), !S.water);
     el("em-units-body").classList.toggle("em-gone", !!S.water);
     show(el("em-mode"), !S.water && !S.wild); show(el("em-mode-hint"), !S.water && !S.wild);
     if (!R) return;
@@ -752,9 +938,9 @@
     }
     html(el("em-rescue-units"), h);
     text("em-rescue-hint", S.water ? "Boats wait nearby and take people off the slides, the wings and out of the water. The helicopters circle with their searchlights on you. Medical helicopters only come on land." + (R.left ? " " + R.left + " people are still waiting." : "") :
-      "You are away from any airport. Search helicopters circle with their light on you, medical ones winch injured people up. Vehicles come across the fields.");
-    text("em-rescue-go", helping() ? "Call more" : "Call them");
-    el("em-rescue-go").classList.toggle("off", !(S.water && resc.boats || resc.search || !S.water && resc.medical));
+      !S.wild ? "The fire chief or a paramedic at the aircraft calls them in when you ask. At night on a taxiway or runway, the one with the searchlight comes by itself. Search helicopters circle with their light on " + (S.who ? "it" : "you") + ", medical ones winch injured people up." : "You are away from any airport. Search helicopters circle with their light on you, medical ones winch injured people up. Vehicles come across the fields.");
+    text("em-rescue-go", R.asked ? "They are being called in" : S.water || S.wild ? helping() ? "Call more" : "Call them" : helping() ? "Ask for more" : "Have them called in");
+    el("em-rescue-go").classList.toggle("off", !!R.asked || !(S.water && resc.boats || resc.search || !S.water && resc.medical));
     show(el("em-rescue-home"), helping());
     for (i = 0; i < R.boats.length; i++) list.push(["#ff8a3c", "Rescue boat" + (R.boats.length > 1 ? " " + (i + 1) : ""), R.boats[i], "boat:" + i]);
     for (i = 0; i < R.search.length; i++) list.push(["#f5c542", "Search helicopter" + (R.search.length > 1 ? " " + (i + 1) : ""), R.search[i], "search:" + i]);
@@ -763,22 +949,102 @@
       (list[i][2].leaving ? '<b class="em-x none"></b>' : '<b class="em-x" data-rhome="' + list[i][3] + '" title="Send this one home">' + CROSS + "</b>") + "</div>";
     html(el("em-rescue-list"), h);
   }
+  /* fighter jets: an intercept behind the wings, or a friendly escort around the aircraft, each with smoke in its own colour */
+  var FORMS = [["vic", "Vic / delta"], ["left", "Parade left"], ["right", "Parade right"], ["trail", "Trail"], ["spread", "Combat spread"], ["diamond", "Diamond"], ["show", "Aerial show"]];
+  var SMOKES = [["White", "#eef0f3"], ["Red", "#dc2323"], ["Blue", "#1f5fe0"], ["Green", "#1f9a43"], ["Orange", "#ff7a14"], ["Yellow", "#f7ce1b"], ["Purple", "#7d2fc0"]];
+  /* a hundred more: the same list as GRID in escort.py, and each has a texture of its own in the package */
+  var GRID = "FFC7C7 FFD8C7 FFE9C7 FFF8C7 E8FFC7 C7FFD5 C7FFFD C7E1FF DBC7FF FFC7EA FF9494 FFB494 FFD494 FFF194 D2FF94 94FFAF 94FFFB 94C6FF BB94FF FF94D8 FC6060 FC8F60 FCBE60 FCE860 BBFC60 60FC87 60FCF7 60A9FC 9960FC FC60C3 F53131 F56C31 F5A631 F5DB31 A3F531 31F562 31F5EE 318CF5 7931F5 F531AD E60B0B E64D0B E68E0B E6C80B 8BE60B 0BE642 0BE6DE 0B71E6 5B0BE6 E60B96 BF0606 BF3D06 BF7506 BFA706 72BF06 06BF34 06BFB9 065CBF 4A06BF BF067B 990505 993105 995E05 998505 5B9905 05992A 059994 054A99 3B0599 990563 730303 732503 734603 736403 447303 03731F 03736F 033773 2C0373 73034A 4C0404 4C1A04 4C2F04 4C4304 2E4C04 044C16 044C4A 04264C 1E044C 4C0432 FFFFFF E8E8E8 D1D1D1 BABABA A1A1A1 878787 6E6E6E 525252 333333 141414".split(" "), box = "", gridOpen = false;        // box: whose colours are open: own, all, or the number of a jet
+  var jets = { n: 2, form: "", last: "vic", smoke: "" }, jetsWere = null;          // what the pilot has chosen; form "": an intercept
+  function most() { return jets.form ? 4 : 2; }
+  function hue(c) { for (var i = 0; i < SMOKES.length; i++) if (SMOKES[i][0] === c) return SMOKES[i][1]; return c ? "#" + c : ""; }
+  /* one line: who, what they do, and the circle with the colour of their smoke; below it the colours, while they are open */
+  function smokeLine(key, name, does, c, mixed) {
+    var h = '<div class="em-veh em-smoke"><div class="grow">' + name + "</div><span>" + esc(does) + '</span><b class="em-tint' + (c || mixed ? "" : " none") + (box === key ? " open" : "") + '" data-tint="' + key + '" title="Colour of the smoke"' +
+      (c ? ' style="background-color:' + hue(c) + '"' : "") + ">" + (mixed ? "..." : "") + "</b></div>", i, own = GRID.indexOf(c) >= 0;
+    if (box !== key) return h;
+    h += '<div class="em-colours"><div class="em-chips">' + chip("data-shade", "off", "Off", !c && !mixed);
+    for (i = 0; i < SMOKES.length; i++) h += '<div class="em-chip em-paint' + (c === SMOKES[i][0] ? " on" : "") + '" data-shade="' + SMOKES[i][0] + '"><i style="background-color:' + SMOKES[i][1] + '"></i>' + SMOKES[i][0] + "</div>";
+    h += '<div class="em-chip em-paint' + (gridOpen || own ? " on" : "") + '" data-palette="1">' + (own ? '<i style="background-color:#' + c + '"></i>' : "") + "Color grid</div></div>";
+    if (gridOpen) {
+      h += '<div class="em-grid">';
+      for (i = 0; i < GRID.length; i++) h += '<div class="em-shade' + (c === GRID[i] ? " on" : "") + '" data-shade="' + GRID[i] + '" style="background-color:#' + GRID[i] + '"></div>';
+      h += "</div>";
+    }
+    return h + "</div>";
+  }
+  function jetsText() {
+    var Q = S.escort, i, n = 0;
+    if (!Q) return "";
+    if (Q.min !== null) return Q.many + (Q.many > 1 ? " jets" : " jet") + " on the way";
+    for (i = 0; i < Q.jets.length; i++) if (!Q.jets[i].leaving) n++;
+    return n ? n + (n > 1 ? " jets" : " jet") + " with you" : Q.jets.length ? "jets going home" : Q.own ? "smoke on" : "";
+  }
+  function renderAir() {
+    var Q = !S.who && full() && S.escort, i, h = "", on, q, more, mixed = false;
+    show(el("em-air"), !!S.aircraft);
+    show(el("em-heli-no"), !S.rescue);
+    text("em-heli-no", S.who ? "They come during an evacuation of " + S.who.name + "." : "They come when you are on the water or away from an airport, and during an evacuation at an airport.");
+    text("em-heli-name", S.water ? "Boats and helicopters" : "Helicopters");
+    show(el("em-jets"), !!Q || !!S.who && full());
+    show(el("em-jets-all"), !!Q);
+    if (!Q) { text("em-jets-hint", "They only come to your own aircraft, in flight. Choose \"My aircraft\" at the top to call them."); return; }
+    on = Q.on;
+    if (on && jetsWere !== Q.many + Q.form) { jets.n = Q.many; jets.form = Q.form === "escort" ? "" : Q.form; if (jets.form) { jets.last = jets.form; jets.smoke = Q.colour || ""; } }        // they changed without the pilot: a story called them
+    jetsWere = on ? Q.many + Q.form : null;
+    jets.n = Math.min(jets.n, most());
+    text("em-jets-hint", Q.min !== null ? (Q.many > 1 ? "They are" : "It is") + " on the way, about " + Q.min + (Q.min > 1 ? " minutes" : " minute") + "." : !on && Q.no ? Q.no + "." : jets.form === "show" ? "One of them rolls over you, circles around you and flies upside down. The others watch from behind." :
+      on ? "They leave you 3 nm before the runway" + (Q.event ? ", or when everything is clear." : ".") : jets.form ? "They fly a formation around you, with coloured smoke if you like." :
+      "One or two come from behind and stay behind your wings. Some events bring them by themselves.");
+    text("em-jets-num", jets.n); el("em-jets-n").classList.toggle("on", on);
+    seg("em-jets-how", "data-jhow", jets.form ? "friendly" : "escort");
+    show(el("em-jets-fun"), !!jets.form);
+    for (i = 0; i < FORMS.length; i++) h += chip("data-jform", FORMS[i][0], FORMS[i][1], jets.form === FORMS[i][0]);
+    html(el("em-jets-form"), h);
+    more = jets.n - Q.many;
+    text("em-jets-go", !on ? "Dispatch " + jets.n + (jets.n > 1 ? " jets" : " jet") : more > 0 ? "Call " + more + " more" : more < 0 ? "Send " + -more + " home" : "They are " + (Q.min !== null ? "on the way" : "here"));
+    el("em-jets-go").classList.toggle("off", on ? !more || Q.min !== null : !Q.can);
+    show(el("em-jets-row"), on); show(el("em-jets-look"), !jets.form);
+    el("em-jets-look").classList.toggle("off", !Q.look);
+    for (i = 0; i < Q.jets.length; i++) if (!Q.jets[i].leaving && Q.jets[i].colour !== Q.colour) mixed = true;
+    if (!jets.form && box !== "own") box = "";                       // an intercept has no smoke
+    h = smokeLine("own", "My aircraft", Q.own ? "" : "off", Q.own);
+    if (jets.form) h += on ? smokeLine("all", "All jets", mixed ? "mixed" : Q.colour ? "" : "off", mixed ? null : Q.colour, mixed) : smokeLine("all", "All jets", jets.smoke ? "" : "off", jets.smoke);
+    for (i = 0; i < Q.jets.length; i++) {
+      q = Q.jets[i];
+      h += jets.form && !q.leaving ? smokeLine(String(q.id), "Jet " + (q.id + 1), q.label, q.colour) : '<div class="em-veh em-smoke"><div class="grow">Jet ' + (q.id + 1) + "</div><span>" + esc(q.label) + '</span><b class="em-tint gone"></b></div>';
+    }
+    html(el("em-jets-smoke"), h);
+  }
+  /* a wish for those who are there: at once. Otherwise it goes along with the dispatch. */
+  function flyJets() { if (S.escort && S.escort.on) act({ cmd: "escort", "do": "fly", form: jets.form || "escort" }); jetsWere = S.escort && S.escort.on ? S.escort.many + (jets.form || "escort") : null; render(); }
+  function paintSmoke(c) {
+    c = c === "off" ? null : c;
+    if (box === "own") act({ cmd: "escort", "do": "own", colour: c });
+    else if (box === "all") { jets.smoke = c || ""; if (S.escort && S.escort.on) act({ cmd: "escort", "do": "fly", colour: c }); render(); }
+    else act({ cmd: "escort", "do": "tint", jet: +box, colour: c });
+  }
   function callRescue() { act(S.water ? { cmd: "rescue", boats: resc.boats, search: resc.search } : { cmd: "rescue", search: resc.search, medical: resc.medical }); }
 
   function renderDispatch() {
+    renderAir();
     renderRescue();
     var M = S.who && S.others.may, cap = S.others ? S.others.most : MOST, B = el("em-mode").children, HAVE = M && M.kinds;
     if (S.wild || S.water) mode = "now";
     if (M && M.where.indexOf(mode) < 0) mode = M.where[0];
     for (var z = 0; z < B.length; z++) show(B[z], !M || M.where.indexOf(B[z].getAttribute("data-mode")) >= 0);
     if (!stand && S.hint.stand) { stand = S.hint.stand; group = null; }
-    var i, h, r, g, list, per = 15, total = 0;
+    var i, h, r, g, list, per = 15, total = 0, O = soon(), real = there(), any = false, ready;
     seg("em-mode", "data-mode", mode);
     text("em-mode-hint", (S.who ? THEIRS : HINTS)[mode] + (S.least && !S.wild ? " Away from a stand or with the engines running, a fire truck and airport ops always come along." : ""));
     show(el("em-going"), S.going !== null && S.going !== undefined);
     if (S.going !== null && S.going !== undefined) html(el("em-going"), "The event is over<span>The services leave in " + (S.going > 90 ? Math.ceil(S.going / 60) + " minutes" : S.going > 60 ? "about a minute" : "less than a minute") +
       '</span><div class="em-row"><div class="em-btn grow" data-keep="1">Keep them here</div></div>');
     show(el("em-runways"), mode === "runway");
+    var L = S.mission && S.mission.where === "runway" ? S.mission : null;
+    if (landing && !L) stopHere = null;                           // that landing is over: the next one begins with the settings again
+    landing = !!L;
+    show(el("em-stop"), mode === "runway" && !S.who);
+    if (mode === "runway" && !S.who) html(el("em-stop"), tick("data-stop", stopHere !== null ? stopHere : L ? L.stop : S.config.runway_entry));
     show(el("em-stand-row"), mode === "gate");
     show(el("em-groups"), mode === "gate");
     if (mode === "runway") {
@@ -799,43 +1065,118 @@
         h += '<div class="em-chip' + (g.order[i] === group ? " on" : "") + '" data-group="' + esc(g.order[i]) + '">' + esc(g.order[i]) + "</div>";
       html(el("em-groups"), h);
     }
+    var what = mode === "runway" ? (runway || nearestRunway()) : mode === "gate" ? stand : "";
+    for (i in real) if (i !== "stairs" && i !== "tug") any = true;
+    ready = !!S.airport && !S.water && (any || mode === "now" || !!what);               // more of them go where the others are, the first ones where the top of the page says
     for (h = "", i = 0; i < KINDS.length; i++) {
-      var k = KINDS[i][0], c = want[k] || 0;
+      var k = KINDS[i][0], o = O[k] || 0, c, less, back = homing(k);
+      if (add[k] < -o) add[k] = -o;                               // some have left in the meantime
+      c = o + (add[k] || 0); less = Math.max(0, -(add[k] || 0));
       if (HAVE && HAVE[mode].indexOf(k) < 0) continue;                                     // cannot keep up with it
       if (S.wild && (k === "ops" || k === "engineer" || k === "crash")) continue;            // they do not leave the airport
       total += c;
-      h += '<div class="em-unit' + (c ? " on" : "") + '"><span class="grow">' + KINDS[i][1] + '</span><div class="em-step" data-unit="' + k + ':-1">-</div><span class="em-num">' + c +
-        '</span><div class="em-step" data-unit="' + k + ':1">+</div></div>';
+      h += '<div class="em-unit two' + (o ? " out" : "") + (add[k] ? " on" : "") + '"><div class="em-unit-top"><span>' + KINDS[i][1] + "</span><em>" + (o ? o + " out" : "") + (back ? (o ? ", " : "") + "<b>" + (o ? back + " recalling" : back > 1 ? "recalling all" : "recalling") + "</b>" : "") + '</em></div>' +
+        '<div class="em-unit-row"><div class="em-step' + (c ? "" : " dim") + '" data-unit="' + k + ':-1">-</div><span class="em-num">' + c + '</span><div class="em-step' + (wanted() >= MOST ? " dim" : "") + '" data-unit="' + k + ':1">+</div><span class="grow"></span>' +
+        '<div class="em-do send' + (add[k] > 0 && ready ? " lit" : "") + '" data-more="' + k + '" title="' + (add[k] > 0 ? "Send " + add[k] + " more" : "Send more: choose how many with +") + '">' + SEND + "</div>" +
+        '<div class="em-do back' + (o ? less && less < o ? " lit" : " lit every" : "") + '" data-recall="' + k + '" title="' + (less && less < o ? "Send " + less + " of " + o + " home" : o > 1 ? "Send all " + o + " home" : o ? "Send it home" : "Nobody to send home") + '">' + BACK + "</div></div></div>";
     }
     html(el("em-units"), h);
+    show(el("em-all"), !!S.airport && !S.water); show(el("em-zero"), !!S.airport && !S.water);
+    el("em-all").classList.toggle("off", same(everyone(HAVE && HAVE[mode]))); el("em-zero").classList.toggle("off", !total && same(none()));
     text("em-total", cap < MOST ? cap + " vehicles at once here, shared with the other aircraft." + (total > cap ? " The rest comes when one of them is finished." : "") : total >= MOST ? "That is the most: " + MOST + " vehicles at once." : total ? total + " of " + MOST + " vehicles, in any mix." : "Up to " + MOST + " vehicles, in any mix.");
-    var what = mode === "runway" ? (runway || nearestRunway()) : mode === "gate" ? stand : "";
     text("em-go", mode === "now" ? "Dispatch now" : what ? (S.aircraft && !S.aircraft.ground ? "Have them ready at " : "Send them to ") + (mode === "runway" ? "runway " : "") + what :
       mode === "runway" ? "Choose the runway above" : "Choose " + (S.who ? "its" : "your") + " stand above");
-    el("em-go").classList.toggle("off", !S.airport || S.water || (mode !== "now" && !what) || (!total && !S.units.length));
+    show(el("em-go-row"), !S.water && total > 0);                // nothing chosen: nothing to send
+    el("em-go").classList.toggle("off", !S.airport || mode !== "now" && !what);
     show(el("em-scene-row"), S.units.length > 0);
     show(el("em-follow"), !M || !!S.aircraft && S.aircraft.ground); show(el("em-form"), !M || M.still); text("em-follow", M ? "Follow it" : "Follow me");
-    for (h = [], i = 0; i < S.units.length; i++) {
-      var u = S.units[i];
-      h.push(['<div class="em-veh"><i style="background-color:' + COLOURS[u.kind] + '"></i><div class="grow">' + esc(u.name) + "</div>",
-        u.failed ? "Not found in the sim" : esc(u.label) + (u.left > 25 ? ", " + roughly(u.left) + " m" : ""), (u.leaving ? '<b class="em-x none"></b>' : '<b class="em-x' + (u.busy ? " busy" : "") + '" data-off="' + u.id + '" title="' + (u.busy ? "Needed for the passengers" : "Dismiss this one") + '"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></b>') + "</div>"]);
-    }
-    rows(el("em-list"), h);
+    renderVehicles();
     renderLook(); renderTug();
   }
 
+  /* the vehicles that are out: several of one kind are one line, which opens */
+  var kinds_ = {};
+  function carDoes(u) { return u.failed ? "Not found in the sim" : u.label; }
+  function together(l) {                                          // what several of them do: [how many, what, at work], those at work at the aircraft first, then those that are most
+    var out = [], i, k, s, near = 0, same, TALK = "Talking to each other", calm = "";
+    for (i = 0; i < l.length; i++) if (!calm && l[i].where && carDoes(l[i]) !== TALK) calm = carDoes(l[i]);
+    for (i = 0; i < l.length; i++) {
+      s = carDoes(l[i]); if (s === TALK && calm) s = calm;         // that comes and goes: only in their own lines
+      near = l[i].left > 25 ? Math.min(near || 1e9, l[i].left) : near;
+      for (k = 0; k < out.length; k++) if (out[k][1] === s) { out[k][0]++; out[k][2] = out[k][2] || l[i].work; break; }
+      if (k === out.length) out.push([1, s, l[i].work]);
+    }
+    out.sort(function (a, b) { return !!b[2] - !!a[2] || b[0] - a[0]; });
+    if (out.length === 1) {
+      for (same = l[0].where, i = 1; i < l.length; i++) if (l[i].where !== same) same = "";
+      return esc(out[0][1]) + (near ? ", " + roughly(near) + " m" : "") + (same ? "<small>" + esc(same) + "</small>" : "");
+    }
+    return out[0][0] + " x " + esc(low(out[0][1])) + "<small>" + (out.length === 2 ? out[1][0] + " x " + esc(low(out[1][1])) : "and " + (l.length - out[0][0]) + " others") + "</small>";
+  }
+  function low(s) { return s.charAt(0).toLowerCase() + s.slice(1); }
+  function plain(u) { return u.name.replace(/ \d+$/, ""); }
+  function asksOf(l) { for (var i = 0, n = 0; i < l.length; i++) if (l[i].asks) n++; return n ? '<b class="em-allow" data-allow="k:' + l[0].kind + '">Allow ' + (n > 1 ? n + " " : "") + "on runway</b>" : ""; }
+  /* no other way than over a runway: they stop before it and ask */
+  var askOff = "";                                               // what was asked when the pilot said not now
+  function askers() { return S && S.asks || []; }             // for your aircraft and for those nearby
+  function askKey() { return askers().map(function (u) { return u.id + ":" + u.runway; }).sort().join(","); }
+  function askBody(l) {
+    for (var i = 0, by = {}, ways = [], h = "", k; i < l.length; i++) { k = l[i].runway; if (!by[k]) { by[k] = []; ways.push(k); } by[k].push(l[i].name + (l[i].who ? " for " + l[i].who : "")); }
+    for (i = 0; i < ways.length; i++) h += '<div class="em-peek-title">Runway ' + esc(ways[i]) + ': may they use it?</div><div class="em-peek-text">' + esc(by[ways[i]].slice(0, 4).join(", ")) + (by[ways[i]].length > 4 ? " and " + (by[ways[i]].length - 4) + " more" : "") + " cannot get there any other way.</div>";
+    return '<div class="em-ask">' + h + '<div class="em-row"><div class="em-btn primary grow" data-pk="allow">Allow on runway</div><div class="em-btn grow" data-pk="notnow">Not now</div></div></div>';
+  }
+  function renderVehicles() {
+    var by = {}, order = [], h = [], i, n, k, u, one;
+    for (i = 0; i < S.units.length; i++) { k = S.units[i].kind; if (!by[k]) { by[k] = []; order.push(k); } by[k].push(S.units[i]); }
+    for (n = 0; n < order.length; n++) {
+      k = order[n]; one = by[k].length === 1;
+      if (!one) h.push(['<div class="em-veh em-many' + (kinds_[k] ? " open" : "") + '" data-vehs="' + k + '"><i style="background-color:' + COLOURS[k] + '"></i><div class="grow">' + esc(plain(by[k][0])) + "<em>" + by[k].length + "</em></div>", asksOf(by[k]) + together(by[k]), '<b class="em-turn"></b></div>']);
+      for (i = 0; (one || kinds_[k]) && i < by[k].length; i++) vehicle(h, by[k][i], !one, by[k][i].id === sel);
+    }
+    rows(el("em-list"), h);
+  }
+  function vehicle(h, u, among, on, bare) {                       // among: below the line of its kind; on: selected on the map; bare: without the x, there are buttons
+      h.push(['<div class="em-veh' + (among ? " em-one" : "") + (on ? " sel" : "") + '"><i style="background-color:' + COLOURS[u.kind] + '"></i><div class="grow">' + (among ? "No. " + u.no : esc(plain(u)) + (u.kind === "stairs" || u.kind === "tug" ? "" : "<em>No. " + u.no + "</em>")) + "</div>",
+        (u.asks ? '<b class="em-allow" data-allow="' + u.id + '" title="There is no other way for it than over runway ' + esc(u.asks) + '">Allow on runway</b>' : "") + esc(carDoes(u)) + (u.left > 25 && !u.failed ? ", " + roughly(u.left) + " m" : "") + (u.where ? "<small>" + esc(u.where) + "</small>" : ""), (bare ? "" : u.leaving ? '<b class="em-x none"></b>' : '<b class="em-x' + (u.busy ? " busy" : "") + '" data-off="' + u.id + '" title="' + (u.busy ? "At work at the aircraft" : "Dismiss this one") + '"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></b>') + "</div>"]);
+  }
+
+  /* how many engineers and people of airport ops look at it: what was asked for a moment ago, else what the program says */
+  function people() {
+    if (crew && Date.now() - crew.at > 2500) crew = null;
+    return crew || { engineer: S.survey ? S.survey.men : 0, ops: S.survey ? S.survey.ops : 0 };
+  }
+  function nobody(k) { return !(soon()[k] || 0) && !(S.survey && S.survey[k === "ops" ? "ops" : "men"]); }          // none of their vehicles is out
+  function asked() { var n = 0, k; for (k in ask) { if (!nobody(k)) ask[k] = 0; n += Math.ceil(ask[k] / FIT); } return n; }        // vehicles that wait for the word
+  function inspect(P, all) {                                      // so many people from now on, at the parts that are chosen. all: with every vehicle they need
+    var out = [], kinds = ["engineer", "ops"], i, k, need, have, n;
+    for (k in looks) if (looks.hasOwnProperty(k) && looks[k]) out.push(k);
+    crew = { engineer: P.engineer, ops: P.ops, at: Date.now() };
+    act({ cmd: "inspect", what: out.join(",") || "all", engineers: P.engineer, ops: P.ops, send: !!all });
+    for (i = 0; i < 2 && !all; i++) {                                      // the first vehicle comes by itself. Are more of them needed, their number goes up, and the pilot sends them
+      k = kinds[i]; need = Math.ceil(P[k] / FIT); have = Math.max(1, soon()[k] || 0) + (add[k] || 0);
+      if (need > have) { add[k] = (add[k] || 0) + need - have; added[k] = (added[k] || 0) + need - have; }
+      else if (need < have && added[k]) { n = Math.min(added[k], have - Math.max(1, need), add[k] || 0); add[k] -= n; added[k] -= n; }
+    }
+  }
   function renderLook() {                                         // engineers and airport ops round the aircraft
-    var a = S.aircraft || {}, L = S.survey, h = "", i, can = !!a.ground && !S.water && !S.wild;
+    var a = S.aircraft || {}, L = S.survey, h = "", i, k, can = !!a.ground && !S.water && !S.wild, P = people(), n = asked(), go = !!a.stopped && !!S.airport, W = L && L.wait || [0, 0], w;
     show(el("em-look-sec"), can); el("em-look-body").classList.toggle("em-gone", !can);
     for (i = 0; i < LOOKS.length; i++) h += chip("data-look", LOOKS[i][0], LOOKS[i][1], !!looks[LOOKS[i][0]]);
     html(el("em-looks"), h);
-    html(el("em-lookers"), chip("data-looker", "engineer", "Engineers", !!lookers.engineer) + chip("data-looker", "ops", "Airport ops", !!lookers.ops));
-    show(el("em-looks"), !!lookers.engineer);
+    text("em-look-hint", go ? "Engineers look closely at the parts below, airport ops walk round the aircraft. " + FIT + " fit into one vehicle. " + (nobody("engineer") && nobody("ops") ? "Choose how many come, then confirm." : "Those who are here follow a new number at once.") : (S.airport ? halt() : "No airport nearby") + ". Engineers and airport ops come to an aircraft that stands at an airport.");
+    for (h = "", i = 0; i < 2; i++) {
+      k = i ? "ops" : "engineer"; if (nobody(k)) P[k] = ask[k];
+      h += '<div class="em-unit' + (ask[k] ? " on" : P[k] ? " out" : "") + (go ? "" : " asleep") + '"><span class="grow">' + (i ? "Airport ops" : "Engineers") + '</span><div class="em-step' + (P[k] ? "" : " dim") + '" data-crew="' + k + ':-1">-</div><span class="em-num">' + P[k] +
+        '</span><div class="em-step' + (P[k] < PEOPLE ? "" : " dim") + '" data-crew="' + k + ':1">+</div></div>';
+    }
+    html(el("em-lookers"), h);
+    show(el("em-look-ask"), n > 0 && go); text("em-look-yes", "Confirm dispatch: " + n + (n > 1 ? " vehicles" : " vehicle"));
+    w = (W[0] ? W[0] + (W[0] > 1 ? " engineers" : " engineer") : "") + (W[0] && W[1] ? " and " : "") + (W[1] ? W[1] + " of airport ops" : "");
+    show(el("em-look-wait"), !!w);
+    text("em-look-wait", w ? w + " did not fit in. A vehicle was added for them under Vehicles: send it with the green arrow." : "");
     show(el("em-look-now"), !!L);
     if (L) html(el("em-look-now"), esc(L.stage) + "<span>" + (L.of ? Math.min(L.seen, L.of) + " of " + L.of + " places seen" : "") + (L.cockpit ? (L.of ? ", and " : "") + "somebody goes up to the cockpit" : "") + "</span>");
-    text("em-look-go", L ? "Stop, that is enough" : !a.stopped ? halt() : lookers.engineer && lookers.ops ? "Send engineers and airport ops" : lookers.ops ? "Send airport ops" : "Send engineers");
-    el("em-look-go").classList.toggle("off", !L && (!a.stopped || !S.airport));
-    el("em-look-go").classList.toggle("rose", !!L);
+    show(el("em-look-row"), !!L);
   }
 
   function pace(kt, deg) {
@@ -848,6 +1189,7 @@
   }
   function tugWords() {                                          // [what the tug does, more about it]
     var T = S.tug, ready = steering() && !T.brake, no = steering() && notice();
+    if (T.homing && steering()) return [T.label + (T.left > 30 && !T.brake ? ", " + (T.left > 950 ? (T.left / 1000).toFixed(1) + " km" : Math.round(T.left / 10) * 10 + " m") : ""), T.brake ? "" : no && Date.now() / 1000 - no.t < 5 ? no.text : T.held ? "Forward to go on" : "Left, right or forward: the way at the next turn. Back: wait"];
     return [ready ? pace(T.kt, T.want) : T.label, no && no.kind === "warn" ? no.text : ready ? T.why || (T.kt || T.v || T.angle !== T.want ? "Now: " + pace(T.v, T.angle).toLowerCase() : "Forward starts with 5 knots, and so does back") :
       T.ending ? T.brake ? "" : "Set the parking brake, then it lets go" : T.step === "on" ? "Release the parking brake to be moved" : T.step === "coming" ? "It takes up the nose wheel: parking brake set, engines off" : ""];
   }
@@ -859,7 +1201,33 @@
     show(el("em-tug-pad"), steering()); el("em-tug-pad").classList.toggle("off", !!T.brake);
     text("em-tug-go", T.step ? T.ending || T.step === "down" ? "The tug lets go" : "Send the tug away" : T.no ? "Request tug: " + T.no.charAt(0).toLowerCase() + T.no.slice(1) : "Request tug");
     el("em-tug-go").classList.toggle("off", !!T.no || !!T.ending || T.step === "down");
+    show(el("em-tug-back"), !!T.home && !T.step);                  // with the tug at the nose wheel it is Auto-drive, on the pad
+    text("em-tug-home", "Bring me to " + T.home);
+    var M = el("em-tug-mode"), to = T.resume || T.home;
+    M.setAttribute("data-tug", T.homing ? "hand" : "auto"); M.title = T.homing ? "You steer it with the arrows" : to ? "The tug drives to " + to + " by itself" : "";
+    text("em-tug-mode", T.homing ? "Take manual control" : "Auto-drive"); M.classList.toggle("hand", !!T.homing); M.classList.toggle("none", !T.homing && !to);
+    el("em-tug-even").classList.toggle("off", !!T.homing);
+    var may = !!(S.airport && a.ground && !S.water && !S.wild) && !T.ending && T.step !== "down" && !(T.no && !T.step);
+    if (!may) gates = null;
+    show(el("em-tug-pick"), may); if (T.nosed) gates = null;
+    el("em-tug-other").classList.toggle("off", !!T.nosed);
+    text("em-tug-other", gates ? "Close the list" : T.nosed ? "Drive to another gate: push back first" : T.homing ? "Choose another gate" : "Choose a gate");
+    show(el("em-tug-gates"), !!gates);
+    if (gates) html(el("em-tug-gates"), gateList());
+    el("em-tug-home").classList.toggle("off", !T.step && !!T.no);
     el("em-tug-go").classList.toggle("rose", !!T.step); el("em-tug-go").classList.toggle("primary", !T.step);
+  }
+  var gates = null, gatesAll = false;                             // [[name, metres], ...], the nearest first, while the list is open
+  function gateList() {
+    if (!gates.length) return '<div class="em-sub">' + (gates.busy ? "Looking for free gates" : "No free gate here that the aircraft fits on") + "</div>";
+    for (var i = 0, h = '<div class="em-chips">', n = gatesAll ? gates.length : Math.min(12, gates.length); i < n; i++) h += '<div class="em-chip' + (S.tug.homing && S.tug.label.slice(-gates[i][0].length - 1) === " " + gates[i][0] ? " on" : "") + '" data-gate="' + esc(gates[i][0]) + '">' + esc(gates[i][0]) + "<b>" + gates[i][1] + " m</b></div>";
+    return h + "</div>" + (n < gates.length ? '<div class="em-more" data-gates="all">' + (gates.length - n) + " more, further away</div>" : "");
+  }
+  function openGates() {
+    if (S && S.tug && S.tug.nosed) return;
+    if (gates) { gates = null; render(); return; }
+    gates = []; gates.busy = true; gatesAll = false; render();
+    request("GET", "/api/stands", null, function (r) { if (gates) { gates = r || []; render(); } });
   }
   var tugTimer = 0;
   function tugOff() { clearTimeout(tugTimer); tugTimer = 0; }
@@ -868,19 +1236,19 @@
     if (!k || e.button) return;
     tugOff();
     act({ cmd: "tug", "do": k });
-    if (k === "straight" || k === "stop") return;
+    if (/^(straight|stop|hand|auto)$/.test(k) || S && S.tug && S.tug.homing) return;
     tugTimer = setTimeout(function again() { act({ cmd: "tug", "do": k, hold: true }); tugTimer = setTimeout(again, 220); }, 550);
   }
 
   function renderFire() {
     var a = S.aircraft || {}, t, f, h = "", C = MAP && MAP.craft, T = {}, F = S.fires || {}, air = !a.ground && S.config.air;
-    if (C) { for (t in C.targets) if (!air || /^(eng|wing|apu)/.test(t)) T[t] = C.targets[t]; for (t in C.leaks || {}) T[t] = C.leaks[t]; if (a.ground) T.cabin = { name: "Smoke on board" }; }
-    text("em-fire-hint", air ? "A test: fire, smoke and fuel behind the aircraft in flight." : !a.ground ? "Only on the ground." : "Tap a part to set it on fire or to let fuel leak, tap it again to end it at once. Fire trucks that are here attack it by themselves, with foam where fuel burns or leaks; without any, call one in Dispatch. Smoke on board comes out of open doors.");
-    show(el("em-spots-box"), !S.who);
+    if (C) { for (t in C.targets) if (!air || /^(eng|wing|apu)/.test(t)) T[t] = C.targets[t]; for (t in C.leaks || {}) T[t] = C.leaks[t]; if (a.ground) { T.cabin = { name: S.cargo ? "Smoke on the main deck" : "Smoke in the cabin" }; T.hold = { name: "Smoke in the cargo hold" }; } }
+    text("em-fire-hint", air ? "A test: fire, smoke and fuel behind the aircraft in flight." : !a.ground ? "Only on the ground." : "Tap a part to light it or to let fuel leak, tap again to end it. Fire trucks that are here attack it by themselves.");
+    renderHold(); renderSmoke();
     var inside = null, J = S.jobs || [];
     for (f = 0; f < J.length; f++) if (J[f].who === "board") inside = J[f];
     show(el("em-board-row"), !!a.ground && !S.water); el("em-board").classList.toggle("off", !a.stopped);
-    el("em-board").classList.toggle("primary", !!F.cabin && !F.cabin.out && !inside);
+    el("em-board").classList.toggle("primary", !inside && (!!F.cabin && !F.cabin.out || !!F.hold && !F.hold.out && !!S.hold && S.hold.door === "none"));
     text("em-board", inside ? inside.stage : !a.stopped ? halt("firefighters on board") : "Send firefighters on board");
     var ways = !inside && a.stopped && a.ground && !S.water ? exitChips("Usual door") : "";
     show(el("em-board-exit"), !!ways); html(el("em-board-exit"), ways);
@@ -892,6 +1260,31 @@
     html(el("em-fires"), h);
     show(el("em-fire-row"), burning() > 0);
     renderSpots();
+  }
+  var WHERE = { front: "Front", middle: "Middle", rear: "Rear" };
+  function part_(k, what, v, name, on) { return '<div class="em-seg-btn' + (on ? " on" : "") + '" data-smoke="' + k + ":" + what + ":" + v + '">' + name + "</div>"; }
+  function renderSmoke() {                                       // smoke on board: how thick, and where. Thick smoke means that everybody gets off, by the doors that are away from it
+    var F = S.fires || {}, a = S.aircraft || {}, v = S.evac, keys = ["cabin", "hold"], shut = S.smoky || [], thick = false, any = false, h = "", i, k, f, p;
+    for (i = 0; i < 2; i++) {
+      k = keys[i]; f = F[k];
+      if (!f || f.out) continue;
+      any = true; thick = thick || f.thick;
+      if (!f.mine) continue;                                     // a story decides that by itself
+      h += '<div class="em-sub">' + esc(f.name) + '</div><div class="em-seg">' + part_(k, "thick", 0, "Light", !f.thick) + part_(k, "thick", 1, "Thick", f.thick) + '</div><div class="em-seg">';
+      for (p in WHERE) if (k === "cabin" || p !== "middle") h += part_(k, "part", p, WHERE[p], f.part === p);
+      h += "</div>";
+    }
+    show(el("em-smoke"), any && !!a.ground);
+    if (any) html(el("em-smoke"), h + '<div class="em-hint">' + esc(v ? "Evacuation: " + v.text : thick ? "Thick smoke: everybody has to get off." + (shut.length ? " Doors that stay shut: " + shut.join(", ") + "." : "") : "Light smoke: people can stay on board while the firefighters look for it.") + "</div>");
+    show(el("em-smoke-row"), any && thick && !v && !!a.ground);
+  }
+  function renderHold() {                                        // a fire in the hold: can the firefighters get at it?
+    var H = S.hold, a = S.aircraft || {}, door = H ? H.door : "";
+    show(el("em-hold-hint"), !!H);
+    text("em-hold-hint", !H ? "" : !a.stopped ? "The firefighters go to the cargo door once the aircraft stands still." : a.engines ? "The firefighters go to the cargo door once the engines are off." :
+      door === "open" ? "A cargo door is open: fire trucks that are here put the fire in the hold out from there." : door === "none" ? "No cargo door is known on this aircraft: send the firefighters on board." :
+      S.who ? "The firefighters open the cargo door as soon as they are there." : "Open a cargo door, then the firefighters get at the hold. If the button does nothing, use the tablet of your aircraft.");
+    show(el("em-hold-row"), !!H && door === "shut" && !S.who && !!a.stopped && !a.engines);
   }
   /* where the fires and the slides sit on this aircraft: moved by hand, remembered by the program */
   var spot_ = "", door_ = "all", lit_ = {};
@@ -939,15 +1332,20 @@
     show(el("em-evac-rear"), !!v && !!v.rear);
     go.classList.toggle("primary", !v); go.classList.toggle("off", !v && !a.ground || !!v && v.stage === "packing");
   }
+  var armed = null;                                              // a place where nothing burns: water only after a second tap { t, at }
+  function burns(t) { var f = S.fires && S.fires[t === "hold" && !S.fires.hold ? "cabin" : t]; return !!f && !f.out; }
   function renderWater() {
     renderFire();
-    var a = S.aircraft, c = MAP && MAP.craft, h = "", i, p, k, t, st, chips = "";
+    var a = S.aircraft, c = MAP && MAP.craft, h = "", i, p, k, t, st, chips = "", aims = {};
     if (S.who && S.others.may.salute.indexOf(place_) < 0) place_ = S.others.may.salute[0];
-    text("em-water-hint", !a ? "" : a.stopped ? "Tap where the water should go. Each fire truck takes one target; a second tap stops it." :
+    text("em-water-hint", !a ? "" : a.stopped ? "Tap a place to spray it, tap again to stop. Where nothing burns, tap twice." :
       (S.who ? "Hoses can be aimed once it stands still." : "Stop the aircraft to aim hoses.") + " A salute can be set up at any time.");
     for (i = 0; i < el("em-places").children.length; i++) { t = el("em-places").children[i]; t.classList.toggle("on", t.getAttribute("data-place") === place_); show(t, !S.who || S.others.may.salute.indexOf(t.getAttribute("data-place")) >= 0); }
     text("em-place-gate", S.who ? "Before its stand" : "Before my stand");
     if (c) {
+      if (armed && Date.now() - armed.at > 5000) armed = null;
+      for (t in c.targets) if (c.targets.hasOwnProperty(t) && (!/^gnd/.test(t) || burns(t) || S.hoses.hasOwnProperty(t))) aims[t] = c.targets[t];       // the ground only while it burns there
+      if (S.hold && S.hold.door === "open") aims.hold = { name: "Cargo hold", fwd: S.hold.fwd, right: S.hold.right };
       /* nose up: x = right, y = -forward */
       var y0 = -c.nose - 3, hh = c.length + 6, w = c.span + 8;
       h = '<svg viewBox="' + (-w / 2) + " " + y0 + " " + w + " " + hh + '">';
@@ -956,14 +1354,14 @@
         h += '<polygon class="em-hull" points="' + p + '"/>';
       }
       var small_ = function (id) {                              // circles never touch, also with five legs close together
-        var o = c.targets[id], m = c.length / 27, q, d;
-        for (q in c.targets) if (q !== id && c.targets.hasOwnProperty(q)) { d = Math.sqrt(Math.pow(o.fwd - c.targets[q].fwd, 2) + Math.pow(o.right - c.targets[q].right, 2)); if (d * 0.46 < m) m = d * 0.46; }
+        var o = aims[id], m = c.length / 27, q, d;
+        for (q in aims) if (q !== id && aims.hasOwnProperty(q)) { d = Math.sqrt(Math.pow(o.fwd - aims[q].fwd, 2) + Math.pow(o.right - aims[q].right, 2)); if (d * 0.46 < m) m = d * 0.46; }
         return Math.max(m, c.length / 75);
       };
-      for (t in c.targets) if (c.targets.hasOwnProperty(t)) {
-        st = (S.fires && S.fires[t] && !S.fires[t].out ? " hot" : "") + (S.hoses[t] === true ? " on" : S.hoses[t] === false ? " go" : "");
-        h += '<circle class="em-aim' + st + '" data-aim="' + t + '" stroke-width="' + (c.length / 110) + '" cx="' + c.targets[t].right + '" cy="' + (-c.targets[t].fwd) + '" r="' + small_(t) + '"/>';
-        chips += '<div class="em-chip' + st + '" data-aim="' + t + '">' + esc(c.targets[t].name) + "</div>";
+      for (t in aims) if (aims.hasOwnProperty(t)) {
+        st = (burns(t) ? " hot" : "") + (S.hoses[t] === true ? " on" : S.hoses[t] === false ? " go" : armed && armed.t === t ? " arm" : "");
+        h += '<circle class="em-aim' + st + '" data-aim="' + t + '" stroke-width="' + (c.length / 110) + '" cx="' + aims[t].right + '" cy="' + (-aims[t].fwd) + '" r="' + small_(t) + '"/>';
+        chips += '<div class="em-chip' + st + '" data-aim="' + t + '">' + esc(aims[t].name) + (armed && armed.t === t ? ": tap again" : "") + "</div>";
       }
       h += '</svg><div class="em-aims">' + chips + "</div>";
     }
@@ -980,7 +1378,7 @@
     var a = S.events.active;
     return a && a.off && a.off.who ? a : null;
   }
-  var EXITS = { rear: "Rear left", front_l: "Front left", front_r: "Front right", jetway: "Jetway" };
+  var EXITS = { rear: "Rear left", rear_r: "Rear right", front_l: "Front left", front_r: "Front right", jetway: "Jetway" };
   function full() { return !S || S.full !== false; }              // with vehicles and people, or only the events
   function exitChips(usual) {                                     // which door they use: "" if there is only one. Doors that cannot be used say why
     var can = S.exits || [], shut = S.shut || {}, J = S.jobs || [], i, u, busy, h = chip("data-exit", "", usual, !medExit), n = 0;
@@ -994,12 +1392,24 @@
     for (i in shut) if (shut.hasOwnProperty(i)) { h += '<div class="em-chip dim">' + esc(EXITS[i] || i) + ": " + esc(shut[i]) + "</div>"; n++; }
     return n > 1 ? h : "";
   }
+  var JET = { "in": ["retracted", "Dock"], docking: ["docking...", ""], docked: ["docked", "Retract"], leaving: ["retracting...", ""] };
+  function renderJetway() {                                      // the simulator tells how far it is; if it does not, the button only says that it moves
+    var j = !S.who && S.jetway, q = j && (JET[j.state] || ["", "Move"]);
+    show(el("em-jet"), !!j);
+    if (!j) return;
+    text("em-jet-is", q[0]); text("em-jet-go", q[1] || "Moving"); el("em-jet-go").classList.toggle("off", !q[1]);
+  }
   function renderMedical() {
+    renderJetway();
     var J = S.jobs || [], a = cabinEvent(), key = a ? [a.n, a.off.who, a.off.count, a.off.how, a.off.cuffs].join(":") : "", plane = S.aircraft || {}, i, car, here = 0, way = 0, s, h = "", u, open_ = 0;
     if (a && key !== medKey) { medWho = a.off.who; medN = Math.max(1, a.off.count); medHow = a.off.how; medCuffs = a.off.cuffs ? 1 : 0; }       // once per change: the pilot can still choose otherwise
     medKey = key;
     var lame = !!(a && a.off.carry && a.off.who === "medic");                  // fainted, or worse
-    if (lame && medWho !== "police") { medWho = "medic"; if (medHow === "walk") medHow = "stretcher"; }
+    if (lame && medWho !== "police") { medWho = "medic"; if (medHow !== "ground") medHow = "stretcher"; }
+    var chairOK = (S.exits || []).indexOf("jetway") >= 0;
+    show(el("em-med-chair"),chairOK);
+    if (!chairOK && medHow === "wheelchair") medHow = "walk";
+    if (medWho === "medic" && medHow === "wheelchair") medExit="jetway";
     car = CARS[medWho];
     for (i = 0; i < S.units.length; i++) { u = S.units[i]; if (u.kind === car[0] && !u.busy && !u.leaving) { if (u.left > 5 || u.label === "Getting ready") way++; else here++; } }
     show(el("em-med-ev"), !!a);
@@ -1023,6 +1433,8 @@
     text("em-med-hint", pol ? "Police take passengers off at the front, or through the jetway if there is one. The engines can keep running." : s ? "Somebody lies hurt beside the aircraft. A paramedic looks after them, then the stretcher takes them to the ambulance." : lame && medWho === "medic" ? "They cannot walk: paramedics carry them down on a stretcher, by the rear left door unless you choose another one." : !medN ? "Something smokes in the cabin: a phone, a laptop, a suitcase ... Firefighters go in with masks and an extinguisher and bring it out." : "Passengers leave by the rear left door unless you choose another one. The engines can keep running.");
     show(el("em-med-count"), !s); show(el("em-item-count"), !s); text("em-med-whose", s ? "Who comes" : "Who brings the passengers out");
     show(el("em-med-whose"), s || medN > 0); show(el("em-med-who"), s || medN > 0);
+    if (medWho === "medic" && medHow === "wheelchair") text("em-med-hint","Wheelchair transfer at the jetway exit. The chair stays on level ground.");
+    if (medWho === "medic" && medHow === "assisted") text("em-med-hint","A medic supports one passenger on the apron when there is room. Groups use a slower walk.");
     seg("em-med-how", "data-how", medHow);
     seg("em-med-who", "data-who", medWho);
     show(el("em-med-how"), medWho === "medic" && medN > 0 && !(lame && medHow === "stretcher"));
@@ -1040,26 +1452,58 @@
     var c = S.config, sw = document.querySelectorAll(".em-switch");
     seg("em-theme", "data-v", LOOK.theme); text("em-scale", String(LOOK.scale));
     for (var i = 0; i < sw.length; i++) sw[i].classList.toggle("on", !!c[sw[i].getAttribute("data-sw")]);
-    text("em-vol", String(c.volume)); text("em-talk", String(c.talk));
+    text("em-vol", String(c.volume)); text("em-siren", c.siren ? String(c.siren) : "Off"); text("em-talk", String(c.talk));
     text("em-about", "MSFS Emergency " + S.version + (S.airport && !S.wild ? ". Taxiways of " + S.airport.icao + " from " + (S.airport.source === "simulator" ? "the simulator" : S.airport.source) : "") +
       (!full() ? ". Vehicles and people are switched off in the settings page" : ""));
   }
 
   // ------------------------------------------------------------ map
-  var view = null, SPANS = [6000, 2400, 1200, 700, 400, 220, 130];
+  var view = null, SPANS = [40000, 15000, 6000, 2400, 1200, 700, 400, 220, 130];
   function zoomBy(n) {
     if (view && view.fit && !pan) { pan = { x: view.x, y: view.y }; for (zoom = SPANS.length - 1; zoom > 0 && SPANS[zoom] * view.s < view.w; ) zoom--; }      // from what is shown now
-    zoom = Math.max(0, Math.min(SPANS.length - 1, zoom + n));
+    zoom = Math.max(0, Math.min(SPANS.length - 1, zoom + n)); moving = Date.now();
   }
   function halt(what) { return S.who ? "Once it stands still" + (what ? ": " + what : "") : (what ? what.charAt(0).toUpperCase() + what.slice(1) + ": stop" : "Stop") + " the aircraft first"; }
   /* runways, taxiways and roads: thousands of pieces that never change. They are drawn once on a sheet larger than the map, which is then laid under everything else.
-     Only another scale, or a place near the edge of the sheet, needs a new one */
-  var sheet = { cv: null, key: "", map: null, x: 0, y: 0 };
+     Only another scale, or a place near the edge of the sheet, needs a new one. While the map is moved or zoomed the old sheet is shown, larger or smaller: a new one for
+     every step of the wheel made the whole map stop at big airports (user, 2026-12-27) */
+  var sheet = { cv: null, look: "", map: null, x: 0, y: 0, s: 0, at: 0 }, moving = 0, settling = 0;
+  /* pieces that follow each other become one line: at Paris 6000 pieces are some hundred lines, each with two round ends instead of 12000 */
+  function chains(map) {
+    var by = {}, out = [], used = [], i, k, q, e, l, end, n, w, box, j;
+    if (map.chains) return map.chains;
+    function ends(q, a) { return q[4] + "|" + q[5] + "|" + q[a] + "," + q[a + 1]; }
+    for (i = 0; i < map.lines.length; i++) if (map.lines[i][4] !== 2) for (k = 0; k < 4; k += 2) { e = ends(map.lines[i], k); (by[e] = by[e] || []).push(i); }
+    function next(e) { var l = by[e] || [], i; for (i = 0; i < l.length; i++) if (!used[l[i]]) return l[i]; return -1; }
+    for (i = 0; i < map.lines.length; i++) {
+      q = map.lines[i];
+      if (q[4] === 2 || used[i]) continue;
+      used[i] = true; l = [[q[0], q[1]], [q[2], q[3]]];
+      for (w = 0; w < 2; w++) {                                   // on from its end, then from its beginning
+        for (;;) {
+          end = l[l.length - 1]; e = q[4] + "|" + q[5] + "|" + end[0] + "," + end[1]; n = next(e);
+          if (n < 0) break;
+          used[n] = true; k = map.lines[n];
+          l.push(k[0] === end[0] && k[1] === end[1] ? [k[2], k[3]] : [k[0], k[1]]);
+        }
+        l.reverse();
+      }
+      box = [1e9, 1e9, -1e9, -1e9];
+      for (j = 0; j < l.length; j++) { box[0] = Math.min(box[0], l[j][0]); box[1] = Math.min(box[1], l[j][1]); box[2] = Math.max(box[2], l[j][0]); box[3] = Math.max(box[3], l[j][1]); }
+      out.push({ kind: q[4], wide: q[5], pts: l, box: box });
+    }
+    map.chains = out;
+    return out;
+  }
   function drawGround(g, s, w, h) {
-    var W = Math.ceil(w * 1.8), H = Math.ceil(h * 1.8), key = [s, w, h, PAL.runway, PAL.taxi, PAL.stand, PAL.road].join(), i, j, q, k, f, way, ways = {}, order = [], c;
+    var W = Math.ceil(w * 1.8), H = Math.ceil(h * 1.8), mine = stand || S.hint.stand, look = [PAL.runway, PAL.taxi, PAL.stand, PAL.road, PAL.text, PAL.muted, mine].join(), t = Date.now(), i, j, q, k, f, way, ways = {}, order = [], c, L, x, y, px, py, z;
     if (!sheet.cv) sheet.cv = document.createElement("canvas");
-    if (sheet.key !== key || sheet.map !== MAP || Math.abs(view.x - sheet.x) * s > (W - w) / 2 - 2 || Math.abs(view.y - sheet.y) * s > (H - h) / 2 - 2) {
-      sheet.key = key; sheet.map = MAP; sheet.x = view.x; sheet.y = view.y;
+    var must = sheet.map !== MAP || sheet.look !== look || sheet.cv.width !== W || sheet.cv.height !== H;
+    var off = Math.abs(view.x - sheet.x) * s > (W - w) / 2 - 2 || Math.abs(view.y - sheet.y) * s > (H - h) / 2 - 2, other = sheet.s !== s;
+    if (!must && (other || off) && t - moving < 180 && (other || t - sheet.at < 600)) {          // still being moved: the new one comes when the hand rests
+      clearTimeout(settling); settling = setTimeout(drawSoon, 200);
+    } else if (must || other || off) {
+      sheet.look = look; sheet.map = MAP; sheet.x = view.x; sheet.y = view.y; sheet.s = s; sheet.at = t;
       if (sheet.cv.width !== W || sheet.cv.height !== H) { sheet.cv.width = W; sheet.cv.height = H; }
       f = sheet.cv.getContext("2d"); f.clearRect(0, 0, W, H);
       var X = function (x) { return W / 2 + (x - sheet.x) * s; }, Y = function (y) { return H / 2 - (y - sheet.y) * s; };
@@ -1069,27 +1513,45 @@
         f.strokeStyle = PAL.runway; f.lineWidth = Math.max(3, q.w * s);
         f.beginPath(); f.moveTo(X(q.x), Y(q.y)); f.lineTo(X(q.x + Math.sin(k) * q.len), Y(q.y + Math.cos(k) * q.len)); f.stroke();
       }
-      f.lineCap = "round";
-      for (i = 0; i < MAP.lines.length; i++) {                  // all of one colour and width in one go
-        q = MAP.lines[i];
-        if (q[4] === 2) continue;
-        way = [X(q[0]), Y(q[1]), X(q[2]), Y(q[3])];
-        if (Math.max(way[0], way[2]) < -20 || Math.min(way[0], way[2]) > W + 20 || Math.max(way[1], way[3]) < -20 || Math.min(way[1], way[3]) > H + 20) continue;
-        c = q[4] === 3 ? PAL.stand : q[4] === 6 || q[4] === 7 ? PAL.road : PAL.taxi;
-        k = c + "|" + Math.max(1, Math.min(14, (q[4] === 3 ? 4 : q[5] * 0.55) * s)).toFixed(1);
+      f.lineCap = f.lineJoin = "round";
+      L = chains(MAP);
+      for (i = 0; i < L.length; i++) {                          // all of one colour and width in one go
+        q = L[i];
+        if (X(q.box[2]) < -20 || X(q.box[0]) > W + 20 || Y(q.box[1]) < -20 || Y(q.box[3]) > H + 20) continue;
+        c = q.kind === 3 ? PAL.stand : q.kind === 6 || q.kind === 7 ? PAL.road : PAL.taxi;
+        k = c + "|" + Math.max(1, Math.min(14, (q.kind === 3 ? 4 : q.wide * 0.55) * s)).toFixed(1);
         if (!ways[k]) { ways[k] = []; order.push(k); }
-        ways[k].push(way);
+        ways[k].push(q.pts);
       }
       for (i = 0; i < order.length; i++) {
         k = order[i]; way = ways[k]; c = k.split("|"); f.strokeStyle = c[0]; f.lineWidth = +c[1]; f.beginPath();
-        for (j = 0; j < way.length; j++) { f.moveTo(way[j][0], way[j][1]); f.lineTo(way[j][2], way[j][3]); }
+        for (j = 0; j < way.length; j++) {
+          q = way[j]; px = X(q[0][0]); py = Y(q[0][1]); f.moveTo(px, py);
+          for (z = 1; z < q.length; z++) {
+            x = X(q[z][0]); y = Y(q[z][1]);
+            if (z < q.length - 1 && Math.abs(x - px) < 1 && Math.abs(y - py) < 1) continue;       // nobody sees less than a pixel
+            f.lineTo(x, y); px = x; py = y;
+          }
+        }
         f.stroke();
       }
+      f.font = "normal " + Math.round(h / 24) + "px Selawik, Roboto, sans-serif"; f.textAlign = "center"; f.textBaseline = "middle"; f.fillStyle = PAL.text;
+      for (i = 0; w / s < 20000 && i < MAP.runways.length; i++) {        // further out they would be on top of each other
+        q = MAP.runways[i]; k = q.hdg * Math.PI / 180;
+        f.fillText(q.name, X(q.x - Math.sin(k) * 14 / s), Y(q.y - Math.cos(k) * 14 / s));
+      }
+      for (i = 0; w / s <= 450 && i < MAP.stands.length; i++) {
+        q = MAP.stands[i]; way = [X(q.x), Y(q.y)];
+        if (way[0] < -30 || way[1] < -10 || way[0] > W + 30 || way[1] > H + 10) continue;
+        f.fillStyle = q.name === mine ? (PAL.light ? "#1f8a62" : "#4fd1a1") : PAL.muted; f.fillText(q.name.split(" ").pop(), way[0], way[1]);
+      }
     }
-    g.drawImage(sheet.cv, Math.round((w - W) / 2 + (sheet.x - view.x) * s), Math.round((h - H) / 2 - (sheet.y - view.y) * s));
+    k = s / sheet.s;
+    if (k === 1) g.drawImage(sheet.cv, Math.round((w - W) / 2 + (sheet.x - view.x) * s), Math.round((h - H) / 2 - (sheet.y - view.y) * s));
+    else g.drawImage(sheet.cv, w / 2 - W * k / 2 + (sheet.x - view.x) * s, h / 2 - H * k / 2 - (sheet.y - view.y) * s, W * k, H * k);
   }
   /* the program tells four times a second where everything is. In between it is moved on in small steps, from where it is shown to where it is now */
-  var trips = [], tripsAt = 0, tripsFor = 250, heard = 0, shown = 0;
+  var trips = [], tripsAt = 0, tripsFor = 250, tripsEvery = 45, heard = 0, shown = 0;
   function spots(s) {
     var o = {}, O = s && s.others, i;
     if (!s) return o;
@@ -1097,31 +1559,35 @@
     for (i = 0; i < s.units.length; i++) o["u" + s.units[i].id] = s.units[i];
     for (i = 0; O && i < O.list.length; i++) o["o" + O.list[i].id] = O.list[i];
     if (O && O.own) o.own = O.own;
+    if (s.walker) o.walker = s.walker;
+    for (i = 0; s.strangers && i < s.strangers.length; i++) o["s" + s.strangers[i].id] = s.strangers[i];
     for (i = 0; O && i < O.units.length; i++) o["x" + O.units.length + O.units[i].kind + i] = O.units[i];
     return o;
   }
   function glide(old, now) {
-    var t = Date.now(), going = trips.length, a, b, k, dx, dy, far;
+    var t = Date.now(), going = trips.length, a, b, k, dx, dy, dh, far, most = 0.1;
     tripsFor = Math.max(200, Math.min(700, t - heard)) * 1.1; heard = t; trips = [];
     if (!open || tab !== "map" || !view || !old || !now || old.map !== now.map) return;
     a = spots(old); b = spots(now);
     for (k in b) if (b.hasOwnProperty(k) && a[k] && a[k].x !== undefined && b[k].x !== undefined) {
       dx = b[k].x - a[k].x; dy = b[k].y - a[k].y; far = Math.sqrt(dx * dx + dy * dy);
       if (far * view.s < 0.3 || far > 150) continue;             // too little to be seen, or put somewhere else
-      trips.push({ o: b[k], x: a[k].x, y: a[k].y, h: a[k].hdg, dx: dx, dy: dy, dh: ((b[k].hdg - a[k].hdg + 540) % 360) - 180 });
+      dh = ((b[k].hdg - a[k].hdg + 540) % 360) - 180 || 0;       // some things have no heading: never let that stop the pictures
+      most = Math.max(most, far * view.s, Math.abs(dh) * 0.35 * view.s);       // the tip of a wing in a turn
+      trips.push({ o: b[k], x: a[k].x, y: a[k].y, h: a[k].hdg, dx: dx, dy: dy, dh: dh });
       b[k].x = a[k].x; b[k].y = a[k].y; b[k].hdg = a[k].hdg;
     }
-    tripsAt = t;
+    tripsAt = t; tripsEvery = Math.max(80, Math.min(tripsFor, tripsFor / most / 3));          // a third of a pixel at a time, at most 12 pictures a second: with 20 the map lagged while an aircraft of an event was moving
     if (trips.length && !going) requestAnimationFrame(step);
   }
   function step() {
     var t = Date.now(), f = Math.min(1, (t - tripsAt) / tripsFor), i, m;
     if (!trips.length) return;
     if (!open || tab !== "map" || !S) { f = 1; }
-    if (t - shown >= 45 || f === 1) {                            // 20 pictures a second are enough
+    if (t - shown >= tripsEvery || f === 1) {
       for (i = 0; i < trips.length; i++) { m = trips[i]; m.o.x = m.x + m.dx * f; m.o.y = m.y + m.dy * f; m.o.hdg = m.h + m.dh * f; }
       shown = t;
-      if (open && tab === "map" && S) drawMap(true);
+      if (open && tab === "map" && S && t - moving > 180) drawMap(true);         // while the hand moves the map, that draws it
     }
     if (f === 1) trips = []; else requestAnimationFrame(step);
   }
@@ -1132,14 +1598,17 @@
   }
   function drawMap(quick) {                                       // quick: one of the steps in between
     var box = el("em-mapbox"), cv = el("em-map"), w = box.offsetWidth, h = box.offsetHeight, g = cv.getContext("2d"), a = S.aircraft, i, k, q;
-    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    var fresh = cv.width !== w || cv.height !== h, m1 = Math.min(0.25, view ? view.s : 1);
+    if (fresh) { cv.width = w; cv.height = h; }
     if (!quick) {
       k = spotOf(cv);
-      q = JSON.stringify([a && [Math.round(a.x * 2), Math.round(a.y * 2), Math.round(a.hdg)], zoom, pan, w, h, mapKey, S.units.length, S.salute_at, S.scene, S.others && S.others.list.map(function (q) { return [q.id, q.picked, Math.round(q.x / 4), Math.round(q.y / 4)]; })]);
+      q = JSON.stringify([S.tug && S.tug.road && [S.tug.road.length, S.tug.road[S.tug.road.length - 1]], a && [Math.round(a.x * m1 * 2), Math.round(a.y * m1 * 2), Math.round(a.hdg)], zoom, pan, w, h, mapKey, S.units.length, sel, aiming, S.salute_at, S.scene, S.others && [S.others.at, S.others.list.map(function (q) { return [q.id, q.picked, Math.round(q.x * m1), Math.round(q.y * m1)]; })]]);
       var other = q !== cv._shows;                                 // traffic moves all the time: painted again once a second, and once more when all is still
       cv._shows = q; cv._late = cv._late || other;
       if (k && cv._late && !trips.length && (!other || Date.now() - (cv._wiped || 0) > 1000)) { cv._late = other; cv._wiped = Date.now(); nudge("spot", 4, k); }
+      if (told && !fresh && (trips.length || !other && Date.now() - (cv._drawn || 0) < 1000)) return;         // the next step draws it, or it would be the same picture again
     }
+    cv._drawn = Date.now();
     g.clearRect(0, 0, w, h);
     if (!MAP || !a) return;
     var own = a, bare = MAP.bare, far0 = !bare && a.x * a.x + a.y * a.y > 6e7;
@@ -1154,7 +1623,7 @@
     }
     view = { x: a.x, y: a.y, s: w / span, w: w, h: h, fit: fit };
     var light = PAL.light, s = w / span, X = function (x) { return w / 2 + (x - view.x) * s; }, Y = function (y) { return h / 2 - (y - view.y) * s; };
-    var STEP = [1000, 500, 200, 100, 100, 50, 20][zoom];
+    var STEP = [5000, 2000, 1000, 500, 200, 100, 100, 50, 20][zoom];
     if (bare) {                                                 // no airport: squares to see how far everything is
       g.strokeStyle = PAL.stand; g.lineWidth = 1; g.beginPath();
       for (i = Math.ceil((view.x - w / 2 / s) / STEP) * STEP; X(i) < w; i += STEP) { g.moveTo(X(i), 0); g.lineTo(X(i), h); }
@@ -1164,26 +1633,36 @@
     drawGround(g, s, w, h);
     g.lineCap = "round";
     g.font = "normal " + Math.round(h / 24) + "px Selawik, Roboto, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-    for (i = 0; i < MAP.runways.length; i++) {
-      q = MAP.runways[i]; k = q.hdg * Math.PI / 180;
-      g.fillStyle = PAL.text; g.fillText(q.name, X(q.x - Math.sin(k) * 14 / s), Y(q.y - Math.cos(k) * 14 / s));
+    var road = S.tug && S.tug.road;
+    if (road && road.length > 1) {                              // where the tug is taking the aircraft
+      g.strokeStyle = PAL.accent; g.lineWidth = 4; g.beginPath();
+      for (i = 0; i < road.length; i++) if (i) g.lineTo(X(road[i][0]), Y(road[i][1])); else g.moveTo(X(road[i][0]), Y(road[i][1]));
+      g.stroke(); q = road[road.length - 1]; g.fillStyle = PAL.accent; g.beginPath(); g.arc(X(q[0]), Y(q[1]), 6, 0, 6.3); g.fill();
     }
     if (MAP.route && MAP.route.length > 1) {                    // GateFinder's taxi route
       g.strokeStyle = light ? "#1f8a62" : "#4fd1a1"; g.lineWidth = 3; g.beginPath();
       for (i = 0; i < MAP.route.length; i++) { q = MAP.route[i]; if (i) g.lineTo(X(q[0]), Y(q[1])); else g.moveTo(X(q[0]), Y(q[1])); }
       g.stroke();
     }
-    for (i = 0; i < MAP.stands.length; i++) {
-      q = MAP.stands[i]; k = q.name === (stand || S.hint.stand);
-      if (!k && span > 450) continue;
-      g.fillStyle = k ? (light ? "#1f8a62" : "#4fd1a1") : PAL.muted;
-      if (span > 450) { g.beginPath(); g.arc(X(q.x), Y(q.y), 4, 0, 6.3); g.fill(); } else g.fillText(q.name.split(" ").pop(), X(q.x), Y(q.y));
+    for (i = 0, k = stand || S.hint.stand; k && span > 450 && i < MAP.stands.length; i++) if (MAP.stands[i].name === k) {       // closer in its name is green
+      q = MAP.stands[i]; g.fillStyle = light ? "#1f8a62" : "#4fd1a1"; g.beginPath(); g.arc(X(q.x), Y(q.y), 4, 0, 6.3); g.fill();
+    }
+    if (aiming) {                                               // as far as it may go
+      g.save(); g.strokeStyle = PAL.accent; g.lineWidth = 2; g.globalAlpha = 0.8; if (g.setLineDash) g.setLineDash([7, 5]);
+      g.beginPath(); g.arc(X(own.x), Y(own.y), REACH * s, 0, 6.3); g.stroke(); g.globalAlpha = 0.07; g.fillStyle = PAL.accent; g.fill(); g.restore();
     }
     if (S.salute_at) {
       g.strokeStyle = light ? "#1479b0" : "#5cc8f5"; g.lineWidth = 2; g.beginPath(); g.arc(X(S.salute_at[0]), Y(S.salute_at[1]), Math.max(7, 25 * s), 0, 6.3); g.stroke();
     }
-    if (S.scene) {                                              // an event with a place of its own
+    if (S.scene && !S.walker) {                                 // an event with a place of its own
       g.strokeStyle = PAL.light ? "#c0392b" : "#ff7b6b"; g.lineWidth = 2; g.beginPath(); g.arc(X(S.scene.at[0]), Y(S.scene.at[1]), Math.max(7, 14 * s), 0, 6.3); g.stroke();
+    }
+    if (S.closed) for (i = 0; i < S.closed.length; i++) {        // closed by a real NOTAM: a small cross
+      q = [X(S.closed[i].x), Y(S.closed[i].y), Math.max(4, 7 * s)];
+      g.strokeStyle = light ? "#c46a00" : "#ffa53d"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(q[0] - q[2], q[1] - q[2]); g.lineTo(q[0] + q[2], q[1] + q[2]); g.moveTo(q[0] + q[2], q[1] - q[2]); g.lineTo(q[0] - q[2], q[1] + q[2]); g.stroke();
+    }
+    if (S.works) {                                              // a building site
+      g.strokeStyle = light ? "#c46a00" : "#ffa53d"; g.lineWidth = 3; g.beginPath(); g.arc(X(S.works.x), Y(S.works.y), Math.max(7, 16 * s), 0, 6.3); g.stroke();
     }
     if (bare) for (i = 0; i < MAP.near.length; i++) {            // which way the nearest airports are
       q = MAP.near[i]; k = q.brg * Math.PI / 180;
@@ -1206,21 +1685,36 @@
         g.closePath(); g.fill();
       }
     } else { g.beginPath(); g.arc(X(a.x), Y(a.y), 5, 0, 6.3); g.fill(); }
+    for (i = 0, k = S.strangers || [], g.beginPath(); i < k.length; i++) {       // the other aircraft of an event, in its red
+      r = k[i].hdg * Math.PI / 180;
+      outline(g, { x: X(k[i].x), y: Y(k[i].y), sn: Math.sin(r), cs: Math.cos(r), w: Math.max(s, 13 / k[i].len), L: k[i].len / 2, W: k[i].span / 2 });
+    }
+    if (k.length) { g.fillStyle = light ? "#c0392b" : "#ff7b6b"; g.strokeStyle = light ? "#39435a" : "#05101a"; g.lineWidth = 1; g.fill(); g.stroke(); }
+    if (S.walker) {                                             // the passenger on the apron
+      g.fillStyle = g.strokeStyle = light ? "#c0392b" : "#ff7b6b"; g.lineWidth = 2;
+      g.beginPath(); g.arc(X(S.walker.x), Y(S.walker.y), 3, 0, 6.3); g.fill(); g.beginPath(); g.arc(X(S.walker.x), Y(S.walker.y), 9, 0, 6.3); g.stroke();
+    }
     drawOthers(g, X, Y, s, light);
     var H = S.rescue ? S.rescue.boats.concat(S.rescue.search, S.rescue.medical) : [];
+    if (S.others && S.others.fly) H = H.concat(S.others.fly);      // and those at another aircraft
     for (i = 0; i < H.length; i++) if (H[i].x !== undefined) {
-      g.beginPath(); g.arc(X(H[i].x), Y(H[i].y), 5, 0, 7); g.fillStyle = i < S.rescue.boats.length ? "#ff8a3c" : "#f5c542"; g.strokeStyle = light ? "#39435a" : "#05101a"; g.lineWidth = 1.5; g.fill(); g.stroke();
+      g.beginPath(); g.arc(X(H[i].x), Y(H[i].y), 5, 0, 7); g.fillStyle = S.rescue && i < S.rescue.boats.length ? "#ff8a3c" : "#f5c542"; g.strokeStyle = light ? "#39435a" : "#05101a"; g.lineWidth = 1.5; g.fill(); g.stroke();
     }
     for (i = 0; i < S.units.length; i++) {
       q = S.units[i]; k = q.hdg * Math.PI / 180;
       var L = Math.max(5, 4.5 * s), W = Math.max(3, 1.5 * s), x = X(q.x), y = Y(q.y), sn = Math.sin(k), cs = Math.cos(k);
       g.fillStyle = COLOURS[q.kind]; g.strokeStyle = light ? "#39435a" : "#05101a"; g.lineWidth = 1;
+      if (q.id === sel && q.to) {                                 // where it is going
+        g.save(); g.strokeStyle = PAL.accent; g.lineWidth = 1.5; g.globalAlpha = 0.6; g.beginPath(); g.moveTo(x, y); g.lineTo(X(q.to[0]), Y(q.to[1])); g.stroke();
+        g.beginPath(); g.arc(X(q.to[0]), Y(q.to[1]), 4, 0, 6.3); g.stroke(); g.restore();
+      }
+      if (q.id === sel) { g.save(); g.strokeStyle = PAL.accent; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, L + 6, 0, 6.3); g.stroke(); g.restore(); }
       g.beginPath();
       g.moveTo(x + sn * L, y - cs * L); g.lineTo(x + cs * W - sn * L, y + sn * W + cs * L); g.lineTo(x - cs * W - sn * L, y - sn * W + cs * L);
       g.closePath(); g.fill(); g.stroke();
     }
-    text("em-map-hint", picking ? "Tap a straight taxiway for the salute" : MAP.route && MAP.route.length > 1 ? "Green: your route from GateFinder" : S.scene ? "Red ring: " + S.scene.what : E.length ? "Green: where the passengers wait" :
-      (bare ? "One square: " + STEP + " m" + (S.units.length ? ", " : "") : "") + (S.units.length ? S.units.length + " vehicles" : ""));
+    text("em-map-hint", aiming ? (missed ? "Too far: tap inside the ring" : "Tap a place inside the ring") : picking ? "Tap a straight taxiway for the salute" : road && road.length > 1 ? "Thick line: the way of the tug" : MAP.route && MAP.route.length > 1 ? "Green: your route from GateFinder" : S.walker ? "Red: a passenger on the apron. " + S.walker.what : S.works ? "Orange ring: " + S.works.what : S.scene ? "Red ring: " + S.scene.what : E.length ? "Green: where the passengers wait" :
+      (bare ? "One square: " + STEP + " m" + (S.units.length ? ", " : "") : "") + (S.units.length ? S.units.length + (S.units.length > 1 ? " vehicles" : " vehicle") + (bare || sel ? "" : S.units.length > 1 ? ": tap one to select it" : ": tap it to select it") : ""));
   }
 
   // ------------------------------------------------------------ layout: icon and card
@@ -1269,9 +1763,10 @@
       ", letters " + s.fontSize + ", frame " + (frame ? frame.offsetWidth + "x" + frame.offsetHeight + " " + frame.className : "none") + ", tab " + tab + ", program " + (S ? "answers" : "does not answer"));
   }
   function setTab(t) {
+    if (t !== tab && document.activeElement === el("em-ev-in")) el("em-ev-in").blur();
     if (t !== tab) { el("em-scroll").scrollTop = 0; if (WEB) window.scrollTo(0, 0); }
     tab = t;
-    if (t !== "map") picking = false;
+    if (t !== "map") picking = false, aiming = 0;
     if (t === "events" && S && S.events.unseen) act({ cmd: "event", do: "seen" });
     var p = document.querySelectorAll(".em-pane"), b = el("em-tabs").children, i;
     for (i = 0; i < p.length; i++) show(p[i], p[i].getAttribute("data-pane") === t);
@@ -1308,13 +1803,20 @@
       function move(ev) {
         if (!moved && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 5) return;
         moved = true;
-        pan = { x: v.x - (ev.clientX - x0) / v.s, y: v.y + (ev.clientY - y0) / v.s };
+        pan = { x: v.x - (ev.clientX - x0) / v.s, y: v.y + (ev.clientY - y0) / v.s }; moving = Date.now();
         drawSoon();
       }
       function up() {
         document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
         if (moved) return;
-        var hit = picking ? null : planeAt(x0 - b.left, y0 - b.top);
+        if (aiming) {
+          var px = v.x + (x0 - b.left - v.w / 2) / v.s, py = v.y - (y0 - b.top - v.h / 2) / v.s, dx = px - S.aircraft.x, dy = py - S.aircraft.y;
+          missed = dx * dx + dy * dy > REACH * REACH;
+          if (!missed) { act({ cmd: "unit", id: aiming, "do": "move", at: [px, py] }); aiming = 0; }
+          render(); return;
+        }
+        var car = !picking && selectAt(x0 - b.left, y0 - b.top), hit = picking || car ? null : planeAt(x0 - b.left, y0 - b.top);
+        if (!picking) { if (!car) sel = 0; render(); replace(); }
         if (hit) act({ cmd: "other", id: hit.id });
         if (!picking) return;
         picking = false;
@@ -1347,24 +1849,40 @@
     tap(el("em-card"), function (e) {
       var v, p, t = e.target;
       if ((v = pick(t, "data-cars"))) { if (v === "show") openPage("setup"); else { if (v === "later") prefs.remade = S.version; else prefs.nocars = 1; remember(); render(); replace(); } }
+      else if (pick(t, "data-all")) {
+        p = pick(t, "data-all") === "0";                          // only the numbers: "Dispatch now" sends them, the arrows call them back
+        if (el(p ? "em-zero" : "em-all").classList.contains("off")) return;
+        add = p ? none() : everyone(S.who && S.others.may && S.others.may.kinds && S.others.may.kinds[mode]); added = {};
+        fold.units = false; render(); replace();
+      }
+      else if ((v = pick(t, "data-one"))) order(v);
       else if ((v = pick(t, "data-sec"))) { fold[v] = !folded(v); render(); replace(); }
       else if ((v = pick(t, "data-drop"))) act({ cmd: "other", do: "drop", id: +v });
       else if ((v = pick(t, "data-other"))) { p = around(+v); if (!p || !p.why) { pan = null; act({ cmd: "other", id: +v }); } }
-      else if ((v = pick(t, "data-off"))) act({ cmd: "dismiss", id: +v });
+      else if ((v = pick(t, "data-allow"))) act(v.slice(0, 2) === "k:" ? { cmd: "allow", kind: v.slice(2) } : { cmd: "allow", id: +v });
+    else if ((v = pick(t, "data-vehs"))) { kinds_[v] = !kinds_[v]; render(); replace(); }
+else if ((v = pick(t, "data-off"))) {
+        for (p = 0; p < S.units.length; p++) if (S.units[p].id === +v && add[S.units[p].kind] < 0) add[S.units[p].kind]++;          // one of those that were to go
+        act({ cmd: "dismiss", id: +v });
+      }
       else if ((v = pick(t, "data-rhome"))) { p = v.split(":"); act({ cmd: "rescue", go: "home", who: p[0], i: p.length > 1 ? +p[1] : null }); }
       else if ((v = pick(t, "data-jstop"))) act({ cmd: "medical_stop", id: +v });
       else if ((v = pick(t, "data-jdoor"))) act({ cmd: "door" });
       else if ((v = pick(t, "data-jgo"))) act({ cmd: "door_go", id: +v });
       else if (pick(t, "data-keep")) act({ cmd: "keep" });
       else if ((v = pick(t, "data-exit")) !== null) { medExit = v; render(); }
-      else if ((v = pick(t, "data-looker"))) {                  // one of them has to stay chosen
-        lookers[v] = lookers[v] ? 0 : 1;
-        if (!lookers.engineer && !lookers.ops) lookers[v === "ops" ? "engineer" : "ops"] = 1;
-        render(); replace();
+      else if ((v = pick(t, "data-crew"))) {
+        if (!S.aircraft || !S.aircraft.stopped || !S.airport) return;
+        v = v.split(":");
+        if (nobody(v[0])) { ask[v[0]] = Math.max(0, Math.min(PEOPLE, ask[v[0]] + +v[1])); render(); replace(); return; }        // nobody is out: first the word
+        p = people(); p = { engineer: p.engineer, ops: p.ops };
+        v[1] = Math.max(0, Math.min(PEOPLE, p[v[0]] + +v[1]));
+        if (v[1] !== p[v[0]]) { p[v[0]] = v[1]; inspect(p); render(); replace(); }
       }
       else if ((v = pick(t, "data-look"))) {
         if (v === "all") looks = { all: looks.all ? 0 : 1, cockpit: looks.cockpit };
         else { looks[v] = looks[v] ? 0 : 1; if (v !== "cockpit") looks.all = 0; }
+        if (S.survey && people().engineer) inspect(people());      // they are at it: these parts from now on
         render();
       }
       else if ((v = pick(t, "data-arr"))) { arrAt = v; arrTime = 0; render(); }
@@ -1372,38 +1890,62 @@
       else if ((v = pick(t, "data-wgate")) !== null) { if (!v) arrGroup = ""; waitAt("stand", v); }
       else if ((v = pick(t, "data-wgroup"))) { arrGroup = v; arrPage = 0; render(); replace(); }
       else if ((v = pick(t, "data-wpage"))) { arrPage += +v; render(); replace(); }
-      else if (pick(t, "data-talk")) { allTalk = !allTalk; render(); replace(); }
+      else if (pick(t, "data-older")) { allTalk = !allTalk; render(); replace(); }
       else if (pick(t, "data-hist")) openPage("history");
       else if ((v = pick(t, "data-mode"))) { mode = v; remember(); render(); replace(); }
       else if ((v = pick(t, "data-runway"))) { runway = v; render(); }
+      else if ((v = pick(t, "data-stop"))) { stopHere = v === "1"; if (landing) act({ cmd: "stopping", on: stopHere }); render(); replace(); }
+      else if ((v = pick(t, "data-wstop"))) { waitAt("stop", v === "1"); replace(); }
       else if ((v = pick(t, "data-stand"))) { stand = v; render(); }
       else if ((v = pick(t, "data-group"))) { group = v; page = 0; render(); replace(); }
       else if ((v = pick(t, "data-stand-page"))) { page += +v; render(); }
-      else if ((v = pick(t, "data-unit"))) { p = v.split(":"); want[p[0]] = Math.max(0, (want[p[0]] || 0) + (+p[1] > 0 && wanted() >= MOST ? 0 : +p[1])); remember(); render(); }
-      else if ((v = pick(t, "data-aim"))) act({ cmd: "hose", target: v, on: !(S && S.hoses.hasOwnProperty(v)) });
+      else if ((v = pick(t, "data-unit"))) { p = v.split(":"); add[p[0]] = Math.max(-(soon()[p[0]] || 0), (add[p[0]] || 0) + (+p[1] > 0 && wanted() >= MOST ? 0 : +p[1])); render(); }
+      else if ((v = pick(t, "data-more"))) {
+        if (!lit(t)) return;
+        p = {}; p[v] = add[v];
+        act({ cmd: "more", where: mode, runway: runway || nearestRunway(), stand: stand, units: p, stop: mode === "runway" && !S.who ? stopHere : null });
+        p = {}; p[v] = (soon()[v] || 0) + add[v]; sent(p); render();
+      }
+      else if ((v = pick(t, "data-recall"))) {                  // the number was lowered: as many as it was lowered by; else all of them
+        if (!lit(t)) return;
+        var out_ = soon()[v] || 0, less = add[v] < 0 ? Math.min(out_, -add[v]) : out_;
+        act(less < out_ ? { cmd: "dismiss", kind: v, count: less } : { cmd: "dismiss", kind: v });
+        late[v] = [out_ - less, Date.now(), true]; add[v] = added[v] = 0; render();
+      }
+      else if ((v = pick(t, "data-aim"))) {
+        p = S.hoses.hasOwnProperty(v);
+        if (p || burns(v) || armed && armed.t === v && Date.now() - armed.at < 5000) { armed = null; act({ cmd: "hose", target: v, on: !p }); }
+        else armed = { t: v, at: Date.now() };
+        render();
+      }
+      else if ((v = pick(t, "data-smoke"))) { v = v.split(":"); p = { cmd: "fire", target: v[0], on: true }; if (v[1] === "thick") p.thick = v[2] === "1"; else p.part = v[2]; act(p); }
       else if ((v = pick(t, "data-fire"))) act({ cmd: "fire", target: v, on: !(S && S.fires && S.fires[v] && !S.fires[v].out) });
       else if ((v = pick(t, "data-eside"))) { evSide = v; render(); }
       else if ((v = pick(t, "data-place"))) { place_ = v; render(); }
       else if ((v = pick(t, "data-who"))) { medWho = v; render(); replace(); }
       else if ((v = pick(t, "data-cuffs"))) { medCuffs = +v; render(); }
       else if ((v = pick(t, "data-vol"))) act({ cmd: "config", volume: S.config.volume + +v });
+      else if ((v = pick(t, "data-siren"))) act({ cmd: "config", siren: S.config.siren + +v });
       else if ((v = pick(t, "data-talk"))) act({ cmd: "config", talk: S.config.talk + +v });
       else if ((v = pick(t, "data-rate"))) { if (v !== "custom") act({ cmd: "event", do: "rate", rate: v }); }
       else if ((v = pick(t, "data-pct"))) act({ cmd: "event", do: "rate", pct: LADDER[Math.max(0, Math.min(LADDER.length - 1, LADDER.indexOf(S.events.pct) + +v))] });
-      else if ((v = pick(t, "data-evcat")) !== null) { if (!v || stories(v).length) { evCat = v; evId = ""; evPage = 0; render(); replace(); } }
+      else if ((v = pick(t, "data-evglass"))) { evCat = ""; evAll = false; el("em-ev-in").value = ""; look(evFind === null ? "" : null); if (evFind !== null) el("em-ev-in").focus(); else el("em-ev-in").blur(); }
+      else if ((v = pick(t, "data-evcat")) !== null) { if (!v || stories(v).length) { evCat = v; evAll = pick(t, "data-evall") !== null; evId = ""; evPage = 0; render(); replace(); } }
       else if ((v = pick(t, "data-evsev"))) {
         p = (S.events.off_sev || []).slice(); v = +v;
-        if (p.indexOf(v) >= 0) p.splice(p.indexOf(v), 1); else if (p.length < 2) p.push(v);         // one stays on
-        act({ cmd: "event", do: "pick", sev: p }); S.events.off_sev = p; render(); replace();
+        if (p.indexOf(v) >= 0) p.splice(p.indexOf(v), 1); else p.push(v);         // without any of the three the rate goes to "off", see set_off() in events.py
+        act({ cmd: "event", do: "pick", sev: p }); S.events.off_sev = p; if (p.length > 2) S.events.rate = "off"; render(); replace();
       }
       else if ((v = pick(t, "data-evpart"))) {
         if (evParts.indexOf(v) >= 0) evParts = evParts.replace(v, ""); else if (partsOf(stories(evCat, evId)).indexOf(v) >= 0) { evParts += v; evWhen = ""; }
-        render();
+        render(); replace();
       }
       else if ((v = pick(t, "data-unplan"))) { act({ cmd: "event", do: "cancel", n: +v || null }); S.events.planned = +v ? S.events.planned.filter(function (q) { return q.n !== +v; }) : []; render(); replace(); }
       else if ((v = pick(t, "data-evid")) !== null) { evId = v; render(); }
-      else if ((v = pick(t, "data-evmore"))) { p = Math.ceil(stories(evCat).length / 9); evPage = (evPage + +v + p) % p; render(); replace(); }
-      else if ((v = pick(t, "data-evwhen"))) { evWhen = v; evParts = ""; render(); }
+      else if ((v = pick(t, "data-evmore"))) { p = Math.ceil((evFind !== null ? FOUND : stories(evCat)).length / 9); evPage = (evPage + +v + p) % p; render(); replace(); }
+      else if ((v = pick(t, "data-evwhen"))) { evWhen = v; evParts = ""; render(); replace(); }
+      else if ((v = pick(t, "data-evmin"))) { evMin = Math.max(1, Math.min(600, evMin === 1 && +v === 10 ? 10 : evMin + +v)); render(); }
+      else if ((v = pick(t, "data-evmany"))) { evMany = Math.max(1, Math.min(5, evMany + +v)); render(); }
       else if (why(pick(t, "data-why"))) return;
       else if ((v = pick(t, "data-answer"))) act({ cmd: "event", do: "answer", i: +v });
       else if ((v = pick(t, "data-ev"))) {
@@ -1412,6 +1954,12 @@
         else if (v === "fetch") { medKey = ""; fold.med = false; setTab("medical"); }
         else if (v !== "help" || !S.events.active.asked) act({ cmd: "event", do: v });
       }
+  else if ((v = pick(t, "data-jets"))) { jets.n = Math.max(1, Math.min(most(), jets.n + +v)); render(); }
+      else if ((v = pick(t, "data-jhow"))) { jets.form = v === "friendly" ? jets.form || jets.last : ""; jets.n = Math.min(jets.n, most()); flyJets(); }
+      else if ((v = pick(t, "data-jform"))) { jets.form = jets.last = v; flyJets(); }
+      else if ((v = pick(t, "data-tint"))) { gridOpen = box !== v && gridOpen; box = box === v ? "" : v; render(); replace(); }
+      else if ((v = pick(t, "data-palette"))) { gridOpen = !gridOpen; render(); replace(); }
+      else if ((v = pick(t, "data-shade"))) paintSmoke(v);
       else if ((v = pick(t, "data-resc"))) { p = v.split(":"); resc[p[0]] = Math.max(0, Math.min(+p[2], resc[p[0]] + +p[1])); render(); }
       else if ((v = pick(t, "data-med"))) { medN = Math.max(medItems ? 0 : 1, Math.min(4, medN + +v)); render(); }
     else if ((v = pick(t, "data-item"))) { medItems = Math.max(0, Math.min(3, medItems + +v)); if (!medItems && !medN) medN = 1; render(); }
@@ -1429,24 +1977,26 @@
     tap(el("em-page"), function () { openPage(""); });
     tap(el("em-go"), function () {
       if (!S || el("em-go").classList.contains("off")) return;
-      act({ cmd: "dispatch", where: mode, runway: runway || nearestRunway(), stand: stand, units: chosen() });
+      act({ cmd: "dispatch", where: mode, runway: runway || nearestRunway(), stand: stand, units: chosen(true), stop: mode === "runway" && !S.who ? stopHere : null });
+      sent(chosen(true)); render();
     });
     tap(el("em-rescue-go"), function () { if (S && !el("em-rescue-go").classList.contains("off")) callRescue(); });
     tap(el("em-rescue-home"), function () { act({ cmd: "rescue", go: "home" }); });
     tap(el("em-follow"), function () { act({ cmd: "follow" }); });
     tap(el("em-form"), function () { act({ cmd: "form" }); });
+    tap(el("em-jet-go"), function () { if (S && S.jetway && !el("em-jet-go").classList.contains("off")) act({ cmd: "jetway" }); });
     tap(el("em-dismiss"), function () { act({ cmd: "dismiss" }); });
     tap(el("em-clear"), function () { act({ cmd: "clear" }); });
     tap(el("em-salute"), function () {
       if (S && S.salute) act({ cmd: "water_off" });
-      else if (place_ === "map") { setTab("map"); picking = true; zoom = Math.min(zoom, 2); render(); }
+      else if (place_ === "map") { setTab("map"); picking = true; zoom = Math.min(zoom, 4); render(); }
       else act({ cmd: "salute", where: place_ });
     });
     tap(el("em-center"), function () { pan = null; render(); });
     tap(el("em-ev-go"), function () {
       if (!S || !evWhen && !evParts) return;
-      act({ cmd: "event", do: "plan", when: evWhen || evParts, cat: evCat, id: evId || null });
-      if (evWhen !== "now") { evWhen = evParts = ""; render(); }         // a second tap does not plan it twice, nor start one now
+      act({ cmd: "event", do: "plan", when: evWhen === "own" ? evMin : evWhen || evParts, exact: evWhen === "own", many: evMany, cat: evCat, id: evId || null });
+      if (evWhen !== "now") { evWhen = evParts = ""; evMany = 1; render(); replace(); }         // a second tap does not plan it twice, nor start one now
     });
     tap(el("em-peek"), function (e) {
       var v = pick(e.target, "data-answer"), a = S && S.events.active, t = e.target;
@@ -1460,7 +2010,9 @@
         act({ cmd: "event", do: v }); render(); return;
       }
       if ((v = pick(e.target, "data-pk"))) {
-        if (v === "now") act({ cmd: "dispatch", where: "now", units: chosen() });
+        if (v === "choose") { closePeek(false); toggle(); fold.units = false; setTab("dispatch"); return; }
+        if (v === "notnow") { closePeek(false); return; }
+        if (v === "now") { act({ cmd: "dispatch", where: "now", units: chosen(true) }); sent(chosen(true)); }
         else if (v === "event") act({ cmd: "event", do: "plan", when: "now", cat: "", id: null });
         else if (v === "home") act({ cmd: "rescue", go: "home" });
         else if (v === "away" || v === "call") act({ cmd: "tug", "do": v });
@@ -1472,7 +2024,78 @@
     });
     for (var x = ["em-tug-pad", "em-peek"], y = 0; y < 2; y++) { el(x[y]).addEventListener("mousedown", tugKey); el(x[y]).addEventListener("mouseleave", tugOff); }
     document.addEventListener("mouseup", tugOff);
-    tap(el("em-tug-go"), function () { act({ cmd: "tug", "do": S && S.tug && S.tug.step ? "away" : "call" }); });
+    tap(el("em-jets-go"), function () { if (S && S.escort && !el("em-jets-go").classList.contains("off")) act({ cmd: "escort", many: jets.n, form: jets.form || "escort", colour: jets.form && jets.smoke || null }); });
+  tap(el("em-jets-look"), function () { if (S && S.escort && S.escort.look) act({ cmd: "escort", "do": "look" }); });
+  tap(el("em-jets-home"), function () { act({ cmd: "escort", "do": "home" }); });
+  /* The keyboard, as in Clearway: while the search field has the cursor, the program keeps the letters from the simulator and hands them over (companion/keyhook.py). The simulator's own way (FOCUS_INPUT_FIELD) would pause
+     the controllers. Outside the simulator the field gets its keys as usual. It lets go after 15 seconds without a key, with Esc, and when it is not on screen any more */
+  var IN = el("em-ev-in"), keysOn = false, keysSeq = 0, keysIdle = 0, keysRun = 0;
+  function letGo() { clearTimeout(keysIdle); if (document.activeElement === IN) IN.blur(); }
+  function typing() { clearTimeout(keysIdle); keysIdle = setTimeout(letGo, 15000); }
+  var fixed = null;                                              // where a selection with Shift began
+  function wordLeft(v, p) { while (p > 0 && v.charAt(p - 1) === " ") p--; while (p > 0 && v.charAt(p - 1) !== " ") p--; return p; }
+  function wordRight(v, p) { while (p < v.length && v.charAt(p) !== " ") p++; while (p < v.length && v.charAt(p) === " ") p++; return p; }
+  function typed(e) {
+    var v = IN.value, a = IN.selectionStart, b = IN.selectionEnd, t = null, p, f;
+    if (e.k === "Escape" || e.k === "Enter") return letGo();
+    typing();
+    if (e.t === "text") t = e.s.replace(/[\r\n\t]+/g, " ");
+    else if (e.k === "Backspace") { t = ""; if (a === b) a = e.ctrl ? wordLeft(v, a) : Math.max(0, a - 1); }
+    else if (e.k === "Delete") { t = ""; if (a === b) b = e.ctrl ? wordRight(v, b) : Math.min(v.length, b + 1); }
+    if (t !== null) {
+      IN.value = (v.slice(0, a) + t + v.slice(b)).slice(0, 40); fixed = null;
+      p = Math.min(a + t.length, IN.value.length); IN.setSelectionRange(p, p);
+      if (IN.value !== v) look(IN.value);
+      return;
+    }
+    if (e.k === "SelectAll") { fixed = null; return IN.setSelectionRange(0, v.length); }
+    f = a;
+    if (e.shift) { if (fixed !== null) f = fixed === a ? b : a; else { fixed = a; f = b; } }
+    if (e.k === "ArrowLeft") p = !e.shift && a !== b ? a : e.ctrl ? wordLeft(v, f) : Math.max(0, f - 1);
+    else if (e.k === "ArrowRight") p = !e.shift && a !== b ? b : e.ctrl ? wordRight(v, e.shift ? f : b) : Math.min(v.length, (e.shift ? f : b) + 1);
+    else if (e.k === "Home") p = 0; else if (e.k === "End") p = v.length; else return;
+    if (e.shift) IN.setSelectionRange(Math.min(fixed, p), Math.max(fixed, p)); else { fixed = null; IN.setSelectionRange(p, p); }
+  }
+  function keysNext(n) {
+    if (n !== keysRun) return;
+    if (document.activeElement !== IN || !IN.offsetWidth) { letGo(); return keys(false); }
+    request("GET", "/api/keys?since=" + keysSeq, null, function (r) {
+      if (n !== keysRun) return;
+      if (!r) { keysOn = false; return; }                          // the program is gone: the simulator gives the keys to the field itself
+      keysSeq = r.seq;
+      for (var i = 0; i < r.events.length; i++) if (document.activeElement === IN) typed(r.events[i]);
+      if (r.active) keysNext(n); else if (document.activeElement === IN) keys(true);
+    });
+  }
+  function keys(on) {
+    var n = ++keysRun;
+    keysOn = on;
+    request("POST", "/api/keys", { on: on }, function (r) { if (n === keysRun && r && r.active) { keysSeq = r.seq; keysNext(n); } });
+  }
+  /* a click anywhere else gives the keyboard back: beside the field, on another page, or in the cockpit. The simulator tells that one by itself, also for clicks in the panel, so those are left out */
+  var pressed = 0, ui = document.querySelector("ingame-ui");
+  document.addEventListener("mousedown", function (e) { pressed = Date.now(); if (e.target !== IN && !pick(e.target, "data-evglass")) letGo(); }, true);
+  window.addEventListener("blur", letGo);
+  document.addEventListener("visibilitychange", function () { if (document.hidden) letGo(); });
+  if (ui) ui.addEventListener("panelInactive", letGo);
+  if (window.Coherent && Coherent.on) try { Coherent.on("mousePressOutsideView", function () { setTimeout(function () { if (Date.now() - pressed > 250) letGo(); }, 30); }); } catch (e) { /* then after 15 seconds */ }
+  var off = 0;
+  IN.addEventListener("focus", function () { fixed = null; typing(); clearTimeout(off); if (!keysOn) keys(true); });
+  IN.addEventListener("blur", function () { clearTimeout(keysIdle); clearTimeout(off); off = setTimeout(function () { if (document.activeElement !== IN && keysOn) keys(false); }, 120); });
+  IN.addEventListener("input", function () { look(IN.value); typing(); });
+  function own(e) {                                               // keys that reach the field itself: nobody else in the panel or the toolbar may act on them
+    if (e.type === "keydown" && (e.key === "Escape" || e.key === "Enter" || e.keyCode === 27 || e.keyCode === 13)) { e.preventDefault(); letGo(); } else typing();
+    e.stopPropagation();
+  }
+  IN.addEventListener("keydown", own); IN.addEventListener("keypress", own); IN.addEventListener("keyup", function (e) { e.stopPropagation(); });
+  tap(el("em-tug-home"), function () { if (!el("em-tug-home").classList.contains("off")) act({ cmd: "tug", "do": "home" }); });
+  tap(el("em-tug-other"), openGates);
+  tap(el("em-tug-gates"), function (e) {
+    var g = pick(e.target, "data-gate");
+    if (g) { gates = null; act({ cmd: "tug", "do": "home", to: g }); render(); }
+    else if (pick(e.target, "data-gates")) { gatesAll = true; render(); }
+  });
+  tap(el("em-tug-go"), function () { act({ cmd: "tug", "do": S && S.tug && S.tug.step ? "away" : "call" }); });
     el("em-peek").addEventListener("mouseover", function () { peekHover = true; clearTimeout(peekTimer); });
     el("em-peek").addEventListener("mouseleave", function () { peekHover = false; armPeek(); });
     var kinds = ["mousedown", "mouseup", "contextmenu"], q;
@@ -1492,18 +2115,22 @@
   tap(el("em-s-back"), function () { act({ cmd: "spot", target: spot_, back: true }); });
   tap(el("em-d-back"), function () { act({ cmd: "slide", door: door_, back: true }); });
   tap(el("em-evac-rear-go"), function () { act({ cmd: "evacuate", rear: true }); });
-    tap(el("em-board"), function () {
+    tap(el("em-smoke-go"), function () { act({ cmd: "evacuate", side: "auto" }); });
+    tap(el("em-hold"), function () { act({ cmd: "door", cargo: true }); });
+  tap(el("em-board"), function () {
       if (!S || el("em-board").classList.contains("off")) return;
       var J = S.jobs || [], i;
       for (i = 0; i < J.length; i++) if (J[i].who === "board") { setTab("medical"); return; }
       act({ cmd: "board", exit: medExit || null });
     });
-    tap(el("em-look-go"), function () {
-      if (!S || el("em-look-go").classList.contains("off")) return;
-      var k, out = [];
-      for (k in looks) if (looks.hasOwnProperty(k) && looks[k]) out.push(k);
-      act({ cmd: "inspect", what: S.survey ? "stop" : out.join(",") || "all", who: lookers.engineer && lookers.ops ? "both" : lookers.ops ? "ops" : "engineer" });
+    tap(el("em-look-yes"), function () {
+      if (!S || !asked()) return;
+      var P = people(), k, n = {};
+      P = { engineer: P.engineer, ops: P.ops };
+      for (k in ask) if (ask[k]) { P[k] = ask[k]; n[k] = Math.ceil(ask[k] / FIT); ask[k] = 0; }
+      inspect(P, true); sent(n); render(); replace();
     });
+    tap(el("em-look-go"), function () { crew = null; act({ cmd: "inspect", what: "stop" }); });
     tap(el("em-evac-go"), function () {
       if (!S || el("em-evac-go").classList.contains("off")) return;
       act(S.evac ? { cmd: "pack" } : { cmd: "evacuate", side: evSide });

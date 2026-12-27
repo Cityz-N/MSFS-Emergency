@@ -65,7 +65,30 @@ class Traffic:
         q.update(v=72.0, agl=1852 * nm * math.tan(math.radians(3)) / 0.3048, run=True, land=r, stand=stand, wait=True)
         return q
 
+    def crowd(self, n):
+        """A busy evening: so many in all, most of them parked, one in five taxies, one in five is in the air."""
+        ap, types = self.e.airport, (("B738", 35.8), ("A320", 35.8), ("A21N", 35.8), ("B77W", 64.8), ("A359", 64.7), ("E190", 28.7), ("CRJ9", 24.9), ("A388", 79.8))
+        free = [s for s in ap.stands if all(geo.dist(s.pos, q["p"]) > 45 for q in self.list)]
+        for k in range(max(0, n - len(self.list))):
+            (model, span), name = types[k % len(types)], ("AFR", "DLH", "BAW", "EZY", "KLM", "UAE")[k % 6] + str(1000 + 37 * k)
+            s = free[k * 7 % len(free)]
+            if k % 5 == 0:
+                b = 23.0 * k
+                q = self.add(name, model, span, geo.step((0.0, 0.0), b, 2500 + 190.0 * k), (b + 100) % 360)
+                q.update(v=75.0 + k % 40, agl=2500.0 + 40 * k, run=True, circles=True)
+            elif k % 5 == 1:
+                r = ap.route([(d, i) for d, i in ap.access(s.pos)], ap.access(free[(k * 7 + 40) % len(free)].pos))
+                q = self.add(name, model, span, s.pos, s.heading)
+                q.update(run=True, want=8.0)
+                q["path"] = geo.Path(geo.fillet([ap.nodes[i] for i in r], 25)) if r and len(r) > 2 else None
+            else:
+                self.add(name, model, span, s.pos, s.heading)
+
     def tick(self, dt):
+        for q in self.list:
+            if q.get("circles"):
+                q["hdg"] = (q["hdg"] + 0.6 * dt) % 360
+                q["p"] = geo.step(q["p"], q["hdg"], q["v"] * dt)
         o, ap = self.e.others, self.e.airport
         for q in self.list:
             r = q["land"]

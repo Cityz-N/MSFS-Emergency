@@ -10,6 +10,7 @@ import math
 from types import SimpleNamespace
 
 import geo
+import response
 from people import Person
 from walkways import Field, Ground
 
@@ -17,10 +18,29 @@ MOST, CANS = 8, 12                  # hoses and extinguishers at once
 MEN = 4                             # on foot from one truck; two of them with hoses, it has an outlet on each side
 LONG = 40.0                         # metres of the model
 HIP = (-0.20, 0.27)                 # where the hose ends: forward, right of whoever holds it
-TIP = (0.72, 0.05, 1.17)            # the nozzle: forward, right, up
+TIP = (0.660, 0.063, 1.047)            # the nozzle: forward, right, up
 CAN_TIP, REACH = (0.74, -0.11, 1.09), 5.0            # the same of the extinguisher, and how far its powder gets
 HOLDER, PLAIN, CARRIER, CAN = "MX Firefighter Hose", "MX Firefighter", "MX Firefighter Extinguisher", "MX Extinguisher"
 OUTFITS = ("", " 2", " 3")          # what comes behind both names: the same person in other clothes
+
+
+# Measured on the braced rig in build/hoses.py, every ten degrees.
+# The lateral grip offset is constant when the chest pivots.
+MUZZLE = ((.62055,.82485),(.65004,.93353),(.66029,1.04684),(.65071,1.16138),
+          (.62126,1.27367),(.57255,1.38029),(.50576,1.47796),(.423,1.565))
+
+
+def muzzle(elevation):
+    t = max(0., min(6.99, (elevation+20)/10))
+    i = int(t)
+    return tuple(a + (b-a)*(t-i) for a,b in zip(MUZZLE[i], MUZZLE[i+1]))
+
+
+def aim_hose(man, elevation):
+    frame = max(0, min(40, round((elevation+18)/1.5)))
+    man.shift = frame / 100
+    ahead, height = muzzle(1.5*frame-18)
+    return geo.to_world(man.obj.pos, man.obj.hdg, ahead, TIP[1]), height
 
 
 def outfit(title):
@@ -32,7 +52,7 @@ class Line:
         self.u, self.aim, self.th, self.foam, self.wanted = unit, aim, th, foam, wanted
         self.key, self.way = key, way           # key: the fire they fight; way: the corners to an extinguisher's place, which has no outlet
         self.side, self.outlet, self.by, self.spot = side, outlet, by, spot         # by: where one stands to take the hose out
-        self.man = self.hose = self.jet = None
+        self.man = self.hose = self.jet = self.partner = None
         self.stage, self.inside, self.since, self.lent = "fetch", False, 0.0, False          # lent: called back because he is needed elsewhere
 
 
@@ -41,7 +61,7 @@ class Lines:
         self.e, self.all = engine, []
 
     def men(self):
-        return [x.man for x in self.all if x.man]
+        return [p for x in self.all for p in (x.man,x.partner) if p]
 
     def on(self, u):
         """Does somebody of this truck spray by hand?"""
@@ -55,8 +75,8 @@ class Lines:
         return [x for x in self.all if x.key == key and x.stage != "back"]
 
     def power(self, f):
-        """What they do against a fire: 1 is as much as the cannon of a truck."""
-        return min(1.0, sum((0.6 if x.outlet else 0.7 if f.size < 1.6 else 0.3) for x in self.all if x.jet and x.key == f.key))
+        """What they do against a fire: 1 is as much as the cannon of a truck. An extinguisher works in bursts: the moment between two of them counts as well, or the fire grows back and never goes out."""
+        return min(1.0, sum((0.6 if x.outlet else 0.7 if f.size < 1.6 else 0.3) for x in self.all if x.jet and x.key == f.target))
 
     def leave(self, key):
         """The pilot wants no water there."""
@@ -83,36 +103,41 @@ class Lines:
                 self.known = new
         return self.known
 
-    def look(self, u, key, aim, th, size):
-        """(side of the truck, its outlet, where one takes the hose out, where one sprays from), or None."""
+    def beside(self, key, q, target):
+        """Into a cargo door: from in front of it, not along the fuselage."""
+        return key == "hold" and abs(q[0] - target[0]) > 1.1 * (q[1] - target[1]) * (1 if target[1] > 0 else -1)
+
+    def look(self, u, key, aim, th, size, at=None):
+        """(side of the truck, its outlet, where one takes the hose out, where one sprays from), or None. at: (place, heading) where the truck would stand."""
         e, c = self.e, self.e.craft
         if not u.spec.get("outlet"):
             return None
+        pos, hdg = at or (u.pos, u.hdg)
         fwd, wide = u.spec["outlet"]
         half = u.spec["len"] / 2
-        near, running = [x for x in e.units if x is not u and not x.hidden and geo.dist(e.place_of(x), u.pos) < 45], bool(e.ac["engines"]) and not u.scene
+        near, running = [x for x in e.units if x is not u and not x.hidden and geo.dist(e.place_of(x), pos) < 45], bool(e.ac["engines"]) and not u.scene
         taken = [x.spot for x in self.all]
         hull = [] if key and (key.startswith(("body", "gear"))) else c.hull[0]
         legs = [q[1:] for k, q in c.legs.items() if k != key] if key and key.startswith(("brake", "body", "gear")) else []
-        a0, best, target = geo.heading(aim, u.pos), None, e.l(aim)
+        a0, best, target = geo.heading(aim, pos), None, e.l(aim)
         keep = [(p, r) for p, r in e.fires.discs() + e.evac.discs() if geo.dist(p, aim) > 1.0]
         for side in (-1, 1):
             if any(x.u is u and x.outlet and x.side == side for x in self.all):
                 continue
-            outlet, by = geo.to_world(u.pos, u.hdg, fwd, side * wide), geo.to_world(u.pos, u.hdg, fwd - 0.2, side * (wide + 0.75))
+            outlet, by = geo.to_world(pos, hdg, fwd, side * wide), geo.to_world(pos, hdg, fwd - 0.2, side * (wide + 0.75))
             for d in (9.0, 10.0, 8.0, 11.0, 12.0, 13.0):
                 if d < size / 2 + 3.5 or math.degrees(math.atan2(th - TIP[2], d)) > 40:
                     continue
                 for a in (0, 12, -12, 24, -24, 36, -36, 50, -50, 65, -65):
                     p = geo.step(aim, a0 + a, d)
                     q, far = e.l(p), geo.dist(outlet, p)
-                    if not 3.0 < far < LONG - 1.5 or self.room(q) < 2.0 or any(geo.dist(q, w[1:]) < 1.5 for w in c.legs.values()) or e.engine_zone(q, running) or any(geo.dist(p, x) < r for x, r in keep) or any(geo.dist(p, x) < 1.8 for x in taken):
+                    if not 3.0 < far < LONG - 1.5 or self.beside(key, q, target) or self.room(q) < 2.0 or any(geo.dist(q, w[1:]) < 1.5 for w in c.legs.values()) or e.engine_zone(q, running) or any(geo.dist(p, x) < r for x, r in keep) or any(geo.dist(p, x) < 1.8 for x in taken):
                         continue
                     if any(geo.seg_cross(q, target, hull[i - 1], hull[i]) for i in range(len(hull))) or any(geo.seg_point(x, q, target)[0] < 0.9 for x in legs):
                         continue
                     n = max(8, int(far / 1.5))
                     way = [geo.lerp(by, p, k / n) for k in range(n + 1)]
-                    if any(abs(f) < half + 0.5 and abs(r) < wide + 0.35 for f, r in (geo.to_local(u.pos, u.hdg, x) for x in way)):       # not through the truck itself
+                    if any(abs(f) < half + 0.5 and abs(r) < wide + 0.35 for f, r in (geo.to_local(pos, hdg, x) for x in way)):       # not through the truck itself
                         continue
                     if any(self.room(e.l(x)) < 1.4 or running and e.engine_zone(e.l(x), True) or any(geo.dist(x, e.place_of(o)) < 3.2 for o in near) for x in way[1:]):
                         continue
@@ -136,7 +161,7 @@ class Lines:
     def send(self, x):
         """Somebody of the truck goes to where the hose or the extinguisher is."""
         e, u = self.e, x.u
-        team = [p for p in u.crew if not p.prop and p.obj.title in [PLAIN + q for q in OUTFITS] and not p.obj.dead and not any(q.man is p for q in self.all)]
+        team = [p for p in u.crew if not p.prop and p.obj.title in [PLAIN + q for q in OUTFITS] and not p.obj.dead and p not in self.men()]
         if team:
             x.man = min(team, key=lambda p: geo.dist(p.obj.pos, x.by))
         else:                                   # both of them are out already, or none: another one
@@ -145,6 +170,7 @@ class Lines:
             u.crew.append(x.man)
             e.people.append(x.man)
         self.all.append(x)
+        x.fetch_at=None
         x.man.go([*self.around(u, x.man.obj.pos, x.by), x.by], lambda: e.after(1.4 if x.outlet else 0.8, lambda: self.take(x)))
         x.man.face = geo.heading(x.by, x.outlet or x.aim)
 
@@ -163,31 +189,32 @@ class Lines:
     def fight(self, f, cans=True):
         """Firefighters go to this fire on foot: to a small one with an extinguisher, to a bigger one with a hose if it reaches there. Returned: somebody goes."""
         e, c = self.e, self.e.craft
-        t = c.targets().get(f.key)
+        key, inside = f.target, f.kind == "inside"
+        t = c.targets().get(key)
         if not t or not e.config["crew"] or not e.mission or e.mission["phase"] == "leaving":
             return False
-        aim, th, foam, small = e.w(*t[1:3]), t[3], e.fires.foams(f.key), f.size < 1.6 and f.kind != "fuel"
-        wanted = lambda: e.fires.all.get(f.key) is f and (f.out is None or f.out < 4.0) and f.covered is None and not f.fades
+        aim, th, foam, small = e.w(*t[1:3]), t[3], e.fires.foams(key), f.size < 1.6 and f.kind not in ("fuel", "inside")
+        wanted = lambda: e.fires.all.get(f.key) is f and (f.out is None or f.out < 4.0) and f.covered is None and not f.fades and (not inside or c.bay and not e.ac["engines"])
         trucks = sorted((u for u in e.around if u.spec.get("fire") and not u.hidden and not u.moving), key=lambda u: geo.dist(u.pos, aim))
         if not any(sum(x.u is u for x in self.all) < MEN for u in trucks):
-            if f.key not in e.hoses and not self.team(f.key):
+            if key not in e.hoses and not self.team(key):
                 self.spare(trucks, lambda x: True)
             return False
         for hose in (False, True) if small else (True, False):
-            if not hose and not small and f.key not in e.hoses and not any(x.outlet for x in self.team(f.key)):         # it needs a hose: one that only helps elsewhere comes over
-                self.spare(trucks, lambda x: x.outlet and self.reaches(x, f.key, aim, th, f.size))
+            if not hose and not small and key not in e.hoses and not any(x.outlet for x in self.team(key)):         # it needs a hose: one that only helps elsewhere comes over
+                self.spare(trucks, lambda x: x.outlet and self.reaches(x, key, aim, th, f.size))
             for u in trucks:
                 if sum(x.u is u for x in self.all) >= MEN:
                     continue
                 if hose:
-                    if self.start(u, f.key, aim, th, f.size, foam, wanted):
+                    if self.start(u, key, aim, th, f.size, foam, wanted):
                         u.label = u.label if u.jet else f"Hose on {t[0][:1].lower() + t[0][1:]}"
                         return True
                 elif cans and f.kind != "fuel" and sum(not x.outlet for x in self.all) < e.most(CANS) and geo.dist(u.pos, aim) < 75:
-                    way = self.walk_up(u, f.key, aim, th, f.size)
+                    way = self.walk_up(u, key, aim, th, f.size)
                     if way:
                         side = 1 if geo.to_local(u.pos, u.hdg, way[0])[1] > 0 else -1
-                        self.send(Line(u, aim, th, False, wanted, side, None, way[0], way[-1], f.key, way[1:]))
+                        self.send(Line(u, aim, th, False, wanted, side, None, way[0], way[-1], key, way[1:]))
                         return True
         return False
 
@@ -232,7 +259,7 @@ class Lines:
             for a in range(0, 360, 20):
                 p = geo.step(aim, a0 + a, min(d, REACH + size / 2 - 0.3))
                 q = e.l(p)
-                if e.ac["engines"] and e.engine_zone(q, True) or self.room(q) < 1.0 or any(geo.dist(q, w) < 1.2 for w in legs) or any(geo.dist(p, x) < r for x, r in keep) or any(geo.dist(p, x.spot) < 1.8 for x in self.all):
+                if e.ac["engines"] and e.engine_zone(q, True) or self.beside(key, q, target) or self.room(q) < 1.0 or any(geo.dist(q, w) < 1.2 for w in legs) or any(geo.dist(p, x) < r for x, r in keep) or any(geo.dist(p, x.spot) < 1.8 for x in self.all):
                     continue
                 if any(abs(f) < x.spec["len"] / 2 + 1 and abs(r) < 2.4 for x in near for f, r in [geo.to_local(e.place_of(x), x.goal_hdg if x.moving and x.goal else x.hdg, p)]):
                     continue
@@ -317,6 +344,19 @@ class Lines:
         e.extra.append(x.hose)
         self.pull(x)
         man.go([x.spot], lambda: self.there(x))
+        # Reserve a free member of this crew only when there is a clear route.
+        for p in u.crew:
+            if p.prop or p.obj.dead or p in self.men() or p.obj.title not in [PLAIN+q for q in OUTFITS]:
+                continue
+            at=geo.step(x.spot,geo.heading(x.spot,x.by),1.5)
+            if geo.dist(at,x.by)<1 or self.room(e.l(at))<1.2 or e.engine_zone(e.l(at)):
+                break
+            route=self.path(u,p.obj.pos,at)
+            if route:
+                x.partner=p
+                p.go(route)
+                p.face=geo.heading(at,x.spot)
+                break
         u.flag(2)
 
     def there(self, x):
@@ -326,6 +366,7 @@ class Lines:
     def spray(self, x):
         """Water, foam or powder from the hands to the target."""
         e, o = self.e, x.man.obj
+        x.started=e.clock
         x.stage, x.man.stand = "spray", 2.0 if x.outlet else 3.0
         if not x.outlet:
             p = geo.to_world(o.pos, o.hdg, *CAN_TIP[:2])
@@ -333,11 +374,12 @@ class Lines:
             j.pitch = -math.degrees(math.atan2(min(x.th, 4.0) - CAN_TIP[2], geo.dist(p, x.aim)))
             j.base = (j.hdg, j.pitch)
             return self.open(x, j)
-        p = geo.to_world(o.pos, o.hdg, *TIP[:2])
-        d = geo.dist(p, x.aim)
-        rise = math.atan2(x.th - TIP[2], d)
-        reach = min(e.water["hands"], key=lambda r: abs(r - d / math.cos(rise)))
-        j = e.effect(f"MX Water {'Foam ' if x.foam else ''}Hand {reach}", p, geo.heading(p, x.aim), TIP[2])
+        height, p = TIP[2], geo.to_world(o.pos, o.hdg, *TIP[:2])
+        for _ in range(3):
+            rise = math.atan2(x.th-height, geo.dist(p, x.aim))
+            p, height = aim_hose(x.man, math.degrees(rise))
+        reach = min(e.water["hands"], key=lambda r: abs(r - math.hypot(geo.dist(p, x.aim), x.th-height)))
+        j = e.effect(f"MX Water {'Foam ' if x.foam else ''}Hand {reach}", p, geo.heading(p, x.aim), height)
         j.pitch = -math.degrees(rise)
         j.base = (j.hdg, j.pitch)
         self.open(x, j)
@@ -359,12 +401,24 @@ class Lines:
             x.jet.dead, x.jet = True, None
         if x.stage in ("back", "fetch"):
             return
+        if x.partner:
+            p,x.partner=x.partner,None
+            if p in x.u.crew and not p.obj.dead:
+                p.stand=0.
+                if x.inside:
+                    self.get_in(x.u,p)
+                else:
+                    self.wait_ahead(x.u,p,-x.side)
+        release=x.outlet and x.stage=="spray" and not inside
         x.stage, home = "back", [x.by]
         x.man.stand, x.man.face, x.man.speed = 0.0, None, 1.7
         if x.way:                               # the way they came, as far as they had got
             home = [*x.way[:len(x.way) - max(1, len(x.man.way))][::-1], x.by]
             if self.e.ac["engines"] and not x.u.scene:
                 x.man.speed, home = 2.4, self.path(x.u, x.man.obj.pos, x.by, False)
+        if release:
+            x.release=self.e.clock
+            x.man.wait=.38
         x.man.go(home, lambda: self.stowed(x))
 
     def stowed(self, x):
@@ -429,16 +483,30 @@ class Lines:
                 continue
             running = e.ac["engines"] and not x.u.scene and any(e.engine_zone(e.l(p), True) for p in (x.spot, x.man.obj.pos))
             if x.stage == "fetch":
+                if not x.man.way and x.man.wait<=0:
+                    if x.fetch_at is None:
+                        x.fetch_at=e.clock
+                    response.act(x.man,"retrieve",(e.clock-x.fetch_at)/(1.4 if x.outlet else .8))
                 if running:
                     self.all.remove(x)
                     self.get_in(x.u, x.man)
                 continue
             self.pull(x)
+            if x.partner and not x.partner.way:
+                response.act(x.partner,"brace" if x.jet else "feed",.46+.2*math.sin(3*e.clock))
+            if x.stage=="back" and getattr(x,"release",None) is not None and x.man.wait>0:
+                x.man.obj.state=3+.4*max(0.,1-(e.clock-x.release)/.38)
+            if x.stage=="spray" and x.outlet and not x.jet:
+                x.man.field_action=3+.4*min(1.,(e.clock-x.started)/.45)
             if x.stage != "back" and (running or not x.wanted()):
                 self.back(x, running)
             elif x.stage == "turn" and (abs(geo.turn(x.man.obj.hdg, x.man.face)) < 3 or e.clock > x.since + 4):
                 self.spray(x)
             if x.jet:
+                if not x.outlet:
+                    burst=(e.clock-x.started-.5)%2.4<1.65
+                    x.jet.state=99. if burst else 0.
+                    x.man.stand=3. if burst else 0.
                 t = e.clock * 1.3 + x.jet.id
                 h, pitch = x.jet.base
                 if x.foam and x.key and not x.key.startswith("wing"):           # over the ground, to and fro, as far as the hands turn
@@ -447,3 +515,8 @@ class Lines:
                     h += max(-15.0, min(15.0, math.degrees(math.atan2(side, d))))
                     pitch = -math.degrees(math.atan2(min(up, x.th + 1.2) - x.jet.h, d))
                 x.jet.hdg, x.jet.pitch = (h + 1.1 * math.sin(t * 0.8) + 0.4 * math.sin(t * 2.1)) % 360, pitch + 0.6 * math.sin(t * 1.1)
+                if x.outlet:
+                    x.man.face = x.jet.hdg
+                    x.jet.pos, x.jet.h = aim_hose(x.man, -x.jet.pitch)
+                    x.jet.hdg=x.man.obj.hdg
+                    x.jet.pitch=18-150*x.man.shift

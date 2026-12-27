@@ -44,6 +44,9 @@ ROLES = {
     "Ambulance crew": ({"am_puck": 1.0}, US, "phone", "outside", 0, "services"),
     "Engineer": ({"am_fenrir": 0.6, "am_michael": 0.4}, US, "phone", "headset", 0, "services"),
     "Ground crew": ({"am_fenrir": 0.6, "am_michael": 0.4}, US, "headset", "headset", 0, "services"),
+    "Ramp crew": ({"am_fenrir": 0.6, "am_michael": 0.4}, US, "headset", "headset", 0, "services"),              # as the ground crew: on the headset at the nose wheel
+    "Load control": ({"am_michael": 1.0}, US, "phone", "outside", 0, "services"),
+    "Handling agent": ({"bf_emma": 1.0}, GB, "phone", "outside", 0, "services"),
     "Ground staff": ({"bf_emma": 1.0}, GB, "phone", "outside", 0, "services"),
     "De-icing crew": ({"am_michael": 1.0}, US, "headset", "headset", 0, "services"),
     "Airport operations": ({"bm_fable": 1.0}, GB, "phone", "headset", 0, "services"),
@@ -53,6 +56,7 @@ ROLES = {
     "Reporter": ({"af_sarah": 0.5, "af_bella": 0.5}, US, "phone", "outside", 0, "services"),
     "Coast guard": ({"am_onyx": 0.6, "bm_fable": 0.4}, GB, "radio", "radio", 0, "services"),
     "Helicopter crew": ({"am_liam": 0.5, "am_fenrir": 0.5}, US, "radio", "radio", 0, "services"),
+    "Fighter pilot": ({"am_liam": 0.6, "am_michael": 0.4}, US, "radio", "radio", 0, "services"),
     "Dispatch": OFFICE,
     "Maintenance": ({"am_michael": 0.5, "am_eric": 0.5}, US, "sat", "phone", 1.5, "company"),
     "Operations": ({"bf_emma": 0.6, "af_bella": 0.4}, GB, "sat", "phone", 1.5, "company"),
@@ -60,12 +64,13 @@ ROLES = {
     "ATC": ({"bm_daniel": 1.0}, GB, "radio", "radio", 0, "atc"),
     "Tower": ({"bm_daniel": 0.4, "bm_fable": 0.6}, GB, "radio", "radio", 0, "atc"),
     "Ground control": ({"bf_emma": 0.7, "bf_isabella": 0.3}, GB, "radio", "radio", 0, "atc"),
+    "Ramp control": ({"bf_emma": 0.7, "bf_isabella": 0.3}, GB, "radio", "radio", 0, "atc"),
     "Another aircraft": ({"am_michael": 0.5, "am_liam": 0.5}, US, "radio", "radio", 0, "atc"),
 }
 CAPTAIN = {"male": ({"am_onyx": 0.5, "am_fenrir": 0.5}, US, "plain", "plain", 0, "crew"), "female": ({"af_sarah": 0.6, "bf_isabella": 0.4}, US, "plain", "plain", 0, "crew")}        # the pilot
 TONE = {"m": ("am_liam", 1.0), "f": ("af_bella", 2.0)}        # emergencies: the intonation of a livelier voice, chosen by ear: men am_liam as it is, women af_bella twice as strong
 TUNE = {"m": ("am_puck", 1.0), "f": ("af_sarah", 1.0)}        # everything else: the melody of the voices whose pitch moves most (measured), so that nobody reads from a list
-TUNES = {"Fire chief": ("am_fenrir", 1.0), "Engineer": ("am_fenrir", 1.0), "Ground crew": ("am_fenrir", 1.0), "Police": ("bm_fable", 1.0), "Doctor": ("bm_fable", 1.0), "Purser": ("af_heart", 1.5),
+TUNES = {"Fire chief": ("am_fenrir", 1.0), "Engineer": ("am_fenrir", 1.0), "Ground crew": ("am_fenrir", 1.0), "Ramp crew": ("am_fenrir", 1.0), "Police": ("bm_fable", 1.0), "Doctor": ("bm_fable", 1.0), "Purser": ("af_heart", 1.5),
          "Operations": ("af_heart", 1.5), "Maintenance": ("am_fenrir", 1.0), "Medical advice": None, "Coast guard": None}         # not all with the same one. None, and everybody at air traffic control: calm, as they are
 PACE = {1: (1.04, 0.24), 2: (1.11, 0.18), 3: (1.19, 0.11)}        # how pressing: speed, pause. The pitch is left alone: moving it afterwards sounds like a machine
 LONG = 230              # signs spoken in one breath. Sentences spoken together flow into each other; one by one each has the same melody
@@ -107,16 +112,24 @@ def number(n):
     return " ".join(ONES[int(c)] for c in str(n))
 
 
+SIDE = {"": "", "L": " left", "R": " right", "C": " center"}
+
+
 def clean(text):
     """The words as somebody says them: 14C is fourteen Charlie, LFPG is Lima Foxtrot Papa Golf."""
     letters = lambda s: " ".join(NATO[ord(c) - 65] if c.isalpha() else ONES[int(c)] for c in s)
     text = text.replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"').replace('"', "").replace(" - ", ", ").replace("%", " percent")
     text = re.sub(r"\b(\d{4})Z\b", lambda m: " ".join(ONES[int(c)] for c in m[1]) + " Zulu", text)
+    text = re.sub(r"(?<=axiway )[A-Z]{1,3}\b|(?<=between )[A-Z]{1,3}(?= and [A-Z0-9]+\b)", lambda m: letters(m[0]), text)
+    text = re.sub(r"(?<=axiways )[A-Z0-9]+(?:(?:, | and )[A-Z0-9]+)+", lambda m: re.sub(r"\b[A-Z]{1,3}\b", lambda k: letters(k[0]), m[0]), text)
+    text = re.sub(r"\b(\d{2})([LRC]?)/(\d{2})([LRC]?)\b", lambda m: " ".join(ONES[int(c)] for c in m[1]) + SIDE[m[2]] + ", " + " ".join(ONES[int(c)] for c in m[3]) + SIDE[m[4]], text)      # a runway
     text = re.sub(r"\b(\d{1,2})([LR])\b", lambda m: number(m[1]) + (" left" if m[2] == "L" else " right"), text)
     text = re.sub(r"\b(\d{1,2})([A-K])\b", lambda m: number(m[1]) + " " + NATO[ord(m[2]) - 65], text)
     text = re.sub(r"\b[A-Z]{2,3}\d{1,4}[A-Z]{0,2}\b", lambda m: letters(m[0]), text)
+    text = re.sub(r"\b[A-Z]\d{1,3}[A-Z]?\b", lambda m: letters(m[0]), text)            # a stand or a taxiway
     text = re.sub(r"\b[A-Z]{4}\b", lambda m: letters(m[0]), text)
     text = re.sub(r"\b(year|month|week|day)-old\b", r"\1 old", text)
+    text = re.sub(r"\b(\d{3})(?= degrees at)", lambda m: " ".join(ONES[int(c)] for c in m[1]), text)          # the wind: two four zero
     text = re.sub(r"(\d+)-(?=[a-z])", r"\1 ", text)
     text = re.sub(r"(\d+)\.(\d+)", lambda m: number(m[1]) + " point " + " ".join(ONES[int(c)] for c in m[2]), text)
     text = re.sub(r"(?<=\d),(?=\d{3})", "", text)

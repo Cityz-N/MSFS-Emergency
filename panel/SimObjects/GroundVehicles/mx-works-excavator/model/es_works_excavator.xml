@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{cfac35e7-0bbc-5f77-92e1-c34e654a89a2}">
+	<LODS>
+		<LOD minSize="12" ModelFile="es_works_excavator_LOD0.gltf"></LOD>
+		<LOD minSize="4" ModelFile="es_works_excavator_LOD1.gltf"></LOD>
+		<LOD minSize="0.3" ModelFile="es_works_excavator_LOD2.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_DIG_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_DIG</ANIM_NAME><ANIM_LENGTH>270</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.5 &gt; if{ (E:SIMULATION TIME, second) 30 * 270 % } els{ 100 }</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_X_BEACON" Node="ES_X_BEACON"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:SIMULATION TIME, second) 1.4 * 1 % 0.35 &lt; if{ 45 } els{ 0.1 }</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_X_LAMPS" Node="ES_X_LAMPS"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 20 } els{ 0 }</EMISSIVE_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

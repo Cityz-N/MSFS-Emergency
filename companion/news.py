@@ -25,6 +25,8 @@ class News:
 
     def ordered(self):
         e = self.e
+        if any(f.news.at is not None or f.news.teams or any(u.kind == "tv" and not u.leaving for u in f.units) for f in e.fellows):
+            return                                          # they are at another aircraft already: one story at a time
         if e.config["news"] and not e.afloat and not any(u.kind == "tv" and not u.leaving for u in e.units):
             self.at = e.clock + self.rng.uniform(SOON, LATE)
 

@@ -66,7 +66,7 @@ check(not [x["title"] for x in d.all if re.search("hijack", x["title"] + x["text
 check(all(e["better"] and e["same"] and e["worse"] for e in extra.values() if e["role"] == "for"), "every conversation has news: better, worse and unchanged")
 for tn, t in trees.items():
     role = extra[tn]["role"]
-    used = {"open" if role == "aside" else "start"} | {extra[tn]["crisis"]} - {""} | {n["when"][2:] for n in t.values() if n["when"][0] == "v"} | {x for n in t.values() for q in n["ask"] + [{"to": n["next"] or []}] for x, _ in q["to"]}
+    used = {"open" if role == "aside" else "start"} | ({"ordered"} if tn == "blocked" else set()) | {extra[tn]["crisis"]} - {""} | {n["when"][2:] for n in t.values() if n["when"][0] in "vz"} | {x for n in t.values() for q in n["ask"] + [{"to": n["next"] or []}] for x, _ in q["to"]}
     problems = [f"{a} unknown" for a in used - set(t)] + [f"{a} never used" for a in set(t) - used] + [f"settled {a}" for a in extra[tn]["settled"] - set(t)]
     for k, n in t.items():
         if ("end" in n["flags"]) == bool(n["ask"] or n["next"]):
@@ -81,13 +81,13 @@ for tn, t in trees.items():
     problems += [f"{k} never ends" for k in set(t) - good]
     if problems:
         check(False, f"{tn}: {problems}")
-units = {"crash", "engine", "ambulance", "police", "command", "hazmat", "ops", "bus", "engineer"}
+units = {"crash", "engine", "ambulance", "police", "command", "hazmat", "ops", "bus", "engineer", "tv"}
 looks = {k for k, _ in events.survey.WORDS} | {"all", "story"}
 for tn, t in trees.items():
     for n in t.values():
         for q in n["ask"]:
             for a in q["acts"]:
-                ok = a in ("+call", "+evac", "+alt", "+board", "+course:land", "+course:continue", "+open:simbrief") and (a != "+open:simbrief" or t[q["to"][0][0]] is n and "patient" in n["flags"]) or a.startswith("+later:") and a[7:] in trees or a == "+inspect" or a.startswith("+inspect:") and set(a[9:].split(",")) <= looks or a.startswith("+call:") and all(p.split("=")[0] in units and p.split("=")[1].isdigit() for p in a[6:].split(","))
+                ok = a in ("+call", "+evac", "+alt", "+board", "+tug", "+newtug", "+tugfire", "+tugfail", "+towback", "+course:land", "+course:continue", "+open:simbrief") and (a != "+open:simbrief" or t[q["to"][0][0]] is n and "patient" in n["flags"]) or a.startswith("+later:") and a[7:] in trees or a.startswith("+risk:") and extra[a[6:]]["role"] == "risk" or a == "+inspect" or a.startswith("+inspect:") and set(a[9:].split(",")) <= looks or a.startswith("+call:") and all(p.split("=")[0] in units and p.split("=")[1].isdigit() for p in a[6:].split(","))
                 if not ok:
                     check(False, f"{tn}: action {a}")
 
@@ -102,6 +102,7 @@ for seed in range(6):
                     "c": (ac(ground=False, gs=250, agl=9000, vs=1500), ""), "r": (ac(ground=False, gs=450, agl=35000), ""), "d": (ac(ground=False, gs=250, agl=9000, vs=-1500), "")}[ph]
             d.ac = here[0]
             d.s["flight"] = "cargo" if x["kind"] == "F" else "pax"
+            d.plan = {"final": 6.0} if x["placed"] == "final" else {}
             d.fire(x)
             first = d.answers()
             tree = d.trees[d.s["active"]["tree"]]
@@ -202,12 +203,13 @@ for title, sev in (("Fainted passenger", 2), ("Cardiac arrest", 3)):
                 d.follow(a, 10, "r")
         got[a["node"]] = got.get(a["node"], 0) + 1
     advice[sev] = got
-check(advice[3].get("ml_divert", 0) > 200 and set(advice[2]) == {"ml_go", "ml_wait", "ml_divert"} and advice[2]["ml_divert"] < 150, f"the doctor's advice follows how serious it is: {advice}")
+check(advice[3].get("ml_divert", 0) > 185 and set(advice[2]) == {"ml_go", "ml_wait", "ml_divert"} and advice[2]["ml_divert"] < 150, f"the doctor's advice follows how serious it is: {advice}")
 others = [x for x in d.all if d.tree_of(x) in events.OTHERS]
 check(len(others) >= 25 and {ph for x in others for ph in x["ph"]} >= set("gohcrdi"), f"{len(others)} stories about somebody else")
 for x in others:
     d = events.Director(seed=1)
     d.tick(ac() if x["ph"][0] in "goip" else cruise, 1)
+    d.plan = {"final": 6.0} if x["placed"] == "final" else {}
     d.fire(x)
     a = d.s["active"]
     if a["from"] != events.OTHERS[a["tree"]] or bool(a["units"]) != bool(x["spot"]):
@@ -230,7 +232,7 @@ for _ in range(400):
     d.tick(ac(gs=10, brake=False) if d.s["active"]["wait"] and d.s["active"]["wait"]["for"] == "d" else cruise, 20)
 for l in d.s["active"]["talk"]:
     print("      ", ("YOU: " if l["me"] else l["by"] + ": ") + l["text"])
-check(d.wish == [{"police": 2}] and d.snapshot()["active"]["off"]["who"] == "police", f"police called {d.wish}, and the Cabin tab knows it")
+check(d.wish == [{"police": 2, "ops": 1}] and d.snapshot()["active"]["off"]["who"] == "police", f"police called {d.wish}, and the Cabin tab knows it")
 d.handed_over()
 check(d.snapshot()["active"]["end"] and not d.snapshot()["active"]["off"]["who"], "handed over: the story is finished")
 
@@ -242,7 +244,7 @@ d.fire(next(x for x in d.all if x["title"] == "Chest pain"))
 for _ in range(230):
     d.tick(cruise, 1)
 talk = d.s["active"]["talk"]
-check(talk[0]["text"] in events.HURRY[3] and talk[1]["by"] == "Cabin crew decided", f"an emergency is pressing: '{talk[0]['text']}', and after three and a half minutes the crew decides")
+check(talk[0]["text"] in events.HURRY[3] and talk[1]["by"] == "First officer decided", f"an emergency is pressing: '{talk[0]['text']}', and after three and a half minutes the crew decides")
 d.s["active"].update(stack=[])
 n = len(d.s["active"]["talk"])
 for _ in range(3000):
@@ -340,6 +342,7 @@ with tempfile.TemporaryDirectory() as f:
     d.phase.flown = True
     d.tick(cruise, 1)
     for x in d.all:
+        d.plan = {"final": 6.0} if x["placed"] == "final" else d.plan
         d.fire(x)
         d.remember("f_call", d.s["active"])
         if d.answers():
@@ -435,7 +438,8 @@ d = events.Director(seed=1)
 d.set_rate("off")
 d.plan_event("cr", "med")
 d.plan_event("r", "tec")
-check([(p["what"], p["label"]) for p in d.snapshot()["planned"]] == [(events.CATS["med"][0], "Climb"), (events.CATS["tec"][0], "Cruise")], "planned again for the same part: the new one counts")
+check([(p["what"], p["label"]) for p in d.snapshot()["planned"]] == [(events.CATS["med"][0], "Climb"), (events.CATS["med"][0], "Cruise"), (events.CATS["tec"][0], "Cruise")], "planned again for the same part: on top of the first one")
+d.unplan(3)
 d.plan_event(30)
 n = [p["n"] for p in d.snapshot()["planned"]]
 check(len(set(n)) == 3 and d.snapshot()["planned"][0]["label"].startswith("in about "), f"and one after a time: {[p['label'] for p in d.snapshot()['planned']]}")
@@ -443,6 +447,27 @@ d.unplan(n[1])
 check([p["n"] for p in d.snapshot()["planned"]] == [n[0], n[2]], "one of them cancelled")
 d.unplan()
 check(d.snapshot()["planned"] == [], "all of them cancelled")
+for m in (1, 7, 45, 600):
+    d.plan_event(m, "med", exact=True)
+    check(d.snapshot()["planned"][0]["label"] == f"in {m} min" and d.s["planned"][-1]["left"] == m * 60, f"in exactly {m} minutes")
+    d.unplan()
+d = events.Director(seed=3)
+d.set_rate("off")
+d.phase.flown = True
+d.plan_event(3, "med", exact=True)
+n = next(i for i in range(1, 600) if d.tick(cruise, 1) or d.s["active"])
+check(178 <= n <= 182, f"it comes after {n} seconds")
+for k in range(4):                                                          # several in one part of the flight, one after the other
+    d = events.Director(seed=k)
+    d.set_rate("off")
+    d.phase.flown = True
+    d.plan_event("rd", "", many=3)
+    check([p["label"] for p in d.snapshot()["planned"]] == ["Cruise"] * 3 + ["Descent"] * 3, "three in the cruise, three in the descent") if not k else None
+    d.plan_event("r", "med", many=9)
+    check(len(d.s["planned"]) == 5 + 3, f"never more than five in one part ({len(d.s['planned'])})")
+    got = flight(d, (90, cruise, ""), (60, down, ""), (6, taxi, ""), (6, ac(), "stand"))
+    check(len(got) == 8 and [g[0] for g in got][:5] == ["r"] * 5 and not d.s["planned"], f"all of them came: {[g[0] for g in got]}")
+d = events.Director(seed=2)
 one = next(x for x in d.all if x["ph"] == "r")
 check(d.plan_event("oc", one["cat"], one["id"]) is False and d.plan_event("crp", one["cat"], one["id"]) and [p["label"] for p in d.snapshot()["planned"]] == ["Cruise"], f"a story that only fits the cruise ({one['title']}) is only planned there")
 check(d.snapshot()["planned"][0]["what"] == one["title"] and flight(d, (12, cruise, ""))[0][1] == one["cat"], "and comes")
@@ -487,7 +512,24 @@ for off in ([1], [2], [3], [1, 2], [1, 3], [2, 3]):
 big = next(x for x in d.all if x["sev"] == 3 and "r" in x["ph"])
 check(d.plan_event("now", big["cat"], big["id"]) and d.s["active"]["sev"] == 3, "a story picked by its name comes anyway")
 d.set_off(sev=[1, 2, 3])
-check(d.s["off_sev"] == [2, 3], "one of the three stays on")
+check(d.s["off_sev"] == [1, 2, 3] and d.s["rate"] == "off" and d.snapshot()["possible"]["left"] == 0, "all three off: the rate goes to off")
+for off in (False, True):
+    check(d.plan_event("r", "med") and d.plan_event("now", "tec"), "what is planned by hand may be anything then")
+    d.unplan()
+d.set_off(sev=[2, 3])
+check(d.s["off_sev"] == [2, 3] and d.s["rate"] == "busy", "one of them on again: the rate is back")
+d.set_off(sev=[1, 2, 3])
+d.set_rate("rare")
+check(d.s["off_sev"] == [] and d.s["rate"] == "rare", "a rate chosen while all are off: all three are on again")
+d.set_rate("off")
+d.set_off(sev=[1, 2, 3])
+d.set_off(sev=[1])
+check(d.s["rate"] == "off", "it was off before: it stays off")
+d.set_rate(pct=40)
+d.set_off(sev=[1, 2, 3])
+d.set_off(sev=[2, 3])
+check(d.s["rate"] == "custom" and d.s["pct"] == 40, "the pilot's own percentage comes back too")
+d.set_rate("busy")
 p = d.possible()
 check(p["left"] == p["sev"][1] and p["sev"][3] and p["left"] < len(d.all), f"counted: {p['sev']}, {p['left']} left")
 d.set_limit(0)

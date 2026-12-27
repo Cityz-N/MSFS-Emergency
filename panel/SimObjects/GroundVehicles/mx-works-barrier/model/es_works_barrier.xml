@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{6c402324-b250-58e5-835b-46a1f71adfd3}">
+	<LODS>
+		<LOD minSize="5" ModelFile="es_works_barrier_LOD0.gltf"></LOD>
+		<LOD minSize="0.3" ModelFile="es_works_barrier_LOD1.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_B_LAMP" Node="ES_B_LAMP"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 40 } els{ 2 }</EMISSIVE_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

@@ -8,7 +8,7 @@
 	</LODS>
 	<Behaviors>
 		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
-		<Component ID="ES_NOZZLE_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_NOZZLE</ANIM_NAME><ANIM_LENGTH>366</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 10 % 1.5 &gt; if{ (E:SIMULATION TIME, second) 30 * 120 % 246 + } els{ (A:WAGON FRONT LINK ORIENTATION, number) near 10 % 0.5 &gt; if{ (E:SIMULATION TIME, second) 30 * (A:WAGON FRONT LINK ORIENTATION, number) 97 * + 26 % 200 + } els{ (E:SIMULATION TIME, second) 30 * (A:WAGON FRONT LINK ORIENTATION, number) 450 * + 180 % } }</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_NOZZLE_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_NOZZLE</ANIM_NAME><ANIM_LENGTH>331</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 10 % 3 == if{ (A:WAGON FRONT LINK ORIENTATION, number) 1 % 100 * 40 min 291 + } els{ (A:WAGON FRONT LINK ORIENTATION, number) near 10 % 1.5 &gt; if{ (A:WAGON FRONT LINK ORIENTATION, number) 1 % 100 * 40 min 246 + } els{ (A:WAGON FRONT LINK ORIENTATION, number) near 10 % 0.5 &gt; if{ (A:WAGON FRONT LINK ORIENTATION, number) 1 % 0.4 / 26 * 200 + } els{ (E:SIMULATION TIME, second) 30 * (A:WAGON FRONT LINK ORIENTATION, number) 450 * + 180 % } } }</ANIM_CODE></UseTemplate></Component>
 		<Component ID="ES_NOZZLE_LAMP_GLASS" Node="ES_NOZZLE_LAMP_GLASS"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 60 } els{ 0 }</EMISSIVE_CODE></UseTemplate></Component>
 	</Behaviors>
 </ModelInfo>

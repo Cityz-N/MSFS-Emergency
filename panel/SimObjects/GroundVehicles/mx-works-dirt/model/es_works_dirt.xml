@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{f20fa5c9-22b4-5813-9e30-aa3901835677}">
+	<LODS>
+		<LOD minSize="9" ModelFile="es_works_dirt_LOD0.gltf"></LOD>
+		<LOD minSize="0.4" ModelFile="es_works_dirt_LOD1.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_DIRT_SIZE_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_DIRT_SIZE</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0 max 100 min</ANIM_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

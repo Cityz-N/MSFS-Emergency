@@ -3,13 +3,18 @@
 # :name when Speaker (flags): text | other wording        flags: worse better hurt end, alone = nobody has to fetch them any more
 #    mild, grave = likelier the less, or the more serious the story is by then
 #    patient = nobody presses here; after 45 minutes the last answer is taken, not the first
+#    {A} or {G} or {goh} ... in front of a wording: only said there. Everything is checked by tests/talk_places.py: nobody speaks of a landing at the gate
 #    when: 0 at once, 4-9 minutes later, d = once descending or on the ground, l = after landing, p = parked,
 #          v:other = once the aircraft really descends, or ":other" if it does not, b = once the firefighters are back from inside,
 #          i = once the engineers have had their look, r = once airport ops are off the runway again, u = at the time that was given as {until}
+#          t = once the tug has brought the aircraft back to its stand, e = once the fire at the tug is out,
+#          w = once the other aircraft that is really there is out of the way (without one: after two to four minutes),
+#          z:other = once the circle on the map is behind them, or ":other" as soon as they fly into it, o = once they are out of the region
 # - {places} answer > next:weight, next   +action          places: g o h c r d i p, A = c r d, G = g o h i p
 #    actions: call (the event's vehicles, now or on arrival), call:police=1, evac, alt (list airports), board (firefighters go in with extinguishers),
-#             inspect (engineers and airport ops look at what the story is about), inspect:cockpit, inspect:all, inspect:story,cockpit ... (see companion/survey.py),
+#             tug (the pilot's own aircraft is pulled back), newtug (another tug), tugfire, tugfail (the tug at the nose burns, or breaks down), towback (the tug brings the aircraft back to its stand), inspect (engineers and airport ops look at what the story is about), inspect:cockpit, inspect:all, inspect:story,cockpit ... (see companion/survey.py),
 #             later:tree (dispatch comes back with it), course:land or course:continue,
+#             risk:r_name (a hidden risk that the pilot takes, see the end of this file),
 #             open:simbrief (opens the latest flight plan in the browser; the question stays open, so the target is the place itself)
 # ~better / ~same / ~worse Speaker: text | text           news in between, when asked for or by itself
 # ~crisis name                                            where the story goes when it gets worse at the worst moment
@@ -64,7 +69,7 @@
 - Ask for priority to the destination > priority +call
 - Keep going and watch > late
 :fit_ok 1-3 Medical advice (better mild): I've spoken to your crew. They're fit to fly, if you ask me. Put them close to the galley, and have a look at them every half hour.
-- Keep them on board > keep
+- Keep them on board > keep +risk:r_ill
 - They leave here > ambulance +call
 :fit_no 1-3 Medical advice (grave): No, captain. Down here there's a hospital, and up there there isn't. They shouldn't fly today.
 - Ambulance to the aircraft > ambulance +call
@@ -118,7 +123,7 @@
 - They can walk > walk
 - Bring a stretcher > stretcher
 :ground_ok 2-4 Doctor (better): It's passed. I'm happy for them to travel, if you are.
-- Keep them on board > keep
+- Keep them on board > keep +risk:r_ill
 - They leave here > ambulance +call
 :ground_bad 2-4 Doctor (worse): No. They mustn't fly today, captain. Please get me an ambulance.
 - Ambulance to the aircraft > ambulance +call
@@ -252,7 +257,7 @@
 ~worse Cabin crew: The pulse is so weak now, I had to look for it. | They just had a seizure. It was short. We're holding on to them.
 :start
 - {A} Declare an emergency > mayday +call
-- Look for a pilot among the passengers > found:3, nobody
+- {A} Look for a pilot among the passengers > found:3, nobody
 - Let the crew care for them and watch > care
 - {A} Call the company doctor (MedLink) > medlink
 - {G} Ambulance to the aircraft > stand +call
@@ -334,9 +339,12 @@
 - {A} Divert > divert +call +alt
 - {G} Police to the aircraft > police_here +call
 :quiet 6-12 Purser (better): They said sorry to all of us, one by one. One of my crew still wants to report it, and I don't blame her.
-- Police on arrival > meet
-- A written report is enough > report
-- Forget about it > report
+- {A} Police on arrival > meet
+- {G} Police to the aircraft > police_here +call
+- {Aip} A written report is enough > report
+- {goh} A written report is enough > report +risk:r_unruly
+- {Aip} Forget about it > report
+- {goh} Forget about it, we leave on time > forgotten +risk:r_unruly
 :divert 0 ATC: Copied. Which airport would you like? I'll have the police there before you.
 > meet
 :meet d Police: We've read your report. How do you want to play this?
@@ -348,6 +356,7 @@
 - The crew walk them down > handed
 :handed 0 Police (end): Right. Stop, set the brake, and we'll walk them down by the rear door.
 :report 0 Purser (end): Report's done. Two pages. It'll follow them on their next booking.
+:forgotten 0 Purser (end better): Good. I've given them the seat right next to mine.
 
 [person] for: ; Passenger using false papers; Wanted person on board; Extra passenger under guard
 ~better Purser: They're asleep. Or they're very good at pretending.
@@ -358,17 +367,20 @@
 - Tell only the purser > knows
 - Ask the crew to keep an eye on them > knows:2, notice
 - Refuse to be involved > refuse
-:knows 0 Purser: Good. They're watching a film. They've got no idea.
+:knows 0 Purser: {A} Good. They're watching a film. They've got no idea. | {G} Good. The crew knows, and nobody else does.
 > plan
 :notice 4-9 Purser (worse): They saw us looking. And now they've gone to the toilet, with their phone.
 - Act as if nothing happened > plan
 - Ask them to return to their seat > plan
 :refuse 0 Company security: Noted. The police will be there anyway, captain.
 > plan
-:plan d Police: We're in position, out of sight. Who gets off first?
-- They do, by the rear stairs > end_ok +call
-- Everybody else first > end_ok +call
-- Nobody, you come on board > end_ok +call
+:plan d Police: {Aip} We're in position, out of sight. Who gets off first? | {goh} We're near the aircraft, out of sight. Would you like us to come on board before you go?
+- {Aip} They do, by the rear stairs > end_ok +call
+- {Aip} Everybody else first > end_ok +call
+- {Aip} Nobody, you come on board > end_ok +call
+- {goh} Yes, please, a word with them > end_ok +call
+- {goh} Not needed, we keep an eye on them > aside_ok
+:aside_ok 0 Police (end better): As you like, captain. If anything changes, call us. We're five minutes away.
 :end_ok 0 Police (end): Agreed. Keep the seat belt sign on until we're standing at the door.
 
 [object] for: sec; Dangerous goods mistake
@@ -395,13 +407,14 @@
 - {G} Everybody off, then search > off +call
 :inside 0 Cabin crew (better): We had a careful look. Nothing in there that could hurt anybody, as far as I can see.
 - Carry on > harmless
-- Have it checked on arrival > check
+- {A} Have it checked on arrival > check
+- {G} Police should still look at it > check
 :bad 0 Cabin crew (worse): There are wires in there. Wires, and a battery. We closed it again, very, very slowly.
 - {A} Land as soon as possible > soon +call +alt
 - {G} Everybody off, now > off +call
 :soon 0 ATC: Copied, security threat. You'll get a stand a long way from everybody else.
 > check
-:check d Police: We'll meet you out on the remote stand. Do you want everybody off at once?
+:check d Police: {Aohi} We'll meet you out on the remote stand. Do you want everybody off at once? | {gp} We're at the aircraft. Do you want everybody off at once?
 - Yes, quickly, by all doors > off +evac
 - Normal exit, leave all bags > off +call
 :off 4-8 Police: Our dog's having a sniff right now, and then it's the specialist's turn.
@@ -452,7 +465,7 @@
 :checked d Engineer: I've got my torch and my ladder. Do you want to stay on board while I look?
 - Yes, with the passengers > look
 - Passengers leave first > look
-:solved 2-5 Ground control (end better): All clear, off you go. And thank you, you've been very patient.
+:solved 2-5 Ground control (end better): {gohi} All clear, off you go. And thank you, you've been very patient. | {Ap} It's all clear again, and everybody can carry on. Thank you, you've been very patient.
 :end_ok 0 Cabin crew (end): Good. I'll tell them it was nothing special. They won't believe me.
 
 [fire] for: fir; Passenger masks dropped; Chemical smell from a bag
@@ -468,9 +481,13 @@
 - {G} Firefighters on board, with extinguishers > fought:4, reburn +call +board
 - {gohip} Evacuate > evac +evac
 :out 0 Cabin crew (better): It's out! We've got wet towels on it, and I'm checking it every five minutes. | Got it. It's out. My hands are shaking, but it's out. | It's out! The {thing} is soaking wet, and so am I. I'm checking it every five minutes.
-- Continue, have it checked on arrival > later +call
+- {A} Continue, have it checked on arrival > later:3, again +call
 - {A} Land as soon as possible > soon +call +alt
 - {G} Fire crews to the aircraft > crews +call
+- {G} Firefighters on board, to have a proper look > fought +call +board
+- {G} Everybody off, normally > alloff +call
+- {g} Carry on boarding > onboard +risk:r_fire
+- {oh} Carry on, we leave on time > onboard +risk:r_fire
 :back 0 Cabin crew (worse): It's started again, behind the panel! We've got one extinguisher left, captain. | The {thing} has started again! It's hissing at me, and we've got one extinguisher left, captain.
 - {A} Land as soon as possible > soon +call +alt
 - {A} Use the last extinguisher > gone:2, spreads
@@ -478,22 +495,27 @@
 - {G} Evacuate > evac +evac
 :gone 2-4 Cabin crew (better): I think that's it, it's out. I hope so. We've got nothing left to fight it with.
 - {A} Land as soon as possible > soon +call +alt
-- Continue, have it checked on arrival > later +call
+- {A} Continue, have it checked on arrival > later +call
+- {G} Fire crews to the aircraft > crews +call
 :spreads 2-4 Cabin crew (worse hurt): The smoke's getting thicker, and they're coughing. We're moving everybody forward, right now.
 - {A} Land as soon as possible > soon +call +alt
 - {G} Evacuate > evac +evac
 :smoke 2-4 Cabin crew: There's less smoke than before. It could be a fan. It could be a light. I can't tell. | There's less smoke than before. But the {thing} is still too hot to touch.
 - {A} Land as soon as possible > soon +call +alt
-- Continue, have it checked on arrival > later +call
+- {A} Continue, have it checked on arrival > later +call
+- {G} Fire crews to the aircraft > crews +call
 :later 6-12 Cabin crew (better): Still nothing. It's cold when I touch it.
 > arrive
 :soon 0 ATC: Emergency copied. The fire crews are rolling to the runway. People on board and fuel, when you've got a second.
 > arrive
-:arrive d Fire chief: We're in position, and we'll be right behind you. What's the plan, captain?
-- Stop on the runway, you inspect > inspect +call
-- Stop, and you come on board with extinguishers > fought:4, reburn +call +board
-- Taxi to the stand, you follow > inspect +call
-- Evacuate after stopping > evac +evac
+:arrive d Fire chief: {Ai} We're in position, and we'll be right behind you. What's the plan, captain? | {gohp} We're right beside you. What's the plan, captain?
+- {Ai} Stop on the runway, you inspect > inspect +call
+- {gohp} Have a look with your camera > inspect +call
+- {Ai} Stop, and you come on board with extinguishers > fought:4, reburn +call +board
+- {gohp} Come on board with extinguishers > fought:4, reburn +call +board
+- {Ai} Taxi to the stand, you follow > inspect +call
+- {Ai} Evacuate after stopping > evac +evac
+- {gohp} Evacuate > evac +evac
 :crews 2-4 Fire chief: We're alongside. Let me have a look with the heat camera before anybody does anything.
 - Come on board with extinguishers > fought:4, reburn +board
 - Use the camera first > inspect
@@ -501,17 +523,24 @@
 :inspect 3-6 Fire chief: Found it. It's warm, but it isn't burning. You were lucky. | It's the {thing}, all right. It's hot, but it isn't burning. I'd feel a lot better with it out here.
 - Two of you on board with extinguishers, bring it out > fought +board
 - Passengers stay on board > allclear
-- Everybody off, normally > allclear
+- Everybody off, normally > alloff
 - Evacuate > evac +evac
 :fought b Fire chief (better): My two are out, black as chimney sweeps. It's out, and we've opened up everything around it. | One extinguisher, that's all it took. What's left of it is lying out here, in the foam. | We've got the {thing} out. It's on the ground, well away from you, and it can smoke as much as it likes now. | The {thing} is outside now. One of my crew looked at it, shook their head, and gave it another go with the extinguisher.
 - Passengers stay on board > allclear
-- Everybody off, normally > allclear
+- Everybody off, normally > alloff
 :reburn b Fire chief (worse): We had it! Then it came back behind us. It's full of smoke in there now. | We got the {thing} out, but the seat it was on has caught fire! It's full of smoke in there now.
 - Go in again, with more people > fought +board
-- Everybody off, normally > allclear
+- Everybody off, normally > alloff
 - Evacuate > evac +evac
 :evac 2-5 Fire chief (end): Everybody's out, and I've counted them twice. Two sore ankles from the slides, that's all.
-:allclear 2-4 Fire chief (end better): She's safe. We'll stay beside you until you send us home.
+:allclear 0 Fire chief (end better): Then that's it from us, captain. The aircraft's safe, so we'll pack up and leave you to it.
+:alloff 0 Fire chief (end better): Good idea, one after the other, and mind the step. The aircraft's safe, so we'll pack up and leave you to it.
+:onboard 0 Cabin crew (end better): If you say so, captain. The {thing} is in a bucket of water, the bucket's in the toilet, and the toilet's locked. We can go! | If you say so, captain. It's cold, it's quiet, and nobody's complaining any more. We can go!
+:again 5-14 Cabin crew (worse): The {thing} is smoking again! It's been quiet for so long, and now there are sparks! | It's started again, just when we'd sat down! It's the same place, and there's more smoke than before!
+- {A} Land as soon as possible > soon +call +alt
+- {A} Use the last extinguisher > gone:2, spreads
+- {G} Fire crews to the aircraft > crews +call
+- {G} Evacuate > evac +evac
 
 [outfire] for: ; Flames from an engine; Hot brakes; Tailpipe fire; Wheel on fire; Collision on the apron
 ~better Cabin crew: The glow's gone. We've got three noses on the window here, and nobody sees a thing.
@@ -594,7 +623,7 @@
 :stay 3-6 Fire chief (end better): Ten minutes, and it's still cold. We're going home for a coffee. Leave that APU off, please.
 :maint 1-3 Maintenance (end better): You can go without it. Ask for ground power and an air start at the other end.
 :repaired 4-8 Engineer (end better): A leaking seal, and enough soot for a chimney. It's locked off, you can fly without it.
-:aog 4-8 Engineer (end worse): The tail cone's burned from the inside. I'm sorry, captain, she's staying here for a few days.
+:aog 4-8 Engineer (end worse): The tail cone's burned from the inside. I'm sorry, captain, the aircraft's staying here for a few days.
 :evac 2-5 Fire chief (end): They're all out, well ahead of the wing, and I've counted every head. The fire's out, too.
 
 [report] for: tec; Hail damage
@@ -618,20 +647,22 @@
 - Something is odd > worse
 :worse 5-10 Cabin crew (worse): It's worse now. The passengers have noticed, and of course they're filming it.
 - {A} Land as soon as possible > soon +alt +call
-- Continue, engineer on arrival > booked +call
+- {A} Continue, engineer on arrival > booked +call
 - {G} Engineer to the aircraft > engineer +call +inspect
 :same 6-12 Cabin crew (better): No change at all. We've put a sticker next to it.
-- Engineer on arrival > booked +call
-- Write it in the log book > logged
+- {A} Engineer on arrival > booked +call
+- {G} Engineer to the aircraft > engineer +call +inspect
+- {Aip} Write it in the log book > logged
+- {goh} Write it in the log book, we go > logged +risk:r_report
 :soon 0 ATC: Copied. Tell me what you need, there's no rush from our side.
 > engineer
 :booked 0 Maintenance: There'll be somebody at the aircraft, with the right tools this time.
 > engineer
-:engineer d Engineer: Hello, captain. I'm your engineer. Can I have her for an hour?
+:engineer d Engineer: Hello, captain. I'm your engineer. Can I have the aircraft for an hour?
 - Yes, take it > repaired:3, aog
 - Ten minutes, please > repaired, aog
 :repaired 3-7 Engineer (end better): Fixed and signed. One screw. It was one screw.
-:aog 3-7 Engineer (end worse): She's staying here tonight. I'm sorry, I really tried.
+:aog 3-7 Engineer (end worse): The aircraft's staying here tonight. I'm sorry, I really tried.
 :logged 0 Cabin crew (end): It's in the book. The next crew will be delighted.
 
 [inspect] for:
@@ -644,25 +675,25 @@
 - All the way round, and one of you up to the cockpit > round +call +inspect:all,cockpit
 - Ask maintenance control first > mx
 - Reset it once > reset
-:outside 0 Airport operations: Copied, captain. We're bringing two engineers. Brakes on and engines off, please, then we'll come close. | We're on our way, with the engineers and a big lamp. They only go near her when the engines are off.
+:outside 0 Airport operations: Copied, captain. We're bringing two engineers. Brakes on and engines off, please, then we'll come close. | We're on our way, with the engineers and a big lamp. They only go near the aircraft when the engines are off.
 > found:3, nothing:2, bad:2
-:round 0 Airport operations: The full tour, copied. Two of them walk round her, and two come up the stairs to you. | All the way round, copied. And somebody comes up to see your screens. Please leave the seat for them.
+:round 0 Airport operations: The full tour, copied. Two of them walk round the aircraft, and two come up the stairs to you. | All the way round, copied. And somebody comes up to see your screens. Please leave the seat for them.
 > found:3, nothing:2, bad:2
 :found i Engineer: Found it, captain. One fitting has come loose, that's all. Ten minutes, and a new seal. | We know what it is. It's one worn part, and we've got a new one in the van.
 - Good, fix it, please > fixed:4, stubborn
 - Can we go like this? > allowed:2, grounded
 - Come up and explain it to me > shown +inspect:cockpit
-:nothing i Engineer (better): We've looked at everything twice. She's clean, dry and straight. I think it's only a sensor. | Nothing, captain. Whatever it was, it isn't out here. I'd say it's the sensor, not the aircraft.
+:nothing i Engineer (better): We've looked at everything twice. The aircraft's clean, dry and straight. I think it's only a sensor. | Nothing, captain. Whatever it was, it isn't out here. I'd say it's the sensor, not the aircraft.
 - Change the sensor > fixed:4, stubborn
 - Then have a look at my screens, too > shown +inspect:cockpit
 - {goh} Then we go, and we write it down > allowed
 - {ip} Then that's all for today > logged
-:bad i Engineer (worse): Captain, it's more than we thought. I can see daylight where I shouldn't. She isn't flying like this. | That's not a small one, I'm afraid. I've taken photos for you, and you won't like them.
+:bad i Engineer (worse): Captain, it's more than we thought. I can see daylight where I shouldn't. This aircraft isn't flying like that. | That's not a small one, I'm afraid. I've taken photos for you, and you won't like them.
 - How long will it take? > grounded
-- Look at the rest of her as well > rest +inspect:all
+- Look at the rest of the aircraft as well > rest +inspect:all
 - {oi} Then get us a tug, please > towed
 - {gp} Try to fix it here > stubborn:2, fixed
-:rest i Engineer: The rest of her's in good shape. It's only that one place. But that's the one that counts.
+:rest i Engineer: The rest of the aircraft's in good shape. It's only that one place. But that's the one that counts.
 - How long will it take? > grounded
 - Try to fix it here > stubborn:2, fixed
 - {oi} Then get us a tug, please > towed
@@ -684,10 +715,10 @@
 :fixed 4-8 Engineer (end better): Done, tested and signed. And the old part goes into my collection. | All done, captain. We've tried it three times, and it worked three times.
 :stubborn 4-8 Engineer (worse): It won't come off. I need a bigger tool, and that one's in the hangar.
 - Get it, we'll wait > fixed:3, grounded
-- Then she stays here > grounded
+- Then the aircraft stays here > grounded
 :allowed 1-2 Maintenance (end): You can go like that, by the book, for three days. It's in the log, and we'll do it tonight.
-:grounded 2-4 Maintenance (end worse): She stays here tonight, I'm sorry. The part's coming on the first flight in the morning.
-:towed 2-4 Airport operations (end): The tug's on its way. Keep the brakes on until they've got hold of you.
+:grounded 2-4 Maintenance (end worse): The aircraft stays here tonight, I'm sorry. The part's coming on the first flight in the morning.
+:towed 0 Airport operations (end): The tug's on its way. Keep the brakes on until they've got hold of you.
 :logged 0 First officer (end): It's in the log. The next crew gets a good story to read.
 
 [animal] for: ; Snake in a backpack; Scorpion in the cabin; Cat on the loose; Dog having a fit; Bees on the wing; Animal on the taxiway
@@ -699,10 +730,12 @@
 - Everyone lifts their feet, crew search > search
 - Ask for an expert among the passengers > expert:2, search
 - Keep it quiet > secret
-- Animal rescue on arrival > booked +call:ops=1
+- {A} Animal rescue on arrival > booked +call:ops=1
+- {G} Animal rescue to the aircraft > booked +call:ops=1
 :search 4-8 Cabin crew: We've been under every seat with a torch. Two socks and a phone. No animal.
 - Keep looking > found:3, bite
-- Stop looking, belts on > landing
+- {Aip} Stop looking, belts on > landing
+- {goh} Stop looking, we go > gonow +risk:r_animal
 :expert 0 Cabin crew (better): There's a vet in row 14! He's taken over, with a pillow case and the patience of a saint.
 > found
 :secret 5-9 Cabin crew (worse): A child just shouted it through the whole cabin. Half of them are standing on their seats.
@@ -713,15 +746,17 @@
 - A plaster will do > end_ok
 :found 4-8 Cabin crew (better): We've got it! It's in a box with holes, and it's calmer than anybody else back here.
 - Back to its owner > end_ok
-- Animal rescue on arrival > booked +call:ops=1
+- {A} Animal rescue on arrival > booked +call:ops=1
+- {G} Animal rescue to the aircraft > booked +call:ops=1
 :booked 0 Operations: I'll find somebody with gloves. Thick ones.
 > landing
 :landing d Cabin crew: Nobody's touching their bag until that thing's gone. And I mean nobody.
 - Let the experts in first > end_ok
 - Everyone off, slowly > end_ok
 :end_ok 0 Cabin crew (end): All good. I've never written a report like this one.
+:gonow 0 Cabin crew (end better): All right. Everybody's got their feet up, and we're on time. Who needs a floor?
 
-[cabin] for: pax, haz1; Crew over their hours; Glasses broken; Cabin crew member unfit; Relative on board; Mercury thermometer broke
+[cabin] for: pax; Crew over their hours; Glasses broken; Cabin crew member unfit; Relative on board; Mercury thermometer broke
 ~better Purser: They're talking to each other like grown-ups again.
 ~same Purser: No change. We're still negotiating. | Still the same. And my feet hurt.
 ~worse Purser: Now the whole section's taking sides. | One's crying, and another one's filming it.
@@ -729,7 +764,7 @@
 :start
 - Leave it to the crew > crew
 - Speak to them yourself > self:3, backfire
-- Ask for help on arrival > booked +call
+- {A} Ask for help on arrival > booked +call
 - {G} Ask for help here > here +call
 :crew 4-8 Purser: We've got a plan. Half the cabin's helping, and the other half's giving advice.
 > solved:3, stuck
@@ -741,7 +776,8 @@
 :stuck 5-9 Purser (worse): I'm getting nowhere, captain. And they're losing patience.
 - Something from the trolley for everybody > solved
 - Be strict > solved:2, upset
-- Ask for help on arrival > booked +call
+- {A} Ask for help on arrival > booked +call
+- {G} Ask for help here > here +call
 :upset 3-6 Purser (worse): It's quiet now. But there'll be letters.
 > solved
 :booked 0 Operations: I'll have somebody at the door for you.
@@ -756,7 +792,7 @@
 :solved 5-10 Purser (end better): Solved! Everybody's smiling again. Well, almost everybody.
 :end_ok 0 Purser (end): Thank you, captain. I'll look after the rest.
 
-[small] for: med1, inj1, unr1, sec1, fir1, tec1, crw1, pax1, dis1, gnd1
+[small] for: med1, inj1, unr1, sec1, fir1, tec1, crw1, pax1, haz1
 ~better Cabin crew: I think it's solving itself. I'm not touching it.
 ~same Cabin crew: Same small drama as before. | No news from the back. That's good news, isn't it?
 ~worse Cabin crew: It's a little worse. But it's still a little thing.
@@ -768,7 +804,8 @@
 :funny 4-9 Cabin crew (end better): They'd like that in writing. And a photo with you.
 :more 4-9 Cabin crew (worse): It isn't over yet. And now the next row's got an opinion as well.
 - Be firm > fine
-- Ask for somebody on arrival > meet +call
+- {A} Ask for somebody on arrival > meet +call
+- {G} Ask for somebody at the door > meet +call
 :meet d Ground staff (end): We're at the door, leave it with us.
 
 [destination] for: dst, haz; Company wants you elsewhere
@@ -895,13 +932,20 @@
 :hot 1-3 Fire chief (worse): Flames out of the exhaust! Foam, now, let's go!
 - {P} Passengers stay seated > cold
 - Evacuate on the other side > evac +evac
-:cold 3-6 Fire chief (end better): Cold and quiet. She'll need a new engine, or a very good mechanic.
+:cold 3-6 Fire chief (end better): Cold and quiet. The aircraft will need a new engine, or a very good mechanic.
 :evac 2-5 Fire chief (end): Everybody's out, on the safe side, all counted. One twisted ankle. I'll take that any day.
 :stand 3-7 Engineer: I've had a look in there with my torch. You've got several bent blades.
 - Find us another aircraft > swap
 - Can it be repaired? > swap:2, quick
 :swap 3-6 Operations (end worse): They're towing another one over. Two hours, if nobody sneezes.
-:quick 3-6 Engineer (end better): We can smooth those out by hand. Give me an hour, and a chair.
+:quick 3-6 Engineer: We can smooth those out by hand. Give me an hour, and a chair.
+- Take your hour > smoothed
+- {goh} We are late. Is it within the limits? > limits
+:limits 0 Engineer: Just about. By half a millimetre, and only with one eye closed. It's your decision, captain.
+- No, do it properly > smoothed
+- {goh} Then we go > gonow +risk:r_engine
+:smoothed 3-6 Engineer (end better): Smooth as a spoon. Sign here, and off you go.
+:gonow 0 Engineer (end better): You're the captain. Half a millimetre it is, and you'll even be on time.
 
 [nostop] for:
 ~better First officer: It's dropping! Twenty percent, and still falling. | Hear that? It's getting quieter. I think it's running dry.
@@ -937,7 +981,7 @@
 - Keep going > drowned
 - Evacuate by the rear doors only > evac +evac
 :drowned 2-5 Fire chief (end better): Got it! It coughed, it spat, and it gave up. That was about ten bathtubs of foam.
-:bucket 3-6 Engineer (end better): Found it. The fuel valve's stuck wide open, and the lever moves nothing but air. She's staying here tonight.
+:bucket 3-6 Engineer (end better): Found it. The fuel valve's stuck wide open, and the lever moves nothing but air. The aircraft's staying here tonight.
 :stopped 2-4 Cabin crew (end better): They're all off, captain, and they've clapped. For the engine stopping, I think. Not for the landing.
 :evac 2-5 Fire chief (end): They're all out, at the back, and nobody went anywhere near that engine. Right. Now let's drown it.
 
@@ -1011,14 +1055,16 @@
 :slowly 2-4 First officer (worse): It's pulling to one side. And hear that? Every time I brake.
 - Stop here > towed +call
 - Take the next turn very slowly > towed +call
+- {goh} We have flown with worse, we go > gonow +risk:r_gear
 :towed 5-10 Engineer (end): Pinned and towed. I'll keep the aircraft, you can keep the story.
 :buses 4-8 Airport operations (end better): They're all on the buses. Nobody even left a shoe behind.
 :evac 2-5 Fire chief (end): Everybody's out on the safe side, all counted. A few bruises, and a lot of hugging.
+:gonow 0 First officer (end better): All right. I'll write it down, and I'll hold on to my coffee.
 
 [flaps] for:
 ~better First officer: I reset the computer, and for a moment it looked normal. | They moved! Only a little, but the right way.
 ~same First officer: They're exactly where they were. | No change. And the landing distance hasn't got any shorter, either.
-~worse First officer: Now the slats have joined in. | She wants to roll. I'm holding against it.
+~worse First officer: Now the slats have joined in. | The aircraft wants to roll. I'm holding against it.
 ~crisis roll
 ~settled moved frozen roll
 :start
@@ -1046,7 +1092,7 @@
 :numbers 1-2 First officer: Thirty knots faster, and half as much runway again. Those brakes are going to glow.
 - Find a longer runway > longer +alt
 - That is enough at the destination, fire crews ready > ready +call
-:roll 1-2 First officer (worse): The two sides don't match any more! I need half the aileron just to keep her level.
+:roll 1-2 First officer (worse): The two sides don't match any more! I need half the aileron just to keep us level.
 - Land as soon as possible > soon +call +alt
 - Find a longer runway > longer +call +alt
 :longer 2-4 Dispatch: We've been through your alternates. The first one's got the runway for it, and the fire cover.
@@ -1128,7 +1174,7 @@
 :look 3-6 Engineer: I'm under the aircraft. So please, don't move.
 > changed:2, worsewheel
 :changed 4-8 Engineer (end better): Wheel's changed. Sign here, and off you go.
-:worsewheel 4-8 Engineer (end worse): The axle's gone, too. She isn't going anywhere today.
+:worsewheel 4-8 Engineer (end worse): The axle's gone, too. The aircraft isn't going anywhere today.
 
 [radio] for:
 ~better First officer: I can hear them! A few words, between the crackling. | Somebody answered on the second radio. Very faint, but somebody.
@@ -1250,17 +1296,20 @@
 - Ask maintenance control > mx
 - {A} Land as soon as possible > soon +call +alt
 - {G} Return to the stand > stand
-- {G} Accept it and go > accepted:3, failed
+- {goh} Accept it and go > accepted:3, failed +risk:r_systems
+- {ip} Accept it for today > accepted:3, failed
 :reset 1-2 First officer: Off. Five seconds. And on.
 > fixed:2, failed
 :fixed 0 First officer (better): It's back! As if nothing ever happened.
-- Carry on and watch it > watching
-- Have it checked anyway > booked
+- {G} Have it checked anyway > stand
+- {Aip} Carry on and watch it > watching
+- {goh} Carry on and watch it > watching +risk:r_systems
+- {A} Have it checked anyway > booked
 :failed 0 First officer (worse): It's dead. And it's taken something else with it.
 - Run the checklist > degraded
 - {A} Land as soon as possible > soon +call +alt
 - {G} Return to the stand > stand
-:degraded 1-3 First officer: We're flying by hand from here on. It's work, but it's nice work.
+:degraded 1-3 First officer: {A} We're flying by hand from here on. It's work, but it's nice work. | {G} Then it stays off. We'd be doing it all by hand, and that's no way to start a flight.
 - {A} Divert > soon +call +alt
 - {A} Continue, engineer on arrival > booked
 - {G} Return to the stand > stand
@@ -1307,7 +1356,8 @@
 - Reset the galley power > reset
 - Serve tea instead > tea:2, mutiny
 - Announce it yourself > announce
-- Order coffee for our arrival > booked
+- {A} Order coffee for our arrival > booked
+- {G} Order coffee from the terminal > booked
 :reset 1-3 Cabin crew: The lights are back on. It's thinking about it.
 > works:2, spark
 :works 0 Cabin crew (end better): We've got coffee! The first one's on its way up to you.
@@ -1317,10 +1367,11 @@
 :tea 5-10 Cabin crew (end better): They took the tea. One gentleman gave us a lecture on how to brew it properly.
 :mutiny 4-8 Purser (worse): Captain, business class is collecting signatures.
 - Announce it yourself > announce
-- Give them a voucher > booked
+- Give them a voucher > voucher
 :announce 0 Purser (better): You made them laugh! That'll buy us an hour.
 > cold
 :cold 5-10 Cabin crew (end): We'll manage with juice. But please, don't ask me for a coffee.
+:voucher 2-4 Purser (end better): They've taken the vouchers. Now they want to know if they're good for a cake, too.
 :booked d Ground staff (end better): Two big flasks, hot and waiting at the door, just as you ordered.
 
 [reroute] for:
@@ -1426,9 +1477,10 @@
 - Give them the seat at the door > trained
 - Only if it becomes necessary > rest
 :trained 4-8 Purser (better): The seat's taken, and she's been briefed. Every door's got somebody who can open it.
-- Continue, ambulance on arrival > booked +call
+- {A} Continue, ambulance on arrival > booked +call
+- {G} Ambulance to the aircraft > ambulance +call
 - Continue, nothing more needed > quiet
-:rest 4-9 Cabin crew: We finished the service early. Nobody complained. Well, almost nobody.
+:rest 4-9 Cabin crew: {A} We finished the service early. Nobody complained. Well, almost nobody. | {G} She's sitting down with a glass of water, and the rest of us are doing her work.
 > quiet:2, short
 :short 3-6 Purser (worse): I can't cover every door any more, captain. That isn't legal, and it isn't safe.
 - Find a passenger to take over a door > trained
@@ -1438,7 +1490,7 @@
 > handover
 :booked 0 Operations: The ambulance is booked. And I've got you somebody for the next flight.
 > handover
-:quiet d Purser (better): She's walking again. A bit pale, but she's walking. Do we still need somebody when we get there?
+:quiet d Purser (better): She's walking again. A bit pale, but she's walking. Do we still need somebody for her?
 - Ambulance, to be safe > handover +call
 - No, home and to bed > home
 :home 0 Purser (end better): I'll take her home myself.
@@ -1462,7 +1514,7 @@
 - {A} Land as soon as possible > soon +call +alt
 - {G} Return to the stand > stand
 :control 0 First officer: I have control. You just sit back. And tell me if it gets worse, all right?
-- Find somebody to help in the cockpit > helper
+- {A} Find somebody to help in the cockpit > helper
 - Ask for a doctor on board > doctor
 - {A} Continue, the first officer flies > flies
 - {G} Return to the stand > stand
@@ -1472,17 +1524,22 @@
 :worse 2-5 First officer (worse): You just got the tower's name wrong, twice. I'm taking over, captain.
 - You have control > control
 :takeover 0 First officer (worse): I have control. No, captain. This isn't a discussion.
-- Agreed. Land as soon as possible > soon +call +alt
-- Agreed. Find somebody to help you > helper
+- {A} Agreed. Land as soon as possible > soon +call +alt
+- {A} Agreed. Find somebody to help you > helper
+- {G} Agreed. Return to the stand > stand
 :doctor 1-3 Doctor: Low blood sugar and no sleep, if you ask me. Or it's the start of something. Eat this. And no flying.
 - I do not fly today > control
 - I feel better already > carry:2, worse
 :helper 2-4 Purser: We've got a retired captain on board. He says he's been waiting for this for nine years.
 - He may sit in the jump seat > flies
 - Better not > flies
-:flies 5-10 First officer (better): It's all quiet. You read, I'll fly. Do you want somebody waiting for you when we get there?
-- Yes, a doctor on arrival > booked +call
-- No, I only need sleep > sleep
+:flies 5-10 First officer (better): {A} It's all quiet. You read, I'll fly. Do you want somebody waiting for you when we get there? | {G} You've got a bit of colour again. But I'd rather ask you down here than up there: how do you feel?
+- {A} Yes, a doctor on arrival > booked +call
+- {A} No, I only need sleep > sleep
+- {goh} Much better, let's go on > goon +risk:r_captain
+- {ip} Much better, thank you > goon
+- {G} Not good. Back to the stand > stand
+:goon 0 First officer (end better): {goh} All right. But I do the flying today, and you do the talking. | {ip} Glad to hear it. But I'm carrying your bag.
 :sleep d Operations (end): I've found somebody for your next flight. Now go home, captain. That's an order.
 :soon 0 ATC: Emergency copied, one pilot unwell. You're number one, all the way.
 > booked
@@ -1564,6 +1621,148 @@
 - We slow down > passed
 - We go round, however long it takes > passed
 :passed 2-5 ATC (end better): They're clear of you, and on their way to an airport. Back on your route, and thank you for being so quick. | They're below you now, and somebody else is looking after them. Thank you, that was well done.
+
+[intercept] for:
+~better ATC: They've seen you turning, and they're a lot calmer now.
+~same ATC: You're still inside. Keep going the way you are. | No change. Please keep that heading.
+~worse ATC: They've called me again. They're not in a good mood.
+:start
+- Turn around at once > thanks:2, beside
+- Which is the shortest way out? > way
+- Our chart doesn't show it > chart
+- Carry on, we're nearly through > beside
+:way 0-1 ATC: The way you came in. Make a nice wide turn, and stay at your altitude, please.
+- Turning now > thanks:2, beside
+- We'd rather fly on > beside
+:chart 0 ATC: It was only put up this morning, so you're not the first one today. But you have to turn now, please.
+- Turning now > thanks, beside
+- Is anybody angry with us? > angry
+:angry 0 ATC: Not yet. But somebody's already putting on a helmet.
+- Turning now > beside
+- Carry on, we're nearly through > beside
+:thanks 2-4 ATC (end better): You're clear of it. Thank you for turning so quickly. I'll tell them that they can leave their jets on the ground.
+:beside 2-3 Fighter pilot: Good day! I'm right beside your cockpit, on the left. If you can hear me, rock your wings, and then follow me out of here, please. | Hello there! I'm the loud one on your left. You're in our training area. Would you turn around with me, please?
+- Rock our wings, and turn > follow
+- Show them that we need help > trouble
+- Wave, and fly on > wave
+:wave 1-2 Fighter pilot (worse): That's a lovely wave. Now turn around, please. I've got all day, but I haven't got all the fuel.
+- Turn with them > follow
+- Show them that we need help > trouble
+:trouble 1-2 Fighter pilot: Understood, you need help. Don't worry. I've told them on the ground, and I stay with you.
+- Land as soon as possible > landing +alt
+- We're all right, we were only lost > follow
+:landing d Tower: So you're the one with the escort! The runway's yours, whenever you're ready.
+- Thank them for us, please > greet
+- Who do we have to call? > phone
+:greet 0 Tower (end better): I will. I think they've enjoyed it.
+:follow 2-4 Fighter pilot (better): That's it, you're outside. Have another look at the charts tonight, will you?
+- Sorry, and thank you > solved
+- Who do we have to call? > phone
+:phone 0 ATC: There's a number for you, for after the landing. They only want to know how it happened.
+- We'll call them > solved
+- Can't you tell them for us? > told
+:told 0 ATC (end): I can try. But they do like to hear it from the pilot. Have a good flight.
+:solved 0 ATC (end better): No harm done. It happens to the best of us, and always on a sunny day.
+
+[inway] for:
+~better Ground control: Somebody's talked to them, and they've understood it this time. | It's moving, I think. Yes, it's moving.
+~same Ground control: They haven't moved yet. They've apologised three times, though. | Still there. I can see it from up here, and I'm not proud of it.
+~worse Ground control: They want to ask their company first. Don't ask me why. | Now there's a second one behind it. I'm so sorry.
+:start
+- We hold our position > hold
+- Can they get out of the way by themselves? > self
+- How long will it take? > howlong
+- Send us a tug, we would rather go back > tug +tug
+:self 0-1 Ground control: I've just asked. They're working on it, and they've gone a bit red. | They think so. And if not, I've got somebody who gives them a push.
+- We hold our position > hold
+- Send us a tug, we would rather go back > tug +tug
+:howlong 0 Ground control: Two or three minutes, if everybody does what I say. So let's call it five. | Not long. It feels longer when you've got to look at it, I know.
+- We hold our position > hold
+- Send us a tug, we would rather go back > tug +tug
+:hold w Ground control (end better): There you go, your way's free again. Thank you for your patience, and carry on as before. | They're out of your way, and very embarrassed. You can go on now, and thank you.
+:tug 0 Ground control: Good idea. It's on its way to your nose wheel. Set the parking brake and shut down the engines, please, and then tell the driver where to.
+> back
+:back w Ground control (end better): Good news: the other one's out of your way by now. Go on with the tug, or send it home again, whatever you like.
+
+# The real NOTAMs from the SimBrief plan, see companion/notams.py. No story begins with it by chance
+[notam] for:
+~better Dispatch: Nothing new in the NOTAMs. That's good news.
+~same Dispatch: The NOTAMs are the same as before.
+~worse Dispatch: They keep adding more of them. I'll tell you if one's important.
+:start
+- Copied, thank you > copied
+- Is that everything? > all
+:copied 0 Dispatch (end better): You're welcome. Keep the airport chart at hand. | Good. Have a look at the chart before you taxi.
+:all 0-1 Dispatch (end): That's what matters on the ground. The rest is about procedures, and it's in your briefing.
+
+[notice] for:
+~better Dispatch: They say it's going well out there.
+~same Dispatch: Nothing new about it. It's still in the NOTAMs.
+~worse Dispatch: I've just heard that they've started late.
+:start
+- Copied, we expect it > copied
+- How long does it take? > howlong
+- Is there a way round it? > round:2, noround
+:howlong 0-1 Dispatch: The NOTAM says all day. In real life it depends on the weather, the digger and the lunch break. | Nobody wants to tell me. I'd keep a bit of time in hand.
+- Copied, we expect it > copied
+- {g} We take some extra fuel, just in case > fuel
+:round 0-1 Dispatch (end better): Maybe. Ground control decides that on the day, but they know about it, and now you do too.
+:noround 0-1 Dispatch (end): Not that I can see. But they know that you're coming, and they'll let you through.
+:fuel 0-1 Dispatch (end better): Good idea. That's a few minutes with the engines running, nothing more.
+:copied 0 Dispatch (end better): Good. Then nobody can say that you haven't been told. | Thank you, captain. I like it when somebody reads these things.
+
+[roadworks] for:
+~better Ground control: The foreman's looking at his watch. That's a good sign. | They're nearly there, he says.
+~same Ground control: They're still working. I can see somebody with a shovel, and two who watch him. | No change. They're very thorough.
+~worse Ground control: They've found another crack. I'm sorry. | Now the digger won't start any more. Please be patient with us.
+:start
+- We hold our position > hold
+- How long will it take? > howlong
+- Is there another way? > other, noother:2
+:howlong 0-1 Ground control: Five minutes, says the foreman. I've known him for years, so let's say a bit more. | They've got to fill it, roll it and sweep it. A few minutes, if nobody makes tea.
+- We hold our position > hold
+- Is there another way? > other, noother:2
+:other 0-1 Ground control (end better): There is one. Go back to the last corner when I tell you, and I'll take you round it. Leave the barriers where they are, please.
+:noother 0-1 Ground control: Not for an aircraft of your size, I'm afraid. But I've told them that you're looking at them.
+- We hold our position > hold
+- Tell the passengers > told
+:told 0 Purser: I've told them. Everybody on that side is watching the machines now. It's better than the film.
+> hold
+:hold w Ground control (end better): They've packed up, and your taxiway's open again. Thank you for your patience, and carry on as before. | All gone, even the last cone. You can go on now, and thank you for waiting.
+
+[narrow] for:
+~better Ground control: They've made a bit more room for you.
+~same Ground control: They're still there, right beside the edge.
+~worse Ground control: They've put another machine there. There's still room, but not much.
+:start
+- We can pass, on the centre line > pass
+- Is there really enough room? > room
+- That is too tight, is there another way? > other, noother
+:room 0-1 Ground control: They've measured it. A few metres are left on that side. Slowly, please, and stay on the line.
+- We can pass, on the centre line > pass
+- That is still too tight, is there another way? > other, noother
+:pass 0-1 Ground control (end better): Thank you. They'll stop working while you go past, and somebody'll be waving. | Good. Nice and slowly, please. They've promised to hold on to their helmets.
+:other 0-1 Ground control (end better): Then take the next corner instead, and I'll bring you round the other side.
+:noother 0-1 Ground control (end): That's the only way, I'm sorry. Take all the time you need, and stop if you don't like it.
+
+[rwyworks] for:
+~better Ground control: I can see the roller. That means they've come to the last part.
+~same Ground control: The cross is still lit. It's still closed.
+~worse Ground control: They need more time. Something isn't dry yet.
+:start
+- We wait > hold
+- How long will it take? > howlong
+- We take another runway > other:2, noother
+- {o} Return to the stand > back
+:howlong 0-1 Ground control: They said ten minutes, half an hour ago. But I can see them sweeping. | Not much longer. They're only allowed to work until the next arrival.
+- We wait > hold
+- We take another runway > other:2, noother
+:other 0-1 Ground control (end better): You can have another one. It's a bit further to go, but there's nobody digging on it.
+:noother 0-1 Ground control: That one's full at the moment. You'd wait longer over there than here.
+- We wait > hold
+- {o} Return to the stand > back
+:hold w Ground control (end better): The cross is off, and the runway's been swept. It's open again, and you're the first one to use it. | They've gone, and the runway's open. It looks better than before.
+:back 2-5 Ground control (end): Your stand's still free. I'll call you as soon as they've gone.
 
 [relay] for:
 ~better Another aircraft: We've got it a bit better under control now. Are you still there?
@@ -2014,6 +2213,7 @@
 - {A} Continue, engineer on arrival > booked
 - {A} Land as soon as possible all the same > soon +call +alt
 - {G} Return to the stand > crews +call
+- {goh} The air is clean, we go > gonow +risk:r_fumes
 :thick 1-3 Cabin crew (worse hurt): It's getting thicker, captain, and two of us feel sick.
 - {A} Land as soon as possible > soon +call +alt
 - {G} Firefighters on board, with masks and extinguishers > looked +call +board
@@ -2033,6 +2233,7 @@
 :safe 0 Fire chief (end better): It's clean now. Leave the doors open for a while, and drink some water.
 :sick 0 Fire chief (end worse): There was oil in that air. I want a blood test for every one of the crew. You as well, captain.
 :evac 2-5 Fire chief (end): Everybody's out and counted. Smell that? Fresh air. Wonderful stuff.
+:gonow 0 Cabin crew (end better): Everybody's breathing again, and we'll be on time. I've written down which one it was.
 
 [hold] for: ; Smoke from the cargo hold
 ~better First officer: The hold's cooling down. Come on, keep going.
@@ -2093,7 +2294,8 @@
 :harmless 0 Purser (better): Nothing at all. Except for an earring, would you believe it.
 - {A} Continue, police on arrival > booked
 - {A} Land as soon as possible > soon +call +alt
-- {G} Carry on > end_ok
+- {goh} Carry on > end_ok +risk:r_threat
+- {ip} Carry on > end_ok
 :found 0 Purser (worse): Captain, there's a box behind a panel. It's taped shut. Nobody's touching it.
 - {A} Land as soon as possible > soon +call +alt
 - {A} Move people away, continue > booked
@@ -2103,8 +2305,9 @@
 :joke 0 Company security (better): Eleven flights got the same message today. Nobody believes a word of it.
 - {A} Continue, police on arrival > booked
 - Let the crew search quietly > search
-- {G} Carry on > end_ok
-:serious 0 Company security (worse): It's got your flight number in it, and something that nobody should know. We'd like you to land.
+- {goh} Carry on > end_ok +risk:r_threat
+- {ip} Carry on > end_ok
+:serious 0 Company security (worse): {A} It's got your flight number in it, and something that nobody should know. We'd like you to land. | {G} It's got your flight number in it, and something that nobody should know. We don't want you to go anywhere.
 - {A} Land as soon as possible > soon +call +alt
 - {A} Let the crew search first > search
 - {G} Everybody off, then search > off +call
@@ -2168,7 +2371,7 @@
 :close 2-5 Hazmat crew: It's all under foam now. We're going in to close that leak.
 > valve:3, tank
 :valve 2-4 Hazmat crew (end better): A drain valve. It hadn't closed, that's all. It's dry now, and the foam stays until we've cleaned it all up.
-:tank 3-6 Hazmat crew (end worse): It's coming out of the tank itself. We've plugged it, but she's off to the hangar.
+:tank 3-6 Hazmat crew (end worse): It's coming out of the tank itself. We've plugged it, but the aircraft's off to the hangar.
 :evac 2-5 Fire chief (end): Everybody's out on the dry side, all counted. And nobody smokes, please!
 
 [fuel] for: ; Fuel imbalance; Fuel pump failed; Less fuel than it should be; Fuel seems to be leaking
@@ -2184,6 +2387,7 @@
 - {A} Land as soon as possible > soon +call +alt
 - {G} Measure it by hand > dip
 - {G} Engineer to the aircraft > engineer +call
+- {g} We have enough, we go > gonow +risk:r_fuel
 :compare 2-5 First officer: I've added it up twice. Once with a pencil. | Give me a moment. I'm adding up what both of them have used.
 > gauge:2, leak
 :gauge 0 First officer (better): The sum's right! It's only the gauge that's lying to us.
@@ -2222,7 +2426,7 @@
 - All off, go ahead > seal:3, tank
 - How long will it take? > seal:2, tank
 :seal 3-7 Engineer (end better): A seal, no bigger than a ring. It's changed, it's tested, and it's dry.
-:tank 3-7 Engineer (end worse): The tank itself has a crack in it. She's off to the hangar.
+:tank 3-7 Engineer (end worse): The tank itself has a crack in it. The aircraft's off to the hangar.
 :watching 8-15 First officer (end better): The numbers have matched all the way. I'll write it down: the gauge is a liar.
 :dip 4-8 Engineer: I've measured every tank by hand.
 > right:2, wrong
@@ -2234,6 +2438,7 @@
 :swap 3-6 Operations (end worse): There's another one free in two hours. The coffee's already on board.
 :engineer 3-6 Engineer: I'm looking at it now. And nobody smokes, please.
 > seal:2, tank
+:gonow 0 First officer (end better): On time, then. I'll keep an eye on the gauges. And on the face of that truck driver.
 
 [weather] for: ; Storm line ahead; Mountain waves; Large hail in the clouds
 ~better First officer: It's fading on the radar. | That's smoother already.
@@ -2285,9 +2490,11 @@
 - Use the time for a coffee > gone
 :reports 1-3 Tower: The last crew said it was interesting. And that they never want to do it again.
 - Then we wait > waiting
-- We go, and turn away early > wego
+- {goh} We go, and turn away early > wego +risk:r_weather
+- {ip} We are glad to be here > wait_ok
 :wego 0 First officer (end): Radar's on. And I've got a turn ready in my head.
 :end_ok 0 Purser (end better): I'll tell them. And then I'll get the coffee going again.
+:wait_ok 0 Tower (end better): So am I, captain. Best seat in the house, down here.
 
 [lost] for: ; Lost hearing aid; Ring lost in the toilet; Phone slipped into a seat
 ~better Purser: Now we know where it was seen last.
@@ -2298,17 +2505,23 @@
 - Search the cabin properly > search
 - Ask over the PA > pa
 - {G} Ask the ground staff to look as well > ground
-- Look for it after the flight > later
+- {Aip} Look for it after the flight > later
+- {goh} Look for it after the flight > promise
 :search 4-8 Purser: We've looked under the seats, in the pockets, and yes, in the bins as well.
 > found:3, nothing:2
 :pa 2-5 Purser: The whole cabin's staring at its feet.
 > found:2, nothing, wrongone
 :wrongone 0 Purser: Three people have brought me something. None of it's the right thing.
 - Search the cabin properly > search
-- Leave it for later > later
+- {Aip} Leave it for later > later
+- {goh} Leave it for later > promise
 :nothing 0 Purser (worse): Nothing. And they're not giving up.
-- Look once more > found:2, later
-- Promise a proper search on arrival > later
+- {Aip} Look once more > found:2, later
+- {goh} Look once more > found:2, promise
+- {A} Promise a proper search on arrival > later
+- {ip} Let the cleaners look for it > later
+- {goh} Promise a proper search after the flight > promise
+:promise 0 Purser (end): I've written it on a card, with the seat number. Nobody's going to forget it when we're there.
 :ground 5-10 Ground staff: We walked all the way back to security, looking at the floor.
 > found:2, nothing
 :later d Ground staff: The cleaners are ready. They find everything, believe me.
@@ -2461,7 +2674,7 @@
 - {G} Ambulance to the aircraft > amb +call
 :rest 0 First officer: Mask on, belts on. I'll look back every couple of minutes.
 > stable:3, worse:2
-:radio 2-4 Company doctor: Keep them flat, full flow on the oxygen, and give me the pulse every ten minutes. | Only water, nothing else. And if the pain spreads, you land. No discussion.
+:radio 2-4 Company doctor: Keep them flat, full flow on the oxygen, and give me the pulse every ten minutes. | {A} Only water, nothing else. And if the pain spreads, you land. No discussion. | {G} Only water, nothing else. And they stay on the ground today. No discussion.
 - {A} Continue, keep the doctor on the line > stable:2, worse
 - {A} Land as soon as possible > soon +call +alt
 - {G} Ambulance to the aircraft > amb +call
@@ -2514,25 +2727,25 @@
 - Lithium batteries, by the papers > arrive
 :ready 0 ATC: Copied. They'll be waiting for you at {dest}.
 > arrive
-:arrive l Fire chief: We're with you! Shut her down and get out by the crew door. Then we'll open the main deck.
+:arrive l Fire chief: We're with you! Shut everything down and get out by the crew door. Then we'll open the main deck.
 - Off by the stairs > off +call
 - Down the escape ropes > evac +evac
 :crews 2-4 Fire chief: We're here. You two get off first. Then we'll open the big door.
 - Come in by the crew door with extinguishers > inside +board
 - Off by the stairs > off
 - Down the escape ropes > evac +evac
-:off 4-8 Fire chief: You're both off. Right, let's open her up, and somebody bring the heat camera.
+:off 4-8 Fire chief: You're both off. Right, let's open it up, and somebody bring the heat camera.
 > nothing:2, burnt
 :inside b Fire chief: Two of us went in as far as the first pallets, with masks and a lamp.
 > nothing, burnt
 :nothing 1-2 Fire chief (end better): Coffee machines! A whole pallet, packed too tight against a lamp. Lots of smoke, but no fire.
-:burnt 1-2 Fire chief (end worse): One pallet's burnt right out, but the lining held. You landed at the right moment, captain.
+:burnt 1-2 Fire chief (end worse): {ip} One pallet's burnt right out, but the lining held. You landed at the right moment, captain. | {goh} One pallet's burnt right out, but the lining held. Just be glad you weren't in the air with it, captain.
 :evac 2-5 Fire chief (end): You're both down, that's all I need. Sore hands from the ropes? They'll heal.
 
 [cg_load] for:
 ~better First officer: The trim's back where it was. | Nothing's moved since.
 ~same First officer: The trim isn't moving. | No new noises from back there.
-~worse First officer: There was another bang, and the trim's moved again! | I need more and more trim to keep her straight.
+~worse First officer: There was another bang, and the trim's moved again! | I need more and more trim to keep us straight.
 ~crisis bad
 :start
 - {A} Slow down, gentle turns only > gentle
@@ -2558,10 +2771,12 @@
 :papers 2-4 Load control (better): Found it! One of those pallets is 600 kilos heavier than it says. You'll get new figures.
 - Take the new figures > sorted
 - Weigh it again > ground +call
+- {goh} Leave it as it is, we trim it out > gonow +risk:r_load
 :ground 3-8 Load control: We're at the aircraft, and we're opening the main deck door.
 > sorted:3, damage
 :sorted 3-8 Load control (end better): The locks are fixed, there's a new strap, and the figures are right. Sorry about that.
-:damage 3-8 Load control (end worse): Two broken locks, and a dent in the floor. She's staying here tonight.
+:damage 3-8 Load control (end worse): Two broken locks, and a dent in the floor. The aircraft's staying here tonight.
+:gonow 0 First officer (end better): Trim's set. That's saved us an hour, and load control a lot of paper.
 
 [cg_dgr] for:
 ~better First officer: The smell's fading. | No more warnings.
@@ -2592,7 +2807,7 @@
 :off 4-8 Fire chief: Found it. There's a crushed box, and it's leaking.
 > clean:3, eaten
 :clean 2-5 Fire chief (end better): The leak's sealed and the floor's washed. There's a form for the company, sorry.
-:eaten 2-5 Fire chief (end worse): Three boxes leaking, and it's eaten right through the lining. She's staying here.
+:eaten 2-5 Fire chief (end worse): Three boxes leaking, and it's eaten right through the lining. The aircraft's staying here.
 :evac 2-5 Fire chief (end): You're both out in the fresh air. Your eyes will be fine. Just don't rub them.
 
 [cg_live] for:
@@ -2652,7 +2867,7 @@
 > trucks
 :trucks l Handling agent: The cold trucks are here. We're unloading right now.
 > saved:3, lost
-:eng 3-8 Engineer: A stuck valve. I've changed it, and she's blowing cold again.
+:eng 3-8 Engineer: A stuck valve. I've changed it, and it's blowing cold again.
 > fine
 :fine 2-5 First officer (end better): It's all back in the green. The cargo will never know.
 :saved 2-5 Handling agent (end better): It's all in the cold store, just in time. The shipper's happy!
@@ -2678,6 +2893,7 @@
 - {G} Stop, engineer to the aircraft > eng +call
 :camera 0 First officer: It looks closed on the camera. But one of the locks is only halfway.
 - Engineer to the aircraft > eng +call
+- {goh} Halfway is closed enough, we go > gonow +risk:r_door
 :back 0 ATC: Copied, cleared direct. The fire crews will stand by.
 > arrive
 :arrive l Engineer: I'm at the door. Let me have a look.
@@ -2686,6 +2902,7 @@
 > fine:3, broken
 :fine 2-5 Engineer (end better): The locks are closed and the sensor's clean. You're good to go.
 :broken 2-5 Engineer (end worse): That lock's broken. Nobody's flying with that door today.
+:gonow 0 First officer (end better): If you say so. I've got the camera on my screen, and it's staying there.
 
 [cg_paper] for:
 ~better Handling agent: The papers are coming! | Nearly there.
@@ -2810,6 +3027,312 @@
 :divert 0 Dispatch (end): Understood. I'll tell everybody, and sort out the rest.
 :opened 0 Dispatch (end better): Good news, it's open again! Go easy on the brakes, and enjoy the landing.
 
+# ================================================================ on final: the one before us is in the way. Settled three miles out
+[goround] for:
+~better Tower: It's moving. Slowly, but it's moving.
+~same Tower: It's still there. I'm sorry.
+~worse Tower: Now there's a second one behind it.
+:start
+- Go around > around
+- Continue, and wait for the clearance > clear:3, late
+- Slow down a little > clear:4, late
+:clear 0.3-0.7 Tower (end better): It's off the runway! Cleared to land, and thank you for your nerves. | There we are, the runway's yours. Cleared to land!
+:late 0.3-0.7 Tower (worse patient): No, that's not going to work. Go around, please. I'm sorry.
+- Going around > around
+:around 0.8-1.6 Tower (end better): Thank you, that was nicely done. The runway's empty now, I've counted twice. I'll bring you round again. | Thank you! They're off it now, and very embarrassed. You're number one for the next try.
+
+# ================================================================ our own aircraft beside the pavement. It begins by itself when that really happens
+[excursion] for:
+~better Fire chief: The brakes are cooling down, and nothing's dripping. | Your passengers are playing cards by now. That's a good sign.
+~same Fire chief: You're not going anywhere, and neither are we. | Nothing new out here. The mud's still winning.
+~worse Fire chief: The aircraft's sunk in a bit more, on one side. | There's a little fuel under the wing now. We've put foam on it.
+~settled buses out deep crane
+:start
+- Everybody stays seated, engines off > seated +call
+- Ask the cabin if anybody is hurt > cabin
+- Do you see any smoke or fire? > smoke
+- Evacuate > evac +evac
+- A bit of power, and we are out again > power
+:smoke 0 Tower: No, nothing. Just a lot of dust, and two hares who are leaving in a hurry.
+- Everybody stays seated, engines off > seated +call
+- Ask the cabin if anybody is hurt > cabin
+- Evacuate > evac +evac
+:cabin 0-1 Purser: {n} bumps, a lot of spilled coffee, and even more questions. But nobody's badly hurt. Do we get out, or do we stay?
+- Stay seated, help is coming > seated +call
+- Evacuate > evac +evac
+:power 0-1 First officer (worse): It isn't moving. The wheels are only digging themselves in! Captain, the tower asks us to stop that.
+- Engines off, and we wait for help > seated +call
+- Evacuate > evac +evac
+:seated 0 Tower: Thank you. Nobody else moves out there until I say so, and the fire trucks are nearly with you.
+> chief
+:chief 3-6 Fire chief: We've walked all the way round you. No fire, and no leaks. But your wheels are in it up to the axle.
+- Let the passengers off, by the stairs > buses +call:bus=2,ops=1
+- Everybody stays on board, pull us out > tug
+- Have the gear looked at first > gear +inspect:wheels
+:gear i Engineer: Mud, grass, and half a runway light. But the gear's straight, I've measured it. Now we can try to pull you out.
+> tug:3, bent
+:bent 0-1 Engineer (worse): Wait, stop! There's a crack, right where you don't want one. Nobody's going to pull at that today.
+- Let the passengers off, by the stairs > buses +call:bus=2,ops=1
+:buses 5-10 Airport operations (end better): They're all on the buses. Somebody's asked if he can keep the mud on his shoes, as a souvenir.
+:tug 6-12 Airport operations: We've put steel plates under your wheels, and there's a very big tug in front of them.
+> out:3, deep
+:out 0 Airport operations (end better): You're on solid ground again! Straight to the stand now, please, and always along the yellow line.
+:deep 0 Airport operations (worse): It doesn't help, the aircraft's too deep in it. We need the crane. And the crane driver's at his daughter's wedding.
+- Let the passengers off, by the stairs > buses +call:bus=2,ops=1
+- We wait for the crane > crane
+:crane 10-20 Airport operations (end): He came in his best suit, and he had you out in ten minutes. Please thank him, he's missed the cake.
+:evac 3-6 Fire chief (end better): Everybody's out, and we've counted twice. They're standing well away from it, muddy up to the knees, and taking pictures.
+
+# ================================================================ on final: the runway is blocked, and stays that way for a while. Nobody lands there
+[blocked] for:
+~better Tower: They're all off that aircraft, and they're all fine.
+~same Tower: It's still there. They're looking for a bigger tug.
+~worse Tower: One of its wheels has dug itself in. This could take longer than I'd like.
+:start
+- Go around > around
+- Is everybody all right down there? > how
+:how 0 Tower: They are, somebody's just waved at me. Thank you for asking. And now go around, please.
+- Going around > around
+:ordered 0 Tower (patient): Go around, please, go around! That runway's closed.
+- Going around > around
+:around 0.8-1.6 Tower: Thank you, that was quick. The runway's closed, and nobody can tell me for how long. What would you like to do?
+- Hold, and see how it goes > hold
+- Is there another runway? > other:2, noother
+- Divert now > divert +alt +course:land
+:hold 6-12 Tower: I've just heard from the people down there.
+> open:3, longer
+:open 0 Tower (end better): The runway's open again, and they've swept it twice. You're number one!
+:longer 0 Tower (worse): It's stuck, and they need another {min} minutes. I'm sorry.
+- We wait > again
+- Is there another runway? > other:2, noother
+- Divert now > divert +alt +course:land
+:again 5-10 Tower (end better): Now it's open! Thank you for being so patient, all of you.
+:other 0-1 Tower (end better): Yes, there is. It's shorter, but it's free, and it's all yours.
+:noother 0-1 Tower: No, I'm afraid. That was the only one that's long enough for you.
+- Hold, and see how it goes > hold
+- Divert now > divert +alt +course:land
+:divert 0 Dispatch (end): Understood. I'll send everybody to the other airport, and the coffee as well.
+
+# ================================================================ a controller who does not answer any more
+[silent] for:
+~better First officer: There was a click on the frequency. Somebody's there! | Another crew says they've had an answer. One word, but still.
+~same First officer: Still nothing. | The others are asking each other now, very politely.
+~worse First officer: Now two of them want the same altitude. They've noticed, luckily. | It's getting crowded in here, and nobody's sorting it.
+:start
+- {A} Go back to the last frequency > back
+- {A} Call on 121.5 > guard
+- {G} Stay where we are, and call again > again
+- Ask the other crews on the frequency > others
+- {G} Phone the tower > phone
+:back 0-1 ATC: Oh, hello again! They don't answer you? That's odd. They're not picking up the phone for me, either. Stay with me for now.
+- Stay with them > stay
+- Ask them to send somebody to look > look
+:guard 1-2 Another aircraft: We hear you, loud and clear. There are five of us in here by now, and we're all looking for the same controller.
+- Tell everybody where we are, and what we do > talkers
+- Go back to the last frequency > back
+:others 0-1 Another aircraft: Same here. We've been calling them for a while now. We thought it was us.
+- Tell everybody where we are, and what we do > talkers
+- {A} Go back to the last frequency > back
+- {G} Phone the tower > phone
+:talkers 1-2 Another aircraft (better): Good idea. We stay well clear of you, and the one behind us does the same. Everybody's being very polite today.
+- Keep that up until somebody answers > news
+- Is anybody in contact with somebody else? > stay
+:again 2-4 First officer: Still nothing. But I can see somebody running up the stairs of the tower, two at a time.
+- Wait for them > news
+- Phone the tower > phone
+:phone 1-2 Airport operations: The tower? One moment, I'll try them. No, they don't answer me, either. I'm sending somebody up.
+> fainted:3, door:2, wire:2
+:look 2-4 ATC: I've sent somebody round. They've just called me back.
+> fainted:3, door:2, wire:2, night
+:stay 3-6 ATC: I've got somebody on the phone at last.
+> fainted:3, door:2, wire:2, night
+:news 3-6 ATC: Hello, everybody. Can you hear me?
+> fainted:3, door:2, wire:2
+:fainted 0 ATC: Your controller has fainted, right at the desk. There's an ambulance here, and I've just sat down in a chair that's still warm. Who are you, please, and what was the last thing you were told?
+- Tell them everything from the beginning > brief
+- How is the controller? > colleague
+:colleague 0-1 ATC (better): Sitting up again, with a cup of very sweet tea. Thank you for asking. I'll pass that on.
+- So, this is where we are > brief
+:brief 0-1 ATC (end better): I've got you. Carry on as you are, and I'll sort out the rest. Thank you for being so patient, all of you.
+:door 0 ATC (end better): I'm so sorry, everybody. The door fell shut behind me, and my card was inside. I've been knocking for ten minutes.
+:wire 0 ATC (end better): Somebody down in the cellar has pulled out the wrong plug. It's back in now, with a big red label on it. How do you read me?
+:night 0 ATC (end better): They've had to close that sector for now. I'm looking after you until there's somebody new. Just call me for everything.
+
+# ================================================================ an eruption, and a circle on the map to stay out of
+[volcano] for:
+~better Dispatch: The wind's turning. The ash is moving away from your side.
+~same Dispatch: It's still erupting. The circle stays as it is. | No change. They're beautiful pictures, if you don't have to fly there.
+~worse Dispatch: It's got bigger. The ash is higher than you are now.
+~settled turned out sand
+:start
+- Plan a way around it > around
+- Which side is better? > side
+- How long will it last? > howlong
+- Look at airports on this side of it > look +alt
+:howlong 0 Dispatch: Volcanoes never tell us. The last time, it was six days. The time before that, it was six weeks.
+- Plan a way around it > around
+- Look at airports on this side of it > look +alt
+:side 0-1 Dispatch: The side that the wind's coming from. The ash goes the other way, and it goes a long way.
+- We go around on that side > going
+- Look at airports on this side of it > look +alt
+:around 0 Dispatch (patient): Stay {radius} nautical miles away from {field}, all the way round. Put a few points outside the circle into your flight computer, or let ATC turn you.
+- We've got a new route > going
+- ATC is turning us around it > going
+- We can't get around it, we divert > divert +course:land
+:look 0 Dispatch: I've sent you what's open on this side of it.
+- We go around the ash > going
+- Divert now > divert +course:land
+:going z:inside Dispatch: You're past it! From here on the sky's clean again, and the engines will thank you.
+> clear
+:clear 0 First officer (end better): What a view, though. I've taken about a hundred pictures, from a very safe distance.
+:inside 0 First officer (worse): There's a smell of sulphur in here, and little sparks are dancing on the windscreen! We're in the ash, captain!
+- Turn around at once > turned
+- Less power, and out of it the shortest way > power
+- Keep going, it's only a little > stubborn
+:turned 1-3 First officer: The smell's gone, and the engines are running smoothly again.
+> out:3, sand
+:power 1-3 First officer: We're coming out of it. I can see blue again.
+> out:2, sand
+:stubborn 1-3 First officer (worse): An engine's just coughed, and the windscreen looks like a bathroom window! I really want to get out of here!
+- Turn around at once > turned
+- Divert to the nearest airport > divert +alt +call +course:land
+:out 0 First officer (end better): We're out of it, and nothing's broken. But they'll want to look into the engines when we're down.
+:sand 0 First officer (worse): We're out, but the windscreen's been sandblasted. I can hardly see where we're going.
+- Continue, and have it looked at on arrival > booked
+- Divert to the nearest airport > divert +alt +call +course:land
+:booked p Engineer (end): That's glass in there, captain. Volcanoes make very good glass. I'll be busy for a week.
+:divert 0 Dispatch (end): Understood. I'll tell everybody, and find rooms for tonight.
+
+# ================================================================ a region where GPS does not work. It is there when they come, and gone when they are through
+[jamming] for:
+~better First officer: It's coming back, on and off. | One of the two has just found eleven satellites.
+~same First officer: Still nonsense. | We're on the radio beacons and the good old gyros. It works.
+~worse First officer: Now the transponder's sending the wrong position as well. ATC has noticed.
+:start
+- Switch off the GPS, and use the radio beacons > beacons
+- Ask ATC where we are > atc
+- Ignore it, it'll come back > ignore
+:beacons o First officer (end better): The GPS is back, and for once it agrees with the rest of us. I'm switching it on again. | We're through. All the satellites are where they should be.
+:atc 0 ATC: You're exactly where you should be. Everybody over {area} has asked me that today. I'll keep an eye on you until it's better.
+- Thank you, that helps > waiting
+- Could you give us headings? > vectors
+:vectors 0 ATC: Of course. The one you've got is fine, and I'll tell you when to turn.
+> waiting
+:waiting o ATC (end better): You're through it. Have a look, your satellites should all be back.
+:ignore 2-4 First officer (worse): Terrain ahead, it says. At this altitude! The passengers in the first row must have heard that.
+- Switch off the GPS, and use the radio beacons > beacons
+- Ask ATC where we are > atc
+
+# ================================================================ no RNP, no RNAV
+[lostnav] for:
+~better First officer: One of the two has just come back. I'm not touching it.
+~same First officer: No change. We're navigating the way our grandparents did.
+~worse First officer: Now the map's frozen as well. According to that, we haven't moved for ten minutes.
+:start
+- Tell ATC that we can't do RNAV any more > told
+- Switch it off and on again > works:2, stays
+- Look for another way in the charts > charts
+- {G} Stay here until an engineer has looked at it > engineer +call:engineer=1
+:works 1-3 First officer (end better): Off, on, and a little prayer. It's back, and it doesn't remember a thing.
+:stays 1-3 First officer (worse): It's started again, all by itself, and with the same message.
+- Tell ATC that we can't do RNAV any more > told
+- Look for another way in the charts > charts
+:told 0-1 ATC: {Aip} Copied, no RNAV. I can give you headings, all the way down if you like. | {goh} Copied, no RNAV. I can give you headings after departure, for as long as you like.
+- Yes, please, headings > vectors
+- We can still fly from beacon to beacon > beacons
+:vectors d ATC (end better): {Aip} And there's the runway, right in front of you. We still know how to do this without satellites. | {goh} Then it's runway heading after departure, and I'll take you from there. We still know how to do this without satellites.
+:beacons d First officer (end better): {Aip} From beacon to beacon, with a stopwatch. I haven't done that since flight school. It was fun! | {goh} The beacons are set, and I've got a stopwatch. I haven't done that since flight school. This'll be fun!
+:charts 0-1 First officer: There's one that's older than I am. A beacon, a heading and a stopwatch. It's still valid.
+- We take that one > beacons
+- Ask ATC for headings as well > vectors
+:engineer 4-8 Engineer (end better): It was the antenna on the roof. It's clean now, and you've got all of your satellites back.
+
+# ================================================================ no RVSM: down below flight level 290
+[rvsm] for:
+~better First officer: They're only a hundred feet apart now.
+~same First officer: Still the same. I've tapped on the glass, but it isn't that kind of instrument.
+~worse First officer: Now it says that we're climbing. We're not.
+:start
+- Tell ATC, and ask for a lower level > lower
+- Ask for some room above and below us > block
+- Compare them with the standby altimeter > compare
+:compare 0-1 First officer: The standby agrees with mine. So it's yours that's dreaming, captain. Sorry.
+- Use the good one, and tell ATC > lower
+- Ask for some room above and below us > block
+:lower 0-1 ATC: Copied, unable RVSM. Descend to flight level 280, please. You'll have it all to yourself.
+- We descend now > down
+- One moment, we check the fuel first > fuel
+:fuel 1-2 Dispatch: You'll burn more down there, but it's enough. I've done the numbers twice.
+- Then we descend > down
+- We'd rather land earlier > land +alt +course:land
+:down 3-6 First officer (end): Level at 280. It's a bit thirstier down here, but nobody can complain about our altitude any more.
+:block 0-1 ATC: I can give you two thousand feet, for a while. You don't have to use all of it.
+- Thank you, we stay in it > stays
+- Then we'd rather go lower > down
+:stays 5-10 First officer (end better): They agree again, to the foot! I've got no idea why. I'm not going to ask.
+:land 0 Dispatch (end): Understood. Tell me where, and I'll sort out the rest.
+
+# ================================================================ no automatic landing
+[autoland] for:
+~better Dispatch: The latest report from there looks good.
+~same First officer: It still says no autoland. In capital letters.
+~worse Dispatch: They say that there may be some mist by the time you get there.
+:start
+- We land by hand > hand
+- What's the weather like down there? > good:3, mist
+- Look at airports with better weather > others +alt
+:good 0-1 Dispatch (better): You'll see the runway from twenty miles away. You won't need the computer.
+- Then we land by hand > hand
+- We'd like an alternate anyway > others +alt
+:mist 0-1 Dispatch (worse): It's fine now, but they expect mist. How close can you get without the automatics?
+- Close enough, we land by hand > hand
+- Look at airports with better weather > others +alt
+:others 0 Dispatch: I've sent you three with a lot of sunshine.
+- Continue, and land by hand > hand
+- Divert to one of them > divert +course:land
+:hand l Purser (end better): Was that you, captain, or the computer? Whoever it was, they're clapping back here.
+:divert 0 Dispatch (end): Understood. I'll tell them that you're coming.
+
+# ================================================================ the landing system of the airport is off, or wrong
+[ilsoff] for:
+~better ATC: There's a technician at the antenna, and he's got a spare part with him.
+~same ATC: No change. The needle's still looking at the sky.
+~worse ATC: Now they've had to switch off the other half as well.
+:start
+- We fly the approach without it > visual
+- Is there another runway that has one? > otherone:2, noother
+- We take the RNAV approach > rnav
+- Look at other airports > look +alt
+:visual d ATC (end better): Runway in sight? Then it's all yours. The papers call it a non-precision approach, but that looked quite precise to me.
+:rnav d ATC (end better): Cleared for the RNAV approach. The satellites don't care who's mowing the lawn.
+:otherone 0-1 ATC (end better): Yes, there is. It's a bit further to the stand, but it works. I'll line you up for it.
+:noother 0-1 ATC: Not today, I'm afraid. The other one's closed.
+- We fly the approach without it > visual
+- We take the RNAV approach > rnav
+- Look at other airports > look +alt
+:look 0 Dispatch: I've sent you what's around there, and all of them have a landing system that works.
+- Continue without it > visual
+- Divert now > divert +course:land
+:divert 0 Dispatch (end): Understood. I'll sort out the rest.
+
+# ================================================================ no text messages with ATC any more
+[datalink] for:
+~better First officer: It's trying to connect. There are three little dots.
+~same First officer: No connection. The printer's having a quiet day.
+~worse First officer: Now it's sent the same message eleven times. That was us, apparently.
+:start
+- Go back to talking > voice
+- Log on again > works:2, stays
+- Ask dispatch if it's only us > company
+:voice 0-1 ATC (end better): A real voice! I'd almost forgotten what you all sound like. Report your position when you've got a moment.
+:works 1-3 First officer (end better): We're logged on again. The first message says welcome, and the second one says where have you been.
+:stays 1-3 First officer (worse): It doesn't accept our password. We haven't got a password.
+- Go back to talking > voice
+- Ask dispatch if it's only us > company
+:company 1-3 Dispatch: It isn't only you. Half of the fleet's offline, and the other half's asking me about it.
+- Then we go back to talking > voice
+- Log on again > works:2, stays
+
 # ================================================================ television, the coast guard and the rescue helicopter
 [tv] for:
 ~better Company press office: They've filmed enough clouds, and they're in a good mood.
@@ -2906,3 +3429,490 @@
 :help 0 Helicopter crew: Leave your lights on for us, please. Then we can see where your wing ends.
 > passed
 :passed 2-5 Helicopter crew (end better): We're down, and the patient's on the way to hospital. Thank you for waiting!
+
+# ================================================================ a passenger walks around on the apron. The police really comes, see companion/tarmac.py
+[tarmac] for:
+~better Police: We've got a car on each side of them now. | They're getting tired. So are we, but we've got cars.
+~same Ground control: They're still walking, and everybody's watching. | Nothing new. They've just asked one of our people for directions.
+~worse Ground control: They've turned round, and now they're quicker. | They've seen the police cars. They don't like them.
+:start
+- We have stopped, nobody moves here > thanks +call:police=6,ops=2,tv=1
+- We can see them, we stay where we are > thanks +call:police=6,ops=2,tv=1
+:thanks 0 Ground control: Thank you. The police are on their way, with everything they've got. Stay where you are, please, and be ready to shut down your engines if they come closer. | Good. I'm sending the police, and I'll put a car in front of every aircraft out there. Keep a hand on those engine switches, please.
+> hunt
+:hunt w Police (end better): They're in the car now, and they're fine. They'd missed a flight, and hoped that somebody out here had a seat left. The apron's yours again. | That's them off the apron. They kept saying that the aircraft was still there, so it couldn't be too late. You can move again, and thank you. | We've got them, and nobody's hurt. They were looking for the toilets, they say. You can go on now.
+
+# ================================================================ the pushback: the tug breaks down
+[tugfail] for:
+~better Ramp crew: The new tug's just come round the corner. | I can see another one. It's even washed.
+~same Ramp crew: Still waiting. The driver's kicked it twice, and it hasn't helped. | Nothing yet. It isn't going anywhere, and neither are you.
+~worse Ramp crew: The other tug's got a flat tyre. I'm not joking. | Now the bar won't come off, either.
+:start
+- Parking brake set. Send us another tug > other +tugfail
+- How long will that take? > howlong +tugfail
+:howlong 0 Ramp crew: Five minutes, if there's one free. Ten, if I've got to fetch it myself.
+- Fine, we wait for another tug > other
+- Then bring us back to the stand > home +towback
+:other 2-5 Ramp crew (better): There's another one now, and this one's got oil in it. Shall I hook it up?
+- Yes, please > again +newtug
+- Bring us back to the stand first > home +towback
+- We can go on by ourselves from here > alone
+:again 0 Ramp crew (end better): It's on its way to your nose wheel. You drive it with the arrows, in your panel.
+:alone 0 Ramp crew (end better): All right. I'll get the old one out of your way, and wave when I'm clear.
+:home t Ramp crew (end): You're back where you started. Take your time, we'll find you a better tug.
+
+# ================================================================ the pushback: the tug burns, right under the nose
+[tugfire] for:
+~better Fire chief: It's mostly smoke now. | We're winning. The tug isn't, but you are.
+~same Fire chief: We're on it. Stay inside, please, and keep the brake on. | It's still burning, but it isn't getting any bigger.
+~worse Fire chief: The tyres have caught fire as well. It looks worse than it is. | It's closer to your nose than I'd like. Be ready to get out.
+~settled next home look
+:start
+- Parking brake set, send the fire trucks > trucks +tugfire +call:crash=2,engine=1,ops=1
+- How bad is it? > bad +tugfire +call:crash=2,engine=1,ops=1
+- Everybody off by the rear doors > evac +tugfire +evac
+:bad 0 Ramp crew: Flames as high as the windscreen, but it's the engine of the tug and not yours. The fire trucks can see it already.
+- Everybody stays seated > trucks
+- Everybody off by the rear doors > evac +evac
+:trucks e Fire chief (better): It's out! Your nose has got a bit of soot on it, and the tug's a very sad picture. What would you like to do?
+- Have the nose gear looked at first > look +inspect:wheels
+- Another tug, please > next +newtug
+- Bring us back to the stand > home +towback
+:look i Engineer: It's only soot, I've wiped it off with my sleeve. Tyres, lights and steering are all fine.
+- Then another tug, please > next +newtug
+- Bring us back to the stand anyway > home +towback
+:next 0 Ramp crew (end better): There's a new one on its way to your nose wheel. I've checked it for smoke, twice.
+:home t Ramp crew (end better): You're back at the stand, and everybody's all right. The coffee's on us.
+:evac 3-6 Fire chief (end better): The fire's out, and everybody's off and safe. That was the right decision, captain.
+
+# ================================================================ the pushback has to stop: another aircraft is behind
+[stoppush] for:
+~better Ramp control: They're nearly past you. | I can see their tail now, so it won't be long.
+~same Ramp control: They're still behind you. | Not yet, please. They're taking their time.
+~worse Ramp control: They've stopped right behind you, to ask me what's going on.
+:start
+- Stopped, parking brake set > hold
+- Who is that behind us? > who
+:who 0 Ramp control: Somebody who thinks that "give way" is only a suggestion. Please keep the brake on.
+- We wait until they have gone > hold
+:hold w Ramp control (end better): They've gone past, and the way's free. Brake off, and carry on with the push. | That's them gone. Sorry about that, you can go on now.
+
+# ================================================================ the aircraft has touched something: this flight is over
+[contact] for:
+~better Purser: Everybody's calm. They think it was the brakes.
+~same Ramp crew: We're all standing here and looking at it. It doesn't get any better. | No change. Nobody wants to be the first to say it.
+~worse Ramp crew: There's a bit of it lying on the ground. A bigger bit than I'd like.
+~settled home off
+:start
+- Brake set, engines off, somebody has to look at it > look +inspect:story
+- Ask the cabin if everybody is all right > cabin
+:cabin 0-1 Purser: We're all fine back here. One coffee went the wrong way. But they've felt it, and now they're all looking out of the windows.
+- Somebody has to look at it > look +inspect:story
+:look i Engineer (worse): I'm sorry, captain. It's bent, and there's a crack in it as long as my hand. This one isn't flying today.
+- Bring us back to the stand > home +towback
+- Let the passengers get off here > off +call:bus=2,ops=1
+- Is there really no way? > sure
+:sure 0 Engineer: Not today, and not tomorrow either. I'd rather you were cross with me down here than up there.
+- Bring us back to the stand > home +towback
+- Let the passengers get off here > off +call:bus=2,ops=1
+:home t Dispatch (end): You're back at the stand, and I've cancelled the flight. There's another aircraft, but it's still being cleaned. I'll call you.
+:off 5-10 Dispatch (end): They're all on the buses. The flight's cancelled, and I'm looking for another aircraft. It'll be a long evening for me, too.
+
+# ================================================================ a cut in the tyre, at the runway: go, or go back
+[cut] for:
+~better Airport operations: We've looked at your other tyres as well, and they're fine.
+~same Airport operations: Nobody else has found anything. It's just that one cut.
+~worse Airport operations: From here it looks deeper than it did a minute ago.
+:start
+- Have it looked at here > look +call
+- Taxi back to the stand > stand
+- It will hold, we go > gonow +risk:r_tyre
+:look 3-6 Engineer: It's as long as my finger. By the book, that's just about allowed. I'd change it, but I don't have to.
+- Change it, please > changed
+- Then we go > gonow +risk:r_tyre
+:stand 3-6 Engineer: Good that you came back. I can get two fingers into that cut.
+> changed
+:changed 4-8 Engineer (end better): Wheel's changed. Sign here, and off you go.
+:gonow 0 First officer (end better): We keep our place in the queue, then. And I'm keeping my fingers crossed, all ten of them.
+
+# ================================================================ something has struck the aircraft in flight
+[struck] for:
+~better First officer: The numbers are steady. I'm beginning to breathe again.
+~same First officer: Nothing's changed. I'm still looking at every single dial.
+~worse First officer: There's a new sound, from the front. I don't like new sounds.
+~crisis bad
+:start
+- {A} Go through every instrument first > gauges
+- {PA} Ask the cabin what they can see > windows
+- {A} Land as soon as possible > soon +call +alt
+- {A} Continue, have it checked on arrival > booked +call
+:gauges 1-3 First officer: I've gone through every screen, twice.
+> good:3, bad
+:good 0 First officer (better): Everything's where it should be. Engines, speeds, pressure. We only look a bit untidy.
+- {A} Continue, have it checked on arrival > booked +call
+- {PA} Ask the cabin what they can see > windows
+- {A} Land as soon as possible > soon +call +alt
+:bad 1-3 First officer (worse): One engine's running a bit rough now, and our two speeds don't agree any more.
+- {A} Land as soon as possible > soon +call +alt
+- {A} Compare them with the standby instruments > standby
+:standby 1-3 First officer (better): The standby agrees with yours. So we fly with yours, and I'm just here for the company.
+- {A} Continue, have it checked on arrival > booked +call
+- {A} Land as soon as possible > soon +call +alt
+:windows 2-4 Cabin crew: I've looked out on both sides, with half the cabin behind me. There's a mark on the front of the wing that I haven't seen before. Nothing's loose, and nothing's leaking.
+- {A} Continue, have it checked on arrival > booked +call
+- {A} Go through every instrument first > gauges
+- {A} Land as soon as possible > soon +call +alt
+:soon 0 ATC: Emergency copied. The runway's yours, just tell me when.
+> down
+:booked 0 Maintenance: Copied. We'll be there, with a ladder and a camera.
+> down
+:down l Engineer: I'm right under your nose, captain. Would you like the good news first?
+- Yes, please > okay:3, grounded
+- No, the truth > okay, grounded
+:okay 3-7 Engineer (end better): A mark, a bit of paint, and that's all of it. You can have the aircraft back in an hour.
+:grounded 3-7 Engineer (end worse): The good news is that you're down here. The rest needs a new part, and that's in another country.
+
+# ================================================================ somebody or something that this flight needs is late, at the gate
+[late] for:
+~better Operations: Good news, it won't be much longer.
+~same Operations: Nothing new, captain. We're ringing them every five minutes.
+~worse Operations: It's taking longer than they've told us. We're sorry.
+:start
+- We wait > wait
+- Find us another solution > other:2, none
+- {P} Tell the passengers, and give them something to drink > happy
+:wait 5-12 Operations: They say that they can see the airport already.
+> here:3, longer
+:longer 0 Operations (worse): It's another {min} minutes. We've stopped promising things.
+- Then we wait > here
+- Find us another solution > other:2, none
+:other 3-8 Operations (better): We've found something! It's coming from the other side of the airport, as fast as it's allowed to.
+> here
+:none 2-5 Operations (worse): We've asked everybody, captain. There's nothing else, and there's nobody else.
+- Then we wait > here
+- {P} Something to drink for everybody, then > happy
+:happy 2-5 Purser (better): They've got juice and biscuits, and they've stopped looking at their watches.
+> here
+:here 4-9 Operations (end better): There we are! We've got everything now, and everybody's out of breath. You can go as soon as you're ready.
+
+# ================================================================ small talk from the company and the apron
+[chat] for: dis1, gnd1
+~better Operations: That was all from us. Really.
+~same Operations: Nothing new here. We just like talking to you.
+~worse Operations: It's getting worse. Now the boss has heard about it, too.
+:start
+- Thank you for telling us > nice
+- What are you going to do about it? > plan:2, odd
+- Tell them the captain is thinking of them > fun
+:nice 0 Operations (end better): Any time, captain. We've got plenty more where that came from.
+:plan 3-8 Operations (end better): It's all sorted out. Please don't ask us how.
+:odd 3-8 Operations (worse): We've sent somebody to have a look. Now there are two problems.
+- Then send another one > plan
+- We have seen nothing > nothing
+:nothing 0 Operations (end better): Neither have we, captain. Neither have we.
+:fun 1-4 Operations (end better): We've told them. They'd like it in writing, with a stamp.
+
+# ================================================================ reports of other crews (PIREPs; user, 2026-12-26): the runway at the destination
+[pirep] for:
+~better ATC: The next one in says that it was a bit better. | It's improving, they say. Slowly, but it is.
+~same ATC: Nobody's landed since then, so there's nothing new. | The next crew says exactly the same.
+~worse ATC: Another crew's just told me the same, only louder.
+:start
+- {A} Thank you, we are ready for it > ready +later:f_landed
+- {A} What were they flying? > type
+- {A} Is there another runway? > other:2, none
+- {A} Look at other airports > away +alt
+- {G} We have seen it ourselves by now > past
+:type 0-1 ATC: An A320, and they sounded rather awake afterwards. | A 737. They said that they'd do it again, but not today.
+- Then we are ready for it > ready +later:f_landed
+- Is there another runway? > other:2, none
+- {A} That is too much for us, look at other airports > away +alt
+:other 1-3 ATC (better): You can have the other one, if you like. It's the same weather, but it's longer.
+- Yes, please, we take it > ready +later:f_landed
+- We stay with this one > ready +later:f_landed
+:none 0-1 ATC: Sorry, it's this one or nothing today.
+- Then we are ready for it > ready +later:f_landed
+- {A} Look at other airports > away +alt
+:ready 0 ATC (end better): Good. Take your time, and tell me afterwards how it was. The next ones will be glad to hear it.
+:away 0 ATC (end): No problem. Look at what's open around you, and tell me where you'd like to go.
+:past 0 Tower (end): Then you know more than I do. Welcome down there!
+
+# ---------------------------------------------------------------- reports of other crews: the way there
+[ride] for:
+~better Another aircraft: We're out of it now. It does end, promise.
+~same Another aircraft: Still the same back here. | No news from us. We're still holding on to our cups.
+~worse Another aircraft: It's got worse since we've told you. Sorry to be the ones.
+:start
+- {A} Ask ATC for another level > level:3, nolevel
+- {A} Belts on, and we go through > belts +later:f_ride
+- {A} How long did it last? > long
+- {A} Thank you, we stay as we are > stay +later:f_ride
+- {G} That is behind us now > past
+:long 0-1 Another aircraft: Ten minutes, maybe twelve. It felt like an hour, and like a horse.
+- Ask ATC for another level > level:3, nolevel
+- Belts on, and we go through > belts +later:f_ride
+:level 0-2 ATC (better): Approved. Up there nobody's complained yet, so please don't be the first.
+> calm
+:nolevel 0-1 ATC (worse): Not at the moment, sorry. There's somebody above you, and somebody below you.
+- Belts on, then, and we go through > belts +later:f_ride
+- Ask for a few miles to the side > side
+:side 0-1 ATC (better): That I can do. Turn as you like, and tell me when you're clear of it.
+> calm
+:belts 1-2 First officer: Everything that can fly around is locked away. And I've put the lid on my coffee.
+> calm:3, shaken
+:stay 1-3 First officer: All right. Then I'm drinking my coffee now, just in case.
+> calm:2, shaken
+:calm 4-9 First officer (end better): Was that it? I've had worse in a taxi.
+:shaken 3-7 First officer (worse): Oof! They weren't exaggerating! Something's just fallen over back there.
+- {P} Ask the cabin if everybody is all right > cabin
+- Slow down, and wait until it is over > calm
+:cabin 1-3 Purser (end better): We're all fine. One tomato juice has moved to another passenger, that's all.
+:past 0 First officer (end): And my coffee's still in the cup. That's what I call a good flight.
+
+[smooth] for:
+~better Another aircraft: Still smooth. We're playing cards.
+~same Another aircraft: Nothing new up here. That's the nice thing about it.
+~worse Another aircraft: Now we've had a bump, too. One.
+:start
+- {A} Ask ATC for that level > up:3, full
+- {A} Thank you, but we like it down here > stay
+- {A} What is the wind like up there? > wind
+- {G} We are down already, but thank you > stay
+:wind 0-1 Another aircraft: Forty knots on the nose. It's smooth, but nobody's said that it's fast.
+- {A} Ask ATC for that level > up:3, full
+- {A} Then we stay where we are > stay
+:up 0-2 ATC (end better): Approved, climb when you're ready. That's the third one today who wants to go there.
+:full 0-1 ATC (worse): Sorry, it's full up there. Everybody's heard about it by now.
+- {A} Then we stay where we are > stay
+- {A} Put us on the list, please > list
+:list 4-9 ATC (end better): It's free now, if you still want it. Climb when you're ready.
+:stay 0 Another aircraft (end better): As you like. We'll wave when we pass you.
+
+[icing] for:
+~better First officer: It's sliding off already. I can hear it going past the window.
+~same First officer: There's still some on the wipers. No more, no less.
+~worse First officer: It's growing. I can't see the end of my wiper any more.
+~crisis heavy
+:start
+- {A} Engine and wing heating on, and we go on > heat
+- {A} Ask ATC for a warmer level > warm:3, wait
+- {A} Where did it end for you? > where
+- {A} Land as soon as possible > soon +call +alt
+- {G} That is behind us now > past
+:where 0-1 Another aircraft: As soon as we were out of the cloud. We've never been so happy about sunshine.
+- Engine and wing heating on, and we go on > heat
+- {A} Ask ATC for a way around that cloud > warm
+:heat 3-6 First officer: Everything that can get warm is getting warm. Except my feet.
+> gone:3, heavy
+:gone 0 First officer (end better): There it goes, in big pieces! The wing looks like a wing again.
+:heavy 0 First officer (worse): It's coming faster than it's melting! We need more power just to stay here.
+- {A} Ask ATC for a warmer level, now > warm
+- {A} Land as soon as possible > soon +call +alt
+:wait 1-3 ATC (worse): Give me two minutes, there's somebody right below you.
+> warm
+:warm 1-3 ATC (better): You're cleared as you like. The others say that it's five degrees warmer there.
+> gone
+:soon 0 ATC: Copied. The shortest way down is yours, and there'll be somebody with warm water.
+> down
+:down l Engineer (end better): I've brought the ladder, but there's no ice left to remove. It's all melted on the way here.
+:past 0 First officer (end): Good. I like ice in a glass, and nowhere else.
+
+# ---------------------------------------------------------------- reports of other crews: before departure
+[pirepgo] for:
+~better Tower: It's a bit better than it was a minute ago.
+~same Tower: Nobody's gone since then, so I can't tell you more.
+~worse Tower: The next one says it's got worse.
+:start
+- {goh} We wait until it is better > wait
+- {goh} Thank you, we go, and we are ready for it > go
+- {goh} What do the instruments say? > tower
+- {Aip} That is behind us now > past
+:tower 0-1 Tower: They say that it's all right. But then the instruments haven't just been out there.
+- We wait until it is better > wait
+- We go, and we are ready for it > go
+:wait 5-12 Tower: The next two had less trouble with it. What do you think?
+- Then we go, too > go
+- Another few minutes, please > fine
+:fine 4-8 Tower (end better): It's looking good now. You've got the patience of a saint, captain.
+:go 0 First officer (end): Both hands, then, and no sightseeing. I'm ready if you are.
+:past 0 First officer (end): And I'm glad about it. That was enough for today.
+
+[sheargo] for:
+~better Tower: The next one had a quiet departure.
+~same Tower: Nobody's gone since then, so I can't tell you more.
+~worse Tower: The next one's had it, too, and it was stronger.
+:start
+- {goh} We wait until it has passed > wait
+- {goh} We go, and we are ready for it > go +risk:r_shear
+- {goh} What do the instruments say? > tower
+- {Aip} That is behind us now > past
+:tower 0-1 Tower: They say that it's all right. But then the instruments haven't just flown through it.
+- We wait until it has passed > wait
+- {goh} We go, and we are ready for it > go +risk:r_shear
+:wait 5-12 Tower (end better): The last two had a quiet departure. It's moved on, and now it's your turn.
+:go 0 First officer (end): Full power, both hands, and no sightseeing. I'm ready if you are.
+:past 0 First officer (end): And I'm glad about it. That was enough for today.
+
+[shear] for:
+~better First officer: The speed's coming back. Slowly.
+~same First officer: I'm still pushing the levers. They don't go any further.
+~worse First officer: It's going down again!
+:start
+- All the power that we have, and hold the nose up > out:4, sink
+- Lower the nose, and get the speed back > sink, out
+:sink 0-1 First officer (worse): That's not enough! We're going down, and I can read the numbers on the houses!
+- Everything that we have, now > out
+:out 0-1 First officer (end better): Speed's back, and we're climbing! I'd like to sit down now. Oh. I am sitting down.
+
+# ================================================================ another crew has seen something on the pilot's aircraft
+[seen] for:
+~better Another aircraft: It hasn't got any worse, as far as we can see.
+~same Another aircraft: Still the same. We're keeping an eye on it for you.
+~worse Another aircraft: It looks bigger now. Or we've got closer.
+~settled look small nothing bad fixed grounded towed gonow
+:start
+- {oi} Stop, and have it looked at > look +call +inspect
+- {gp} Have it looked at, please > look +call +inspect
+- {G} What exactly can you see? > more
+- {P} Ask the cabin crew to look out of the window > cabin
+- {oh} It can wait, we go > gonow +risk:r_seen
+- {A} We have it looked at after the landing > past
+:more 0-1 Another aircraft: Wait, I'm putting my glasses on. No, it still looks wrong. | My colleague's seen it, too, so it isn't only me. That's not how it looks on ours.
+- {oi} Stop, and have it looked at > look +call +inspect
+- {gp} Have it looked at, please > look +call +inspect
+- {oh} It can wait, we go > gonow +risk:r_seen
+:cabin 1-3 Cabin crew: I can't see it from here, captain. But somebody in row {row} has, and there's already a picture of it.
+- {oi} Stop, and have it looked at > look +call +inspect
+- {gp} Have it looked at, please > look +call +inspect
+- {oh} It can wait, we go > gonow +risk:r_seen
+:look 0 Airport operations: We're on our way, with an engineer and a big lamp. Brakes on and engines off, please, then we'll come close.
+> small:4, nothing, bad:2
+:small i Engineer: I've got it, captain. Give me two minutes, and I'll have a look at everything around it as well.
+- Good, take your time > fixed
+- Only that, please, we are late > fixed
+:nothing i Engineer (end better): I've been all the way round with my lamp. Whatever it was, it's gone, and nothing's missing.
+:bad i Engineer (worse): They've got good eyes, captain. There's more behind it than they could see, and you're not going anywhere like this.
+- How long will it take? > grounded
+- {oi} Then get us a tug, please > towed
+- Try to fix it here > fixed:2, grounded
+:fixed 2-5 Engineer (end better): Done, and signed. Say thank you to the ones who've told you.
+:grounded 1-3 Maintenance (end worse): The aircraft stays here tonight, I'm sorry. But I'd rather tell you now than afterwards.
+:towed 0 Airport operations (end): The tug's on its way. Keep the brakes on until they've got hold of you.
+:gonow 0 Another aircraft (end): If you say so. Have a good flight, then. We'll be watching.
+:past 0 First officer (end): All right, it's on my list. Right at the top.
+
+[burnt] for:
+~better Another aircraft: It's not as strong as before.
+~same Another aircraft: Still there. We've closed the vents.
+~worse Another aircraft: It's getting stronger, and our passengers have started asking.
+~settled look brakes nothing
+:start
+- {G} Ask the cabin if they can smell it, too > cabin
+- {oi} Stop, and have it looked at > look +call +inspect:wheels
+- {gp} Have it looked at, please > look +call +inspect:wheels
+- {G} We keep an eye on it > eye
+- {A} We have it looked at after the landing > past
+:cabin 1-3 Cabin crew: No, captain. It only smells of coffee back here. | Yes! We've been wondering about that. We thought it was the one behind us.
+- {oi} Stop, and have it looked at > look +call +inspect:wheels
+- {gp} Have it looked at, please > look +call +inspect:wheels
+- We keep an eye on it > eye
+:eye 3-6 First officer: The brake temperatures are going up on one side. Slowly, but they are.
+- {oi} Stop, and have it looked at > look +call +inspect:wheels
+- {gp} Have it looked at, please > look +call +inspect:wheels
+- {P} Ask the cabin again > cabin
+:look 0 Airport operations: We're coming, with an engineer who's got a very good nose. Brakes on and engines off, please.
+> brakes:3, nothing
+:brakes i Engineer (end better): It was one of your brakes, it's been rubbing a little. I've set it free. Give it twenty minutes to cool down, and you'll be fine.
+:nothing i Engineer (end better): I've had my nose everywhere, captain. It isn't you. Somebody's been practising with a tractor, right beside the taxiway.
+:past 0 First officer (end): All right, it's on my list. I can't smell anything up here, though.
+
+[smell] for:
+~better Another aircraft: We've opened the window, that helps.
+~same Another aircraft: Still there. We're taking turns to breathe.
+~worse Another aircraft: Now the cabin's asking us about it.
+:start
+- It is not us, we have checked > us
+- Ask the cabin if somebody has taken their shoes off > cabin
+- What are you carrying? > cargo
+:us 0-1 Another aircraft: That's what everybody says. We'll keep some distance, no offence.
+> gone
+:cabin 1-3 Cabin crew: Row {row}, both feet. I've asked nicely, and they're back in their shoes.
+> gone
+:cargo 0-1 Another aircraft: Hang on, we're looking at the list. Oh. Four hundred kilos of very ripe cheese. Forget that we've called.
+> gone
+:gone 1-3 Another aircraft (end better): It's gone now. Thank you, and have a lovely day!
+
+[bird] for:
+~better Another aircraft: It's looking at its watch.
+~same Another aircraft: It's still sitting there. It's got a very good balance.
+~worse Another aircraft: Now it's got company.
+:start
+- Tell it that it needs a boarding pass > pass
+- We wave with the rudder > wave
+- It will get off when we are faster > fast
+:pass 0-1 Another aircraft: We've told it. It says that it's with an airline of its own.
+> gone
+:wave 0-1 Another aircraft (better): Ha! It liked that. It's holding on with both feet.
+> gone
+:fast 0-1 Another aircraft: I'd like to see that. We're filming.
+> gone
+:gone 1-3 Another aircraft (end better): There it goes! A very elegant departure, no runway needed.
+
+# ================================================================ a risk that the pilot has taken before departure ("+risk:name" behind an answer; user, 2026-12-26). When the story ends with that answer,
+# the dice are thrown, and nobody is told how they have fallen. If it goes wrong, it comes back later in that flight, and goes on in the conversation that is named here. See Director.gamble, tests/test_risk.py
+# [r_...] risk: category ; places ; minutes ; how likely in % ; conversation ; severity ; who tells it ; title ; text | with {thing}: other wording
+[r_fire] risk: fir ; ohcrd ; 6-40 ; 40 ; fire ; 3 ; Cabin crew ; It has started again ; Captain, the {thing} is on fire again! It's been quiet all this time, and now there are flames coming out of the bucket! | Captain, the smoke's back! It's coming from the same place as before, and there's a lot more of it!
+[r_ill] risk: med ; crd ; 10-60 ; 20 ; ill ; 3 ; Cabin crew ; Your patient has collapsed ; Remember the one who was fit to fly, captain? They've just collapsed in the aisle, and they hardly answer me.
+[r_fumes] risk: fir ; crd ; 4-35 ; 40 ; fumes ; 3 ; Cabin crew ; The smell is back ; Captain, that smell's back, and it's stronger than before! My eyes are burning, and row {row} is coughing.
+[r_unruly] risk: unr ; crd ; 10-60 ; 35 ; unruly ; 2 ; Purser ; At it again ; Our friend from before departure is at it again, captain. The sorry is forgotten, and now there are two of them.
+[r_threat] risk: sec ; crd ; 10-60 ; 12 ; object ; 3 ; Cabin crew ; Something behind the trolley ; Captain, I've just moved the trolley in the galley. There's a small box behind it, taped shut, and we never looked there.
+[r_report] risk: tec ; crd ; 8-70 ; 30 ; report ; 2 ; Cabin crew ; Not only for the log book ; That thing that we wrote in the log book, "{what}"? It's got worse, captain. A lot worse.
+[r_systems] risk: avi ; crd ; 5-45 ; 30 ; systems ; 2 ; First officer ; The same message again ; There's that message again, captain. It's the one from before departure, and this time it isn't going away.
+[r_engine] risk: avi ; crd ; 3-35 ; 45 ; engine ; 3 ; First officer ; The engine with the bent blades ; Engine {eng} is shaking, captain, and it's getting stronger! It's the one with those blades!
+[r_gear] risk: avi ; d ; 0-3 ; 45 ; gear ; 3 ; First officer ; Nose gear does not lock ; Remember that nose wheel from the way out, captain? It's come down, but it isn't locking.
+[r_tyre] risk: avi ; crd ; 1-12 ; 45 ; tyre ; 3 ; Dispatch ; Pieces of a tyre on the runway ; They've found pieces of a tyre on the runway you've just left. Weren't you the one with the cut in it, captain?
+[r_fuel] risk: avi ; crd ; 10-60 ; 45 ; fuel ; 3 ; First officer ; Less fuel than you thought ; I've done the sums twice, captain. There's a lot less in there than we thought at the gate.
+[r_weather] risk: haz ; cr ; 1-6 ; 45 ; weather ; 3 ; Purser ; In the middle of the storm ; That wasn't early enough, captain! It's all around us, and the whole cabin's shaking!
+[r_load] risk: crg ; c ; 0-5 ; 45 ; cg_load ; 3 ; First officer ; Too heavy at the back ; She wants to go up by herself, captain! I've got the trim all the way forward, and I'm still pushing!
+[r_door] risk: crg ; cr ; 1-8 ; 55 ; cg_door ; 3 ; First officer ; The door light is back ; It's that lock from the camera, captain. The light's on again, and now I can hear it whistling.
+[r_animal] risk: haz ; crd ; 8-60 ; 50 ; animal ; 2 ; Cabin crew ; It is still on board ; Remember the one that we couldn't find, captain? It's found us. It's sitting on the trolley, and nobody wants a drink any more.
+[r_captain] risk: crw ; crd ; 5-60 ; 30 ; captain ; 3 ; First officer ; You feel unwell again ; Captain? You've just read me the same line twice, and you're as white as the checklist.
+[r_shear] risk: haz ; c ; 0-2 ; 40 ; shear ; 3 ; First officer ; Just what they warned us about ; There it is, just what they told us about! The speed's falling, and we've stopped climbing!
+[r_seen] risk: tec ; crd ; 2-30 ; 35 ; report ; 2 ; Cabin crew ; That crew was right ; What that other crew told us before departure, captain? They were right! Something's knocking on the outside, and it's getting louder!
+
+# how it really was: the pilot's own report for the ones behind him
+[f_landed] after: * ; ip ; 0-2 ; - ; 1 ; Your own report from the runway ; Welcome down there. The next one's on final and would like to know: how was it?
+:start
+- Good, better than they told us > good
+- As they told us > same
+- Worse, please warn them > worse
+:good 0 Tower (end better): That's what they like to hear. Thank you, I'll pass it on.
+:same 0 Tower (end better): Copied. Two crews with the same story, so I believe it now.
+:worse 0 Tower (end): Copied, I'll tell them right away. Thank you for being honest, not everybody is.
+
+[f_ride] after: * ; crd ; 5-15 ; - ; 1 ; Your own report from up here ; There's a line of aircraft behind you, and they'd all like to know: how's the ride?
+:start
+- Smooth now, tell them to come > smooth
+- A few bumps, nothing special > bumps
+- Moderate, they should go around it > rough
+:smooth 0 ATC (end better): They'll be happy. The one right behind you wanted to serve lunch.
+:bumps 0 ATC (end better): Copied, a few bumps. I'll tell them to finish their soup first.
+:rough 0 ATC (end): Copied, moderate. I'm sending them around it, and they owe you a drink.
+
+[f_lucky] after: * ; p ; 2-6 ; - ; 1 ; It went well ; Operations has read about "{what}". You went anyway, nothing happened, and nobody had to wait.
+:start
+- That was experience > exp
+- That was luck > luck
+- Please do not tell anybody > quiet
+:exp 0 Operations (end better): We thought so. That's why we're only asking you once.
+:luck 0 Operations (end better): That's the most honest answer we've had all week.
+:quiet 0 Operations (end): Too late. It's on the wall in the crew room, with your name under it.
+
+[f_whygo] after: * ; p ; 2-6 ; - ; 2 ; Why did you go? ; The safety department has read about "{what}". You knew about it before departure, and you went anyway. They'd like to know why.
+:start
+- It looked fine to all of us > fine
+- We were late > late
+- It was the wrong decision > honest
+:fine 0 Operations (end): It always does. They'll put that sentence into the next training.
+:late 0 Operations (end worse): You'd have been an hour late. Now it's four hours, and a very long report.
+:honest 0 Operations (end better): Thank you, captain. That's the one answer that helps the next crew.

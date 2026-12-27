@@ -34,29 +34,39 @@ from aircraft import Aircraft  # noqa: E402
 from engine import Engine  # noqa: E402
 from audio import Player  # noqa: E402
 from ears import Ears  # noqa: E402
+from hangar import Hangar  # noqa: E402
 import events  # noqa: E402
+import groups  # noqa: E402
+import keyhook  # noqa: E402
 import gatefinder  # noqa: E402
 import items  # noqa: E402
+import notams  # noqa: E402
 import others  # noqa: E402
 import panelwatch  # noqa: E402
+import resume  # noqa: E402
 import simbrief  # noqa: E402
+import tarmac  # noqa: E402
 import simstart  # noqa: E402
 import testfield  # noqa: E402
 import updates  # noqa: E402
 import vehicles  # noqa: E402
+import retarget  # noqa: E402
+import roadworks  # noqa: E402
+import strangers  # noqa: E402
 import voices  # noqa: E402
 import weather  # noqa: E402
 from diversions import Book, suitable  # noqa: E402
 from look import Look  # noqa: E402
 
 PORT = 8802
-VERSION = "4.0.0"
+VERSION = "4.1.1"
 PANEL = (HERE if getattr(sys, "frozen", False) else HERE.parent) / "panel" / "html_ui" / "InGamePanels" / "MEPanel"      # the exe carries its own copy
 WEB = HERE / "web"
 PAGES = {"/settings": "settings.html", "/settings.js": "settings.js", "/settings.css": "settings.css", "/app.ico": "app.ico", "/app.png": "app.png"}
 TYPES = {".ico": "image/x-icon", ".png": "image/png", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".ttf": "font/ttf", ".svg": "image/svg+xml"}
 SITES = {"simbrief": "https://dispatch.simbrief.com/options/latest"}        # "Edit Flight" in SimBrief's own menu: the latest plan, ready to change
-NEEDS = ("dispatch", "follow", "form", "hose", "salute", "medical", "fire", "evacuate", "rescue", "tug")        # commands that move vehicles
+VIEWS = ("setup", "behaviours", "vehicles", "sound", "events", "simbrief", "history", "look", "browser", "positions", "trouble")         # parts of the settings page
+NEEDS = ("dispatch", "more", "follow", "form", "unit", "resume", "hose", "salute", "medical", "fire", "evacuate", "rescue", "tug", "escort")        # commands that move vehicles
 log = logging.getLogger("app")
 
 
@@ -68,6 +78,8 @@ class FakeSim(threading.Thread):
         super().__init__(daemon=True)
         self.e, self.lock, self.commands = engine, lock, commands
         engine.craft.set_type(args.type)
+        c = engine.craft
+        c.holds = [(c.nose - c.length * k, c.width / 2, 2.0 - c.datum()) for k in (0.24, 0.72)] if c.length > 28 else []
         lnm = airports.lnm_path()
         engine.airport = airports.from_lnm(lnm, args.airport) if lnm and args.airport != "TEST" else testfield.field()
         self.book, self.year = None if lnm and args.airport != "TEST" else Book(known=testfield.NEAR), None
@@ -76,7 +88,7 @@ class FakeSim(threading.Thread):
         ap = engine.airport
         s = ap.stand(args.stand) or next((s for s in ap.stands if s.type in (8, 9, 10)), ap.stands[0])
         self.p, self.h, self.gs, self.path, self.s, self.target = s.pos, s.heading, 0.0, None, 0.0, 0.0
-        self.engines, self.brake, self.door, self.speed = True, True, False, 1.0
+        self.engines, self.brake, self.door, self.hold, self.speed = True, True, False, False, 1.0
         self.diag = {"errors": [], "simulated": True}
         self.hook = lambda ac, dt: None
         self.weather = {"warm"}
@@ -85,6 +97,7 @@ class FakeSim(threading.Thread):
         self.ground, self.agl, self.vs = True, 0.0, 0.0
         self.air = testfield.Traffic(engine, self.p)
         engine.others.driver = self
+        self.jet, engine.jetway.toggle = [0, 0.0], self.move_jetway           # as the simulator counts: 0 at rest, 7 docked; seconds in that step
         self.sea = {}                           # on the water: {"water": True, "height": ...}
 
     def door_of(self, no, i, open_):
@@ -116,12 +129,26 @@ class FakeSim(threading.Thread):
                             self.path, self.gs = None, 0.0
                     lat, lon = self.e.airport.frame.ll(*self.p)
                     ac = {"lat": lat, "lon": lon, "hdg": self.h, "gs": self.gs / 0.514444, "ground": self.ground, "engines": self.engines,
-                          "brake": self.brake and self.gs < 0.1, "door": self.door, "agl": self.agl, "vs": self.vs, "cam": 2, "weather": self.weather, "nowhere": True, **self.sea}
+                          "brake": self.brake and self.gs < 0.1, "door": self.door, "doors": [(*q, True) for q in self.e.craft.holds[:1] if self.hold], "agl": self.agl, "vs": self.vs, "cam": 2, "weather": self.weather, "nowhere": True, **self.sea}
                     self.e.tick(ac, d)
                     self.hook(ac, d)
                     self.air.tick(d)
                     self.e.others.tick(d)
                     self.towed(d)
+                    self.dock(d)
+
+    def move_jetway(self):
+        self.jet = [4 if self.jet[0] == 7 else 1, 0.0]
+
+    def dock(self, d):
+        """The jetway of the pretend stand: about as slow as a real one."""
+        st, self.jet[1] = self.e.jetway.here(), self.jet[1] + d
+        if self.jet[0] not in (0, 7) and self.jet[1] > 5:
+            self.jet = [(self.jet[0] + 1) % 8 if self.jet[0] not in (3, 6) else 7 if self.jet[0] == 3 else 0, 0.0]
+        if st:
+            self.e.jetway.told([(st.id, self.jet[0])])
+        elif self.gs > 1:
+            self.jet = [0, 0.0]
 
     def towed(self, d):
         """The tug moves the pretend aircraft."""
@@ -161,19 +188,26 @@ class FakeSim(threading.Thread):
         elif do == "speed":
             self.speed = float(q.get("x", 1))
         elif do == "weather":
-            self.weather = set(q.get("words") or [])
+            self.weather, self.air_ = set(q.get("words") or []), q.get("numbers") or {}
+            if q.get("there") is not None:
+                self.there = q["there"]
         elif do == "water":                     # the doors that many metres above it
             c = self.e.craft
             self.sea, self.path, self.gs = {"water": True}, None, 0.0
             c.line = (float(q.get("h", 1.0)), 0.0)
         elif do == "wild":                      # in a field, kilometres away from the airport
             self.p, self.path, self.gs, self.sea = geo.step(self.p, 40, 1000 * float(q.get("km", 7))), None, 0.0, {}
+        elif do == "crowd":
+            self.air.crowd(int(q.get("n", 75)))
         elif do == "engines":
             self.engines = bool(q.get("on"))
         elif do == "brake":
             self.brake = bool(q.get("on"))
 
-    def open_door(self):
+    def open_door(self, cargo=False):
+        if cargo:
+            self.hold = True
+            return bool(self.e.craft.holds)
         self.door = True
         return True
 
@@ -185,6 +219,7 @@ def ac_down(e):
 class App:
     def __init__(self, args):
         self.lock = threading.RLock()
+        self.keys = keyhook.KeyCapture(lambda: not args.sim and self.engine.config.get("hold_keys", True))               # for the search field of the panel
         self.commands = collections.deque()
         folder = HERE if args.sim else Path.home() / "AppData" / "Roaming" / "MSFSEmergency"
         folder.mkdir(exist_ok=True)
@@ -207,7 +242,8 @@ class App:
         self.reports, self.told, self.near_gates = weather.Reports(), (None, False), {}
         self.reports.on = bool(self.engine.config.get("metar", True)) and not args.sim
         self.simbrief = simbrief.SimBrief(str(self.engine.config.get("simbrief") or ""))
-        self.last_sim = 0.0
+        self.halted = None                      # the event because of which GSX has been told to pause
+        self.last_sim, self.crews, self.crews_at = 0.0, {}, 0.0
         self.args, self.with_sim = args, {"available": False, "on": False} if args.sim else simstart.status()
         if self.with_sim.get("on"):
             try:
@@ -217,11 +253,14 @@ class App:
         self.link, self.linked, self.map_version = gatefinder.Link(), None, 0
         if not args.sim or args.gatefinder:
             self.link.start()
+        self.resume = resume.Resume(self, None if args.sim else folder / "resume.json")
         self.sim.hook = self.hook
         self.player = Player(self.engine, self.director, self.lock)
         self.engine.ears = Ears(self.sim)
         if not args.mute:
             self.engine.ears.start()
+            self.sim.hangar = Hangar(self.sim)
+            self.sim.hangar.start()
             self.player.start()
         vp = getattr(args, "voice_program", "")
         program = [sys.executable, "-X", "utf8", vp] if vp.endswith(".py") else [vp] if vp else None
@@ -243,8 +282,15 @@ class App:
         extra = self.garage.dressed(self.sim.year) if self.garage and e.gsx else {}
         e.cuffed = extra.get("cuffed", [])
         sits = vehicles.seated(self.sim.root) if e.gsx else {}
+        native = {g["title"].split("_Passenger_")[-1]: g for g in e.gsx}
+        for g in e.cuffed:
+            source = native.get(g["title"].split()[-1])
+            if source and tuple(g["walk"]) == source["walk"]:
+                g.update(source, title=g["title"])
         for g in [*e.gsx, *e.cuffed]:
             g["sits"] = sits.get("FSDT_Passenger_" + g["title"].split()[-1].replace("FSDT_Passenger_", ""))
+        retarget.attach(e.gsx, extra.get("motion"))
+        log.info("GSX emergency rigs active: %d", sum("motion" in g for g in e.gsx))
         made = self.garage and self.garage.made(self.sim.year)
         lack = {"crash", "stairs", "ops"} - set(made["made"] if made else ()) if self.garage else set()
         files = bool(self.garage and any(s["base"] for s in self.garage.sims))
@@ -293,8 +339,31 @@ class App:
         if ap and ac["ground"] and ac.get("agl", 0) < 100:          # thunder is not among the simulator's readings
             here |= (self.reports.ask(ap.icao) or set()) & {"storm"}
         w["here"] = here if "weather" in ac else None
-        self.director.tick(ac, dt, {**plan, "span": e.craft.span, "engines": len(e.craft.engines), "apu": e.craft.has_apu()}, place)
+        air = ac.get("air") or {}
+        here_ = {**(self.reports.numbers.get(ap.icao, {}) if ap and ac["ground"] else {}), **{k: v for k, v in air.items() if k in ("temp", "wind") or k == "vis" and v and v < 9000}}
+        self.director.real = {"there": self.reports.numbers.get(plan.get("dest")) or {}, "here": here_}
+        if time.time() - self.crews_at > 1.0:                       # who is behind us, beside us, ahead of us?
+            self.crews_at, self.crews = time.time(), others.crews(ac, self.others.rows, e.craft.length)
+        self.notams(ac, sb, ap, flown)
+        self.director.acting = e.strangers.may() | e.tarmac.may() | e.works.may() if self.full else set()
+        self.director.tick(ac, dt, {**plan, "crews": self.crews, "span": e.craft.span, "engines": len(e.craft.engines), "apu": e.craft.has_apu(), "final": e.final(), "off": e.stray if e.gs < 1.5 else None, "push": e.pushing and (not e.berth or geo.dist(e.berth["pos"], e.pos) > 6.0), "touch": e.touched}, place)
         self.grant()
+        self.resume.tick()
+
+    def notams(self, ac, sb, ap, flown):
+        """The real NOTAMs of the plan: what dispatch reads out about the departure airport and the destination, and what is shown at the airport where the aircraft is."""
+        rows = sb.get("notams") or {} if self.engine.config.get("notams", True) else {}
+        if self.full and ap and not ap.wild:
+            self.engine.closed.give(ap.icao, rows.get(ap.icao, []))
+        elif not rows or not ap:
+            self.engine.closed.give("", [])
+        d, now, clock = self.director, time.time(), ac.get("zulu")
+        key = (sb.get("made"), bool(rows), flown, ac["ground"], round(self.engine.craft.span), int(now // 60))
+        if key == getattr(self, "notams_at", None):
+            return
+        self.notams_at, left = key, (d.eta() or 0.0) * 60.0
+        say = lambda k, more=0.0: notams.notes(rows.get(sb.get(k)), self.engine.craft.span, now + more, None if clock is None else clock + more)
+        d.notams = {"out": (sb.get("origin"), sb.get("made"), say("origin")), "in": (sb.get("dest"), sb.get("made"), say("dest", left))} if rows else {}
 
     def flight_plan(self, ac):
         """The SimBrief plan, if it is for this flight: not days old, and the aircraft near its departure or destination, or flying."""
@@ -325,7 +394,8 @@ class App:
             if url:
                 threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
                 e.note("Opened in your browser. Come back here when the route is changed")
-        while d.wish:
+        self.pushback()
+        while d.wish and not e.tugfire.rolling:
             want, a = e.real(d.wish.pop(0)), d.s["active"]
             if not self.full:                   # only told, never shown
                 if a:
@@ -342,6 +412,8 @@ class App:
         self.look_round()
         self.sweep()
         self.follow_event()
+        self.escort()
+        self.strangers()
         d.scene(self.around() if self.full else set())
 
     def around(self):
@@ -407,6 +479,117 @@ class App:
             now = "broken"
         a["sweep"], d.swept = now, now
 
+    def escort(self):
+        """Fighter jets that a story asks for, and what the story hears of them."""
+        d, q = self.director, self.engine.escort
+        d.fly = self.full and not self.engine.jetless and (q.on or bool(self.engine.ac) and not q.why_not())
+        w, d.scramble = d.scramble, None
+        a = d.s["active"]
+        if w and a:
+            if not d.fly or not q.call(w["many"], a["n"], w["seconds"], w["beside"]):
+                a["jets"] = False
+            elif w["look"]:
+                q.look(75.0)
+        d.company = any(j.phase != "coming" for j in q.there)
+        for x in q.news:
+            if a and a.get("jets") and q.event == a["n"]:
+                d.tell.append(x)
+            elif x == "left":
+                self.engine.note("The jets leave you here. Have a good landing")
+        q.news = []
+        if not q.on:
+            d.tell = [x for x in d.tell if x in ("left", "clear")]
+
+    def strangers(self):
+        """Another aircraft that a story is about: put in its place, and what the story hears of it."""
+        d, e, a = self.director, self.engine, self.director.s["active"]
+        d.acting = e.strangers.may() | e.tarmac.may() | e.works.may() if self.full else set()
+        d.steps += e.tarmac.take()
+        d.surprise = bool(e.config.get("surprise"))
+        kind = d.stage or d.casting and d.casting[0]["show"] or next((x["cast"] for x in (a, d.s["held"]) if x and x.get("show") and not x["end"]), "")
+        q = e.tarmac if kind in tarmac.KINDS else e.works if kind in roadworks.KINDS else e.strangers
+        for other_ in (e.tarmac, e.works, e.strangers):
+            if other_ is not q:
+                other_.forget()
+        w, d.stage = d.stage, None
+        if w and d.casting:
+            q.forget()
+            if not (q.call(w, d.casting[0]["text"]) if q is e.tarmac else q.call(w)):
+                d.actor, d.actor_why = "no", "room"
+                return
+        mine = next((x for x in (a, d.s["held"]) if x and x.get("show") and not x["end"]), None)
+        if not d.casting and not mine:
+            q.forget()
+            d.actor = None
+        elif q.now:
+            d.actor, d.actor_why = q.state, q.why
+            if d.casting:                               # close enough to see it? Somebody on foot is smaller
+                far = geo.dist(q.at, e.pos) - e.craft.nose if q.at else 1e9
+                d.close_by = far < (90.0 if q is e.tarmac else 175.0) or q is not e.tarmac and e.gs < 0.5 and far < 260.0 and d.casting[2] > 60.0
+                if q is e.strangers and d.casting[0]["show"] in strangers.RUNWAY and e.ac["ground"]:         # from the holding point, and before anybody takes off towards it
+                    r = q.now and q.now.strip
+                    a_, side = r.local(e.pos) if r else (0.0, 9e9)
+                    out = abs(side) - r.width / 2 if r and -150.0 < a_ < r.length + 150.0 else 9e9
+                    d.close_by = d.close_by or out < 5.0 or out < 130.0 and e.gs < 1.5
+            if d.free and not d.casting:
+                q.release()
+        elif not w and d.casting:                       # "Despawn everything" while it was on its way: its story is not wanted either
+            d.casting = None
+        elif not w:
+            d.actor = "gone"
+        while d.refused:
+            self.engine.note("{}: left out, because {}".format(*d.refused.pop(0)))
+        if d.pull:
+            d.pull = False
+            self.engine.tug.order("call")
+
+    def pushback(self):
+        """What the answers say about the tug: it fails, another one comes, it brings the aircraft back."""
+        d, e, a = self.director, self.engine, self.director.s["active"]
+        n = a["n"] if a and a["tree"] in ("stoppush", "contact") and len(a["path"]) > 1 and self.full else None         # answered: GSX stops as well, and goes on when the way is free
+        if n and n != self.halted and not e.tug.u and not a["end"]:
+            self.halted = n
+            if e.pushing:
+                e.gsx_wish = "pause"
+        if n and n == self.halted and a["end"] and a["tree"] == "stoppush" and e.gsx_paused:
+            e.gsx_wish, e.gsx_paused = "go", False
+        if d.blaze:
+            burns, d.blaze = d.blaze == "fire", None
+            if self.full and a:
+                e.tugfire.call(burns, a["n"])
+        if d.newtug or d.back:
+            do, d.newtug, d.back = "home" if d.back else "call", False, False
+            if self.full:
+                e.tug.back_home = False
+                if e.tug.order(do) and do == "home":
+                    d.towed = "busy"
+        if d.towed == "busy" and (e.tug.back_home or not e.tug.u and not e.tug.homing):
+            d.towed = "done"
+        f = e.fires.all.get("spot") if e.tugfire.phase and e.tugfire.burns else None
+        d.burning = "busy" if e.tugfire.sought and e.tugfire.burns or f and f.out is None else "done" if e.tugfire.phase else None
+        if e.tugfire.phase and not any(x and x["tree"] in ("tugfire", "tugfail") and not x["end"] for x in (a, d.s["held"])):
+            e.tugfire.release()
+
+    def fighters(self, do, q):
+        """The pilot's own order."""
+        e = self.engine
+        if do == "home":
+            e.escort.home()
+        elif do == "look":
+            e.escort.look()
+        elif do == "own":
+            e.escort.paint(q.get("colour"))
+        elif do == "fly":
+            e.escort.fly(**{k: q[k] for k in ("form", "colour") if k in q})
+        elif do == "tint":
+            e.escort.tint(q.get("jet"), q.get("colour"))
+        elif e.jetless:
+            e.note("This simulator has no fighter jets", "warn")
+        elif not e.escort.call(q["many"] if type(q.get("many")) is int else 2, form=q.get("form")):
+            e.note(e.escort.why_not() or "Not now", "warn")
+        else:
+            e.escort.fly(**{k: q[k] for k in ("colour",) if k in q})
+
     def lined_up(self):
         e = self.engine
         return bool(e.airport and e.ac and e.ac["ground"] and e.airport.on_runway(e.pos, 3))
@@ -430,8 +613,13 @@ class App:
         e = self.engine
         if not a:
             return e.ask_on_arrival(want)
+        if a.get("cast") in tarmac.KINDS and e.tarmac.now:
+            return e.tarmac.hunt(want, a["n"])
+        if a["tree"] == "tugfire" and e.tugfire.at and ac_down(e):
+            a["at"] = list(e.tugfire.at)
+            return e.attend(a["at"], "Fire at the pushback tug", want, a["n"], True)
         if a.get("spot") and ac_down(e) and not (a["spot"] == "runway" and self.lined_up()):         # nobody drives onto the runway in front of a pilot who is ready to go
-            a["at"] = a.get("at") or e.pick_spot(a["spot"])
+            a["at"] = a.get("at") or a.get("show") and e.strangers.at or e.pick_spot(a["spot"])
             if a["at"]:
                 return e.attend(a["at"], a["title"], want, a["n"], a.get("burns", False))
         return e.ask_on_arrival(want, a["n"], a["sev"] == 3)
@@ -441,10 +629,20 @@ class App:
         a, e = self.director.s["active"], self.engine
         n, over = (a["n"], bool(a["end"]) and not a["off"]["who"]) if a and a["cat"] != "fol" else (None, False)
         was, done = self.told
-        if was is not None and was != n and not done:
+        while self.director.dropped:
+            e.event_over(self.director.dropped.pop())
+        if self.director.passes:                                    # whoever is there stays for the one that goes on
+            (old, new), self.director.passes = self.director.passes, None
+            for u in e.units:
+                u.event = new if u.event == old else u.event
+            if e.mission and e.mission.get("event") == old:
+                e.mission["event"] = new
+            e.event_over(old)
+        waits = (self.director.s["held"] or {}).get("n")            # its vehicles stay
+        if was is not None and was != n and not done and was != waits:
             last = self.director.past(was)
             e.event_over(was, bool(last and last["end"] == "Cancelled by you"))
-        if n is not None and over and (was != n or not done):
+        if n is not None and over and (was != n or not done) and waits is None:
             e.event_over(n)
         self.told = (n, over)
         e.event = n if n is not None and not over else None
@@ -459,16 +657,23 @@ class App:
             s = who.snapshot()
             s["others"] = self.others.snapshot()
             if who is not self.engine:          # the messages, and what the pilot's own flight is doing, stay the same
-                s.update(notices=self.engine.notices[-4:], standby=self.engine.standby, wait_at=self.engine.wait_at if self.engine.standby else None, wild=self.engine.wild, rescue=None)
+                s.update(notices=self.engine.notices[-4:], standby=self.engine.standby, wait_at=self.engine.wait_at if self.engine.standby else None, wild=self.engine.wild, escort=self.engine.escort.snapshot() if self.engine.ac else None)
                 s["who"] = {"id": self.others.at, "name": who.name, "how": who.how()}
+            s["asks"] = [{"id": u.obj.id, "name": u.name, "runway": u.asks["runway"], "who": getattr(x, "name", None) if x is not self.engine else None} for x in self.others.engines() for u in x.units if u.asks]        # vehicles that wait before a runway, whichever aircraft they are for
             s["out"] = sum(len(e.units) for e in self.others.engines())
             s["events"] = self.director.snapshot()
+            if self.director.hushed:            # not on the map either
+                s.update(strangers=[], walker=None, works=None)
+            if self.director.surprise and (self.director.s["active"] or {}).get("jets") and not self.director.company:
+                s["escort"] = None              # nor the jets, before they are there
             s["look"] = self.look.snapshot()
+            s["resume"] = self.resume.snapshot()
+            s["loose"] = any(x.units or x.fires.all or x.evac.on or x.jobs or x.rescue.on or x.escort.flying for x in self.others.engines())       # something that "Despawn everything" removes
             s["map"] = self.map_version
             s["seats"] = int((self.director.plan or {}).get("pax") or 0) * (who is self.engine) or s["seats"]
             s["cargo"] = self.director.cargo if who is self.engine else who.craft.freighter
         c = self.engine.config
-        s["program"] = {"open_page": bool(c.get("open_page")), "metar": bool(c.get("metar", True)), "quit_with_sim": bool(c.get("quit_with_sim")), "updates": bool(c.get("updates", True)), "new": self.updates.new, "with_sim": self.with_sim, "panel_reset": c.get("panel_reset", 0),
+        s["program"] = {"open_page": bool(c.get("open_page")), "metar": bool(c.get("metar", True)), "hold_keys": bool(c.get("hold_keys", True)), "quit_with_sim": bool(c.get("quit_with_sim")), "updates": bool(c.get("updates", True)), "new": self.updates.new, "with_sim": self.with_sim, "panel_reset": c.get("panel_reset", 0),
                         "gatefinder": bool(self.link.data), "sound": self.player.error or "", "known": len(self.sim.book.known) if self.sim.book else None}
         s["simbrief"] = {**self.simbrief.snapshot(), "used": "made" in self.director.plan}
         s["voice"] = self.voices.snapshot()
@@ -476,13 +681,18 @@ class App:
         s.update(version=VERSION, run=self.run_id, connected=bool(self.sim.connected), icao=getattr(self.sim, "want_icao", None))
         return s
 
-    def inspect(self, what, who="both"):
-        """The pilot's own order: engineers, airport ops or both look at the aircraft."""
+    def inspect(self, what, who="both", men=None, ops=None, send=False):
+        """The pilot's own order: engineers, airport ops or both look at the aircraft. men, ops: so many of each, from now on."""
         e = self.others.who()
         if what == "stop":
             return e.survey.stop("Stopped")
-        if e.survey.start(what[:80], who=who if who in ("engineer", "ops") else "both") is not True:
-            e.note(("Airport ops" if who == "ops" else "Engineers") + " only come to an aircraft that stands at an airport, with nobody on the slides", "warn")
+        if isinstance(men, int) and isinstance(ops, int):
+            who = "both" if men and ops else "ops" if ops else "engineer"
+            if e.survey.order(what[:80], men, ops, send) is True:
+                return
+        elif e.survey.start(what[:80], who=who if who in ("engineer", "ops") else "both") is True:
+            return
+        e.note(("Airport ops" if who == "ops" else "Engineers") + " only come to an aircraft that stands at an airport, with nobody on the slides", "warn")
 
     def arrival(self, icao=""):
         """Runways and stands of the airport where the services have to wait: the destination, or another one."""
@@ -491,12 +701,14 @@ class App:
             icao = "".join(c for c in str(icao).upper() if c.isalnum())[:5] or dest or (ap.icao if ap else "")
             if not (ap and ap.icao == icao):
                 ap = self.near_gates.get(icao)
-        lnm = airports.lnm_path()
-        if not ap and icao and lnm:
-            try:
-                ap = airports.from_lnm(lnm, icao)
-            except Exception:
-                log.exception("arrival airport")
+        if icao and not (ap and ap.source == "simulator"):              # first as it is in this simulator, wherever it is; then as Little Navmap knows it
+            ap = (self.sim.layout(icao) if self.sim.connected and hasattr(self.sim, "layout") else None) or ap
+            lnm = airports.lnm_path()
+            if not ap and lnm:
+                try:
+                    ap = airports.from_lnm(lnm, icao)
+                except Exception:
+                    log.exception("arrival airport")
             self.near_gates = {icao: ap}
         out = {"icao": icao, "dest": dest, "runways": [], "stands": [], "chosen": self.engine.wait_at if self.engine.wait_at.get("icao") == icao else {}}
         if ap:
@@ -508,6 +720,8 @@ class App:
         """Where the services will wait for the landing. Without a runway or a gate: found out on the approach."""
         e = self.engine
         e.wait_at = {k: str(q[k])[:40] for k in ("icao", "runway", "stand") if q.get(k)}
+        if isinstance(q.get("stop"), bool):
+            e.wait_at["stop"] = q["stop"]
         if e.standby:
             e.note("The services will wait at " + " and ".join(x for x in ("runway " + e.wait_at["runway"] if e.wait_at.get("runway") else "", e.wait_at.get("stand", "")) if x)
                    if e.wait_at.get("runway") or e.wait_at.get("stand") else "The services will wait where you land")
@@ -541,15 +755,16 @@ class App:
         with self.lock:
             e = self.others.who() if cmd in others.ORDERS else self.engine
         acts = {
-            "dispatch": lambda: e.dispatch(q, mine=True), "follow": e.follow_all, "form": e.form_up, "dismiss": lambda: e.dismiss_one(q["id"]) if isinstance(q.get("id"), int) else e.dismiss(), "keep": e.keep, "wait": lambda: self.wait(q), "clear": e.clear,
+            "dispatch": lambda: e.dispatch(q, mine=True), "more": lambda: e.more(q), "follow": e.follow_all, "form": lambda: (e.moves.loose(), e.form_up()), "jetway": e.jetway.order, "unit": lambda: e.order_one(q.get("id"), str(q.get("do")), q.get("at")), "dismiss": lambda: e.dismiss_one(q["id"]) if isinstance(q.get("id"), int) else e.dismiss_kind(str(q["kind"]), q["count"] if type(q.get("count")) is int and q["count"] > 0 else None) if q.get("kind") else e.dismiss(), "keep": e.keep, "allow": lambda: self.others.who().allow(None, str(q["kind"])) if q.get("kind") else [x.allow(q["id"] if type(q.get("id")) is int else None) for x in self.others.engines()], "wait": lambda: self.wait(q), "clear": lambda: (self.resume.before(), e.clear()), "resume": self.resume.back, "kept": lambda: self.engine.forget_places(str(q.get("type") or "")), "stopping": lambda: e.plan_stop(q.get("on")),
             "hose": lambda: (e.fires.rest(str(q.get("target"))) if not q.get("on", True) else None, e.hose(str(q.get("target")), bool(q.get("on", True)))), "water_off": lambda: (e.fires.rest(), e.stop_water()), "fire": lambda: self.fire(q),
             "evacuate": lambda: e.evac.cannot_stop() if q.get("rear") and e.evac.wait else self.evacuate("rear" if q.get("rear") else q.get("side"), q.get("count")), "pack": e.evac.pack,
             "rescue": lambda: (e.rescue.send_home(q["who"], q.get("i")) if q.get("who") else e.rescue.home()) if q.get("go") == "home" else e.rescue.call(q),
-            "tug": lambda: e.tug.order(str(q.get("do")), bool(q.get("hold"))),
+            "escort": lambda: self.fighters(str(q.get("do") or "call"), q),
+            "tug": lambda: e.tug.order(str(q.get("do")), bool(q.get("hold")), str(q["to"])[:40] if q.get("to") else None),
             "salute": lambda: e.start_salute(str(q.get("where") or "ahead"), q.get("at")),
-            "medical": lambda: self.fetch(q), "board": lambda: e.medical_start(0, "walk", "board", q.get("exit"), item=self.thing()), "inspect": lambda: self.inspect(str(q.get("what") or "all"), str(q.get("who") or "both")),
+            "medical": lambda: self.fetch(q), "board": lambda: e.medical_start(0, "walk", "board", q.get("exit"), item=self.thing()), "inspect": lambda: self.inspect(str(q.get("what") or "all"), str(q.get("who") or "both"), q.get("engineers"), q.get("ops"), q.get("send") is True),
             "event": lambda: self.event(q), "look": lambda: (self.look.change(q), e.save()), "medical_stop": lambda: e.end_medical("Stopped", q.get("id")),
-            "door": self.door, "door_go": lambda: [m.update(hold="go") for m in e.jobs if m["step"] == 5 and q.get("id") in (None, m["id"])],
+            "door": lambda: self.door(bool(q.get("cargo"))), "doors": lambda: self.engine.doors.order(q), "door_go": lambda: [m.update(hold="go") for m in e.jobs if m["step"] == 5 and q.get("id") in (None, m["id"])],
             "tune": lambda: e.set_tune(q.get("h"), q.get("d"), q.get("f")), "spot": lambda: e.set_spot(str(q.get("target")), None if q.get("back") else q),
             "slide": lambda: e.set_slide(str(q.get("door") or "all"), None if q.get("back") else q), "config": lambda: self.config(q), "airport": lambda: self.airport(q),
             "page": lambda: self.page(q.get("view")), "program": lambda: self.program(q), "vehicles": lambda: self.vehicles(q), "voice": lambda: self.voices.change(q),
@@ -569,7 +784,7 @@ class App:
                     e.note(no, "warn")
                     return
                 acts[cmd]()
-                if cmd in ("dispatch", "medical", "salute") or q.get("do") == "help":
+                if cmd in ("dispatch", "more", "medical", "salute") or q.get("do") == "help":
                     self.director.sound = "radio"
             except Exception:
                 log.exception("command %s", cmd)
@@ -585,7 +800,9 @@ class App:
     def fire(self, q):
         """Flames on a part of the aircraft or on the ground: light one, put one out, or all of them."""
         f, t = self.others.who().fires, str(q.get("target") or "")
-        if q.get("on", True) and t:
+        if q.get("on", True) and t in ("cabin", "hold"):
+            f.board(t, q.get("thick") if isinstance(q.get("thick"), bool) else None, q.get("part"))
+        elif q.get("on", True) and t:
             f.light(t)
         else:
             f.put_out(t or None)
@@ -626,13 +843,15 @@ class App:
             g.look()
 
         def row(ok, what, text):
-            rows.append({"ok": ok, "what": what, "text": text})
+            rows.append({"ok": ok, "what": what, "text": text, "year": year})
+        year = 0
         running, connected = self.sim.connected or vehicles.sim_running(), bool(self.sim.connected)
         if not g.sims:
             row(False, "Simulator", "MSFS was not found on this PC. Start it once, then check again")
         homes = [(vehicles.community(s["root"]) / vehicles.OWN / "manifest.json").is_file() for s in g.sims]
         for s, own in zip(g.sims, homes):
-            y, usual, real = f"MSFS {s['year']}", s["root"] / "Community", vehicles.community(s["root"])
+            year = s["year"]
+            y, usual, real = f"MSFS {year}", s["root"] / "Community", vehicles.community(s["root"])
             there = real.is_dir()
             row(there, f"{y}: Community folder", (str(real) + (", linked" if os.path.normcase(str(real)) != os.path.normcase(str(usual)) else "")) if there else f"{real} does not exist. Start the simulator once, then check again")
             row(True if own else None if any(homes) else False, f"{y}: MSFS Emergency", "in the Community folder" if own else "not in this Community folder. Put the msfs-emergency folder there if you want the panel and the vehicles in this simulator")
@@ -643,8 +862,9 @@ class App:
                 "from an older version, not used any more. To have the stairs and the airport fire truck back, " + how + "Make them again" if stale else
                 "made" if m else "not made yet: they are optional. For stairs that reach your door, " + how + "Make the extras" if s["base"] or s["gsx"] else "nothing to make them from: MSFS's own vehicles are not on this PC")
             row(True if s["gsx"] else None, f"{y}: GSX", "found, its passengers are used too" if s["gsx"] else "not found. It is optional: without it all passengers are our own")
+        year = 0
         on = bool(self.engine.config.get("cars", True))
-        row(True if on else None, "Use the vehicles and people", "on" if on else "off. Turn on its switch on this page")
+        row(True if on else None, "Use the vehicles and people", "on" if on else "off. Turn it on in Setup")
         lost = [u for u in list(self.engine.units) if u.obj.failed]
         if lost:
             row(False, "In the simulator", "it did not find some vehicles. Restart the simulator: it only finds new ones when it starts. If you link add-ons one by one, link msfs-emergency and msfs-emergency-vehicles")
@@ -656,7 +876,7 @@ class App:
         if v:                                   # optional: only an error counts as a problem
             row(False if v["error"] else (True if v["on"] else None) if v["there"] else None, "Voices",
                 v["error"] if v["error"] else ("installed and on" if v["on"] else "installed, switched off. Turn on Speak the messages") if v["there"] else
-                "not downloaded. They are optional: Download voices, in Vehicles and sound")
+                "not downloaded. They are optional: Download voices, in Voices and sound")
         return {"rows": rows, "report": self.papers(rows)}
 
     def papers(self, rows):
@@ -696,7 +916,7 @@ class App:
 
     def page(self, view=""):
         """The settings, or with "panel" the panel itself, in the user's browser."""
-        threading.Thread(target=webbrowser.open, args=(f"http://127.0.0.1:{self.args.port}/" + ("" if view == "panel" else "settings") + (f"#{view}" if view in ("setup", "services", "events", "history", "look") else ""),), daemon=True).start()
+        threading.Thread(target=webbrowser.open, args=(f"http://127.0.0.1:{self.args.port}/" + ("" if view == "panel" else "settings") + (f"#{view}" if view in VIEWS else ""),), daemon=True).start()
 
     def program(self, q):
         """How the companion itself starts and stops."""
@@ -735,10 +955,10 @@ class App:
         else:
             o.pick(no)
 
-    def door(self):
+    def door(self, cargo=False):
         if self.others.at:                      # they open by themselves there
             return
-        if not self.sim.open_door():
+        if not self.sim.open_door(cargo):
             self.engine.note("This aircraft only opens its doors from its own tablet", "warn")
 
     def airport(self, q):
@@ -759,8 +979,12 @@ class App:
         d, do = self.director, q.get("do")
         a = d.s["active"]
         if do == "plan":
-            if not d.plan_event(q.get("when", "now"), q.get("cat"), q.get("id")):
-                self.engine.note(f"No story like that fits here ({events.PHASES[d.last].lower()}){', as serious as you want them' if d.s['off_sev'] else ''}. Choose another one, or plan it for later.", "warn")
+            if not d.plan_event(q.get("when", "now"), q.get("cat"), q.get("id"), int(q.get("many") or 1), q.get("exact") is True):
+                self.engine.note(f"No story like that fits here ({events.PHASES[d.last].lower()}){', as serious as you want them' if 0 < len(d.s['off_sev']) < 3 else ''}. Choose another one, or plan it for later.", "warn")
+            elif d.hushed:
+                self.engine.note("It will be there when you least expect it")
+            elif d.casting and not d.casting[2]:
+                self.engine.note("The passenger is on the way: the story begins once they are on the apron" if d.casting[0]["show"] in tarmac.KINDS else "The workers are getting ready: the story begins once they are there" if d.casting[0]["show"] in roadworks.KINDS else "The other aircraft is on its way: the story begins once it is there")
         elif do == "cancel":
             d.unplan(q.get("n"))
         elif do == "rate":
@@ -779,6 +1003,9 @@ class App:
                 self.engine.save()
             self.simbrief.when = 0.0
             self.simbrief.fetch()
+        elif do == "repeat":
+            d.s["repeat"] = q.get("on") is True
+            d.save()
         elif do == "seen":
             d.unseen = False
         elif do == "answer" and a:
@@ -791,6 +1018,11 @@ class App:
             if a["asked"] and self.engine.standby:
                 self.engine.standby = None
             d.close(cancel=True)
+        elif do == "skip":
+            if d.can_skip() is False:
+                w = a["wait"]["for"]
+                self.engine.note({"r": "Airport ops are still on the runway", "w": "The other aircraft is still in the way", "t": "The tug is still pulling you", "e": "The fire is still burning", "z": "You are still in that region", "o": "You are still in that region"}.get(w, "They are waiting for your landing") + ": the next response comes after that", "info")
+            d.skip()
         elif do == "news":
             d.ask_news()
         elif do == "no_more":
@@ -811,16 +1043,20 @@ class App:
             d.save()
 
     def config(self, q):
-        for k, kind in (("sirens", bool), ("volume", int), ("runway_entry", bool), ("flames", bool), ("air", bool), ("rescue", bool), ("news", bool), ("buses", bool), ("talk", int), ("livery", str), ("crew", bool), ("autoform", bool), ("gap", int)):
+        for k, kind in (("siren", int), ("volume", int), ("runway_entry", bool), ("flames", bool), ("air", bool), ("rescue", bool), ("news", bool), ("buses", bool), ("jets", bool), ("smoke_glow", int), ("strangers", bool), ("surprise", bool), ("notams", bool), ("talk", int), ("livery", str), ("crew", bool), ("wing_walkers", bool), ("autoform", bool), ("gap", int), ("away", int)):
             if k in q:
                 self.engine.config[k] = kind(q[k])
         if isinstance(q.get("instant"), bool):
             self.engine.set_instant(q["instant"])
+        if isinstance(q.get("hold_keys"), bool):
+            self.engine.config["hold_keys"] = q["hold_keys"]
         if isinstance(q.get("metar"), bool):
             self.engine.config["metar"] = q["metar"]
             self.reports.on = q["metar"] and not self.args.sim
         self.engine.config["gap"] = max(20, min(120, self.engine.config["gap"]))
-        for k in ("volume", "talk"):
+        self.engine.config["smoke_glow"] = max(0, min(300, self.engine.config["smoke_glow"]))
+        self.engine.config["away"] = max(300, min(3000, self.engine.config["away"]))
+        for k in ("volume", "talk", "siren"):
             self.engine.config[k] = max(0, min(100, self.engine.config[k]))
         if self.engine.config["livery"] not in ("", "Yellow", "Blue"):
             self.engine.config["livery"] = ""
@@ -873,8 +1109,20 @@ def handler(app):
                 return self.reply(200, app.map())
             if p == "/api/arrival":
                 return self.reply(200, app.arrival(parse_qs(urlparse(self.path).query).get("icao", [""])[0]))
+            if p == "/api/keys":                # what was typed since then: only while the search field has the cursor
+                n = parse_qs(urlparse(self.path).query).get("since", ["0"])[0]
+                return self.reply(200, app.keys.poll(int(n) if n.isdigit() else 0))
+            if p == "/api/find":                # what the pilot types to find an event; nothing of it is kept
+                d = app.director
+                d.rows = getattr(d, "rows", None) or groups.index(d.all, d.tree_of)
+                return self.reply(200, groups.find(parse_qs(urlparse(self.path).query).get("q", [""])[0][:60], [r for r in d.rows if not r[0]["small"] or d.little()]))
+            if p == "/api/stands":
+                with app.lock:
+                    return self.reply(200, app.engine.tug.choices())
+            if p == "/api/groups":
+                return self.reply(200, groups.menu([x for x in app.director.all if not x["small"] or app.director.little()]))
             if p == "/api/scenarios":
-                return self.reply(200, {k: {"name": c[0], "list": [[x["id"], x["title"], x["ph"], x["sev"]] for x in app.director.all if x["cat"] == k]} for k, c in events.CATS.items() if k != "fol"})
+                return self.reply(200, {k: {"name": c[0], "list": [[x["id"], x["title"], x["ph"], x["sev"]] for x in app.director.all if x["cat"] == k and (not x["small"] or app.director.little())]} for k, c in events.CATS.items() if k != "fol"})
             if p == "/api/reports":
                 f = app.director.path and app.director.path.with_name("reports.txt")
                 return self.reply(200, {"text": f.read_text(encoding="utf-8") if f and f.exists() else ""})
@@ -887,8 +1135,14 @@ def handler(app):
                     return self.reply(200, app.director.pages(q.get("cat", [""])[0], int(page) if page.isdigit() else 0))
             if p == "/api/setup":
                 return self.reply(200, app.setup())
+            if p == "/api/places":
+                with app.lock:
+                    e = app.engine
+                    c = e.craft
+                    return self.reply(200, {"type": e.type_name(), "nose": c.nose, "length": c.length, "span": c.span, "width": c.width, "hull": c.summary()["hull"], "places": e.drawn(), "kept": e.remembered(),
+                                            "spots": e.config["spots"].get(e.type_name(), {}), "slides": e.slide_spots(), "stairs": e.tune(), "doors": e.doors.snapshot(), "has_slides": e.evac.slides(), "fires": e.fires.snapshot(), "ready": bool(e.ac)})
             if p == "/api/diag":
-                return self.reply(200, {**app.sim.diag, "sound": app.player.error or "ok", "gatefinder": bool(app.link.data), "aircraft": app.engine.craft.summary(), "gsx": len(app.engine.gsx)})
+                return self.reply(200, {**app.sim.diag, "sound": app.player.error or "ok", "gatefinder": bool(app.link.data), "aircraft": app.engine.craft.summary(), "gsx": len(app.engine.gsx), "motion": sum("motion" in g for g in app.engine.gsx)})
             if p in PAGES:
                 f = WEB / PAGES[p]
                 return self.reply(200, f.read_bytes(), TYPES[f.suffix])
@@ -899,10 +1153,13 @@ def handler(app):
 
         def do_POST(self):
             p = urlparse(self.path).path
-            if not self.allowed() or p not in ("/api/do", "/api/panel"):
+            if not self.allowed() or p not in ("/api/do", "/api/panel", "/api/keys"):
                 return self.reply(403, {"ok": False})
             try:
                 q = json.loads(self.rfile.read(min(20000, int(self.headers.get("Content-Length") or 0))) or b"{}")
+                if p == "/api/keys":
+                    on = app.keys.set_capture(isinstance(q, dict) and q.get("on") is True)
+                    return self.reply(200, {"ok": True, "active": on, "seq": app.keys.seq})
                 ok = isinstance(q, dict) and (app.watch.take(q) if p == "/api/panel" else app.do(q))
             except ValueError:
                 ok = False
@@ -1017,6 +1274,8 @@ def main():
         tray(app, srv)
     app.sim.stopping = True
     with app.lock:
+        app.resume.before()                     # "Resume last events" can bring it back
+        app.resume.closed = True
         app.director.shut()
     app.voices.close()
     if not args.sim:

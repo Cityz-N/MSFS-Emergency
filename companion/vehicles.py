@@ -24,6 +24,7 @@ import uuid
 from pathlib import Path
 
 import passengers as dressed
+import retarget
 
 CONTENT = 12    # raise it when what is made changes: made with a lower number, it has to be made again. 12: 3.1.0, people with vests are really in the water
 log = logging.getLogger("vehicles")
@@ -397,16 +398,15 @@ def passengers(root):
     """Titles of GSX's walking passengers with their frame ranges, read from its own sim.cfg files. Nothing is copied."""
     out = []
     for cfg in (c for d in dict.fromkeys((root / "Community", community(root))) for c in d.glob("fsdreamteam-passengers*/SimObjects/GroundVehicles/*/sim.cfg")) if root else ():
-        text = cfg.read_text(errors="replace")
+        import motion
+        try:
+            text = cfg.read_text(errors="replace")
+        except OSError:
+            continue
         for block in re.split(r"(?i)\[fltsim\.\d+\]", text)[1:]:
-            t = re.search(r"(?im)^\s*title\s*=\s*(.+?)\s*$", block)
-            w = re.search(r"(?im)^\s*couatl\.anim_jetwaypassenger_walk\.0\s*=\s*(\d+)\s+(\d+)", block)
-            i = re.search(r"(?im)^\s*couatl\.anim_\w*(?:idle|stand)\w*(?:\.\d+)?\s*=\s*(\d+)\s+(\d+)", block)
-            b = re.search(r"(?im)^\s*couatl\.anim_\w+\.\d+\s*=\s*(\d+)\s+(\d+)[^\n]*stoop_inside", block)        # bent at the hips: how they sit on a slide
-            if t and w:
-                out.append({"title": t.group(1).strip('"'), "walk": (int(w.group(1)), int(w.group(2))),
-                            "idle": (int(i.group(1)), int(i.group(2))) if i else None,
-                            "stoop": (int(b.group(1)) + int(b.group(2))) // 2 if b else None})
+            row = motion.passenger(block)
+            if row:
+                out.append(row)
     return out
 
 
@@ -415,7 +415,11 @@ def seated(root):
     file says clearly where they are, and no children."""
     out = {}
     for cfg in (c for d in dict.fromkeys((root / "Community", community(root))) for c in d.glob("fsdreamteam-passengers*/SimObjects/GroundVehicles/*/sim.cfg")) if root else ():
-        for t, model in re.findall(r"(?im)^\s*title\s*=\s*(\S+_SEATED)\s*$\s*^\s*model\s*=\s*(\S+)\s*$", cfg.read_text(errors="replace")):
+        try:
+            text = cfg.read_text(errors="replace")
+        except OSError:
+            continue
+        for t, model in re.findall(r"(?im)^\s*title\s*=\s*(\S+_SEATED)\s*$\s*^\s*model\s*=\s*(\S+)\s*$", text):
             try:
                 g = json.loads(min((cfg.parent / f"model.{model}").glob("*.gltf"), key=lambda f: f.name).read_text(encoding="utf-8"))
                 body = max((g["accessors"][p["attributes"]["POSITION"]] for m in g["meshes"] for p in m["primitives"]), key=lambda a: a["count"])
@@ -474,7 +478,11 @@ class Garage:
     def dressed(self, year=None):
         """{"cuffed": [...]}: the passengers made for this simulator."""
         s = next((s for s in self.sims if s["made"] and year in (None, s["year"])), None)
-        return dressed.known(community(s["root"]) / self.NAME / "SimObjects" / "GroundVehicles") if s else {"cuffed": []}
+        if not s:
+            return {"cuffed": [], "motion": {}}
+        out = community(s["root"]) / self.NAME / "SimObjects" / "GroundVehicles"
+        src = dressed.source(s["root"], community(s["root"]))
+        return {**dressed.known(out), "motion": retarget.known(src, out)}
 
     def ready(self):
         """Where there is something to make them from."""
@@ -484,7 +492,19 @@ class Garage:
         return {"busy": self.busy, "part": self.part, "error": self.error, "ready": bool(self.ready()),
                 "sims": [{"year": s["year"], "gsx": s["gsx"], "base": bool(s["base"]), "made": bool(s["made"]),
                           "old": bool(s["made"] and s["made"].get("version") != self.version),
+                          "motion": self.moves(s), "lacks": self.lacks(s),
                           "remake": bool(s["made"] and s["made"].get("content", 1) < CONTENT)} for s in self.sims]}
+
+    @staticmethod
+    def moves(s):
+        """How many passengers of GSX got our own movements when the extras were made. None: that was before there were any (4.1.1)."""
+        return ((s["made"] or {}).get("passengers") or {}).get("known", {}).get("motion")
+
+    def lacks(self, s):
+        """The extras still work, but making them once more brings the new movements: worth telling."""
+        info = (s["made"] or {}).get("passengers") or {}
+        return bool(s["made"] and s["gsx"] and s["made"].get("content", 1) >= CONTENT
+                    and (self.moves(s) is None or info.get("motion_revision") != retarget.REVISION))
 
     def make(self):
         """Takes some seconds. Raises ValueError with a sentence for the user."""
@@ -534,6 +554,8 @@ class Garage:
         out = new / "SimObjects" / "GroundVehicles"
         self.part = 60
         shutil.rmtree(out / dressed.FOLDER, ignore_errors=True)
+        # A previous simulator's locally bound motions cannot be reused.
+        shutil.rmtree(out / retarget.FOLDER, ignore_errors=True)
         src, lost = dressed.source(s["root"], community(s["root"])), []
         try:
             lost = dressed.make(src, out, strip, write, SIM_CFG, guid) if src else ["GSX's walking passengers were not found"]
@@ -542,7 +564,15 @@ class Garage:
         if lost:
             log.warning("passengers: %s", "; ".join(lost))
         note = json.loads((new / MARK).read_text(encoding="utf-8"))
-        note["passengers"] = {"known": {k: len(v) for k, v in dressed.known(out).items()}, "failed": lost}
+        def progress(i, total):
+            self.part = 66 + round(33*i/total)
+        try:
+            bound, skipped = retarget.make(src, out, write, SIM_CFG, guid, progress)
+        except OSError as ex:
+            bound, skipped = {}, [str(ex)]
+        if skipped:
+            log.warning("motion: %s", "; ".join(skipped))
+        note["passengers"] = {"motion_revision": retarget.REVISION, "known": {**{k: len(v) for k,v in dressed.known(out).items()}, "motion": len(bound)}, "failed": lost+skipped}
         (new / MARK).write_text(json.dumps(note, indent=1), encoding="utf-8")
         layout(new, "MSFS Emergency vehicles", self.version)
 

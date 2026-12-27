@@ -22,6 +22,12 @@ def words(temp=None, wind=0.0, vis=None, rain=False, snow=False, icy=False, stor
 
 def metar(text):
     """The same words from a METAR, or None if it cannot be read."""
+    r = read(text)
+    return r and r[0]
+
+
+def read(text):
+    """(words, numbers) from a METAR, or None. Numbers: temp, wind, gust in knots, dir, vis in metres, base of the clouds in feet, miles: the airport counts in miles. Only what is in there."""
     text = " ".join(str(text or "").upper().replace("=", " ").split())
     text = re.split(r" (?:RMK|TEMPO|BECMG|NOSIG)\b", text)[0]
     t = re.search(r" (M?\d\d)/(?:M?\d\d|//)?(?= |$)", text)
@@ -37,9 +43,14 @@ def metar(text):
         vis = (int(us.group(2) or 0) + int(us.group(3)) / int(us.group(4) or 1)) * 1609
     elif m:
         vis = int(m.group(1))
+    clouds = [int(x) * 100 for x in re.findall(r" (?:BKN|OVC|VV)(\d{3})", text)]
+    k = 1.94 if w and w.group(3) == "MPS" else 1
+    d = re.search(r" (\d{3})P?\d{2,3}(?:G\d{2,3})?(?:KT|MPS)", text)
+    numbers = {"temp": temp, "wind": round(int(w.group(1)) * k) if w else None, "gust": round(int(w.group(2)) * k) if w and w.group(2) else None, "dir": int(d.group(1)) if d else None,
+               "vis": 10000 if "CAVOK" in text else round(vis) if vis is not None else None, "base": min(clouds) if clouds else None, "miles": bool(us)}
     now = re.findall(r" ([+-]?(?:MI|BC|PR|DR|BL|SH|TS|FZ)*(?:DZ|RA|SN|SG|PL|GR|GS|IC|UP|TS)+)(?= |$)", text)          # not "in the vicinity", not "recently"
     now = " ".join(now)
-    return words(temp, wind, vis, rain="RA" in now, snow="SN" in now or "SG" in now, icy="FZ" in now, storm="TS" in now)
+    return words(temp, wind, vis, rain="RA" in now, snow="SN" in now or "SG" in now, icy="FZ" in now, storm="TS" in now), numbers
 
 
 class Reports:
@@ -47,12 +58,13 @@ class Reports:
 
     def __init__(self):
         self.on, self.got, self.busy = True, {}, False
+        self.numbers = {}                       # airport -> what read() has found, for reports of other crews
 
     def give(self, icao, text):
         """One that came with the flight plan: used until there is a newer one."""
-        w = metar(text)
-        if icao and w is not None and icao not in self.got:
-            self.got[icao] = (0.0, w)
+        r = read(text) if icao and icao not in self.got else None
+        if r:
+            self.got[icao], self.numbers[icao] = (0.0, r[0]), r[1]
 
     def ask(self, icao):
         """The words for an airport, or None as long as nothing is known."""
@@ -68,9 +80,9 @@ class Reports:
     def _fetch(self, icao):
         try:
             with urllib.request.urlopen(urllib.request.Request(URL + icao, headers={"User-Agent": "flight-events-companion"}), timeout=12) as r:
-                w = metar(r.read(4000).decode("ascii", "ignore").strip().split("\n")[0])
+                w = read(r.read(4000).decode("ascii", "ignore").strip().split("\n")[0])
             if w is not None:
-                self.got[icao] = (time.time(), w)
+                self.got[icao], self.numbers[icao] = (time.time(), w[0]), w[1]
         except Exception as ex:
             log.info("no weather report: %s", type(ex).__name__)
         finally:

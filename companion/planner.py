@@ -16,6 +16,7 @@ class Obstacles:
     def __init__(self):
         self.hulls = []         # (origin, heading, Aircraft, reach)
         self.discs = []         # (x, y, radius)
+        self.lanes = []         # runways that it has to stay off
         self.hot = None         # is this point forbidden: in front of the aircraft, in the blast or at an intake of a running engine?
         self.softer = []        # what is still forbidden when there is no way round all of that
         self.nose = 0.0         # metres from the middle of the vehicle to its front, which swings out in a bend
@@ -36,6 +37,9 @@ class Obstacles:
     def hit(self, p, margin=MARGIN):
         for x, y, r in self.discs:
             if (p[0] - x) ** 2 + (p[1] - y) ** 2 < r * r:
+                return True
+        for r in self.lanes:
+            if r.under(p):
                 return True
         return self.hit_hull(p, margin) or bool(self.hot and self.hot(p))
 
@@ -272,7 +276,7 @@ def short_hop(start, h0, goal, want, give, lead, radius, obs, back):
     return None
 
 
-def plan(airport, start, start_hdg, goal, goal_hdg, obs: Obstacles, lead=10.0, radius=8.0, avoid=None, strict=True, runway=None, give=0.0, back=False):
+def plan(airport, start, start_hdg, goal, goal_hdg, obs: Obstacles, lead=10.0, radius=8.0, avoid=None, strict=True, runway=None, give=0.0, back=False, shut=None):
     """Path points from a vehicle's pose to a final pose. `lead` metres before the goal are driven straight in.
 
     The last stretch may enter the safety margin around the aircraft (stairs have to), so only `gate`, the point
@@ -311,7 +315,7 @@ def plan(airport, start, start_hdg, goal, goal_hdg, obs: Obstacles, lead=10.0, r
         grass = 1.5 if obs.open else OFF_ROAD * 0.7
         here = not obs.hulls or geo.dist(obs.hulls[0][0], gate) <= geo.dist(obs.hulls[0][0], start)          # which end the aircraft is at
         for _ in range(3):
-            nodes = airport.route(on, off, blocked, avoid, runway, obs.cuts, close) if on and off else None
+            nodes = airport.route(on, off, blocked, avoid, runway, close and obs.cuts, close, shut) if on and off else None        # in the air there is no aircraft to drive round
             if not nodes:
                 break
             road = [airport.nodes[i] for i in nodes]
@@ -334,7 +338,7 @@ def plan(airport, start, start_hdg, goal, goal_hdg, obs: Obstacles, lead=10.0, r
             pts = direct or reach(start, gate, obs, here)
         if pts is None and obs.hot:     # no way around: then as short as possible through the blast; in front of the aircraft only if nothing else is left
             obs.hot = obs.softer.pop(0) if obs.softer else None
-            return plan(airport, start, start_hdg, goal, goal_hdg, obs, first_lead, radius, avoid, strict, runway, give, back)
+            return plan(airport, start, start_hdg, goal, goal_hdg, obs, first_lead, radius, avoid, strict, runway, give, back, shut)
         if pts is None:
             pts = [start, gate]
         pts = [p for i, p in enumerate(pts) if i == 0 or geo.dist(p, pts[i - 1]) > 0.5]

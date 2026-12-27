@@ -243,14 +243,15 @@ class Search:
     def __init__(self, team, wait, second=False):
         self.t, self.wait, self.obj, self.phase, self.second = team, wait, None, "waiting", second
         c = team.e.craft
-        self.r = max(78.0, c.length * 0.55 + 52) + 36 * second
+        self.r = max(78.0, c.length * 0.55 + 52) + 36 * second + 42 * any(x.phase != "leaving" for t in team.mates(400.0) for x in t.search)       # another one circles close by, around another aircraft: further out, and above it
         self.h = self.r * (0.466 if second else 0.81)       # so that the light, 25 degrees below its own floor, meets the aircraft: the one that circles leans towards it
         self.v, self.bank, self.aim, self.gone, self.b, self.on = self.FAST, 0.0, 0.0, 0.0, 0.0, 0.0
         self.hdg, self.off, self.mid, self.come, self.go_, self.out = 0.0, None, 0.0, 0.0, 0.0, 0.0        # off: since when it wants to go home
 
     @property
     def label(self):
-        return {"waiting": "Getting ready", "coming": "On the way", "circling": "Hovering, light on you" if self.second else "Circling, light on you", "leaving": "Going home"}[self.phase]
+        whom = "it" if self.t.guest else "you"
+        return {"waiting": "Getting ready", "coming": "On the way", "circling": f"Hovering, light on {whom}" if self.second else f"Circling, light on {whom}", "leaving": "Going home"}[self.phase]
 
     def tick(self, dt):
         e = self.t.e
@@ -364,6 +365,8 @@ class Medical:
         self.goal = self.course = self.way = self.home = None       # way, home: how it comes and goes, see Rescue.air_way
         self.come = self.exit = None                        # from which direction, and where to
         self.bank = self.left = 0.0
+        self.town = team.field                              # at an airport: high above the buildings, and down and up only beside the aircraft
+        self.high = 36.0 if self.town else self.HIGH        # and under those with the searchlights, which are 50 m up or more
 
     @property
     def label(self):
@@ -384,7 +387,7 @@ class Medical:
             self.way = Route(t.air_way(self))
             self.left, self.phase = 0.0 if e.config["instant"] else self.way.length, "coming"
             self.hdg = self.course
-            self.obj = Obj(MEDICAL, self.goal, self.hdg, self.h)
+            self.obj = Obj(MEDICAL, self.goal, self.hdg, self.high)
             self.obj.fly = "own"
         o = self.obj
         if self.phase == "coming":
@@ -392,7 +395,7 @@ class Medical:
             self.v = approach(self.v, want, 2.5 * dt)
             self.left = max(0.0, self.left - self.v * dt)
             self.at, self.hdg = self.way.pose(self.way.length - self.left, 30.0)
-            self.h = LOW + (self.HIGH - LOW) * min(1.0, self.left / 170)
+            self.h = LOW + (self.high - LOW) * min(1.0, self.left / (45 if self.town else 170))
             if self.left <= 0.02:
                 self.v, self.hdg, self.at = 0.0, self.course, self.goal
                 self.go("lower", 1)
@@ -425,8 +428,9 @@ class Medical:
                     e.note("The medical helicopter is on its way to the hospital" + (f" with {self.got} injured" if self.got else ""))
         elif self.phase == "leaving":
             self.pct = max(0.0, self.pct - dt * 8)
-            self.v = min(42.0, self.v + 2.2 * dt)
-            self.h = min(70.0, self.h + 2.0 * dt)
+            up = self.town and self.h < self.high - 1
+            self.v = min(42.0, self.v + 2.2 * dt) if not up else 0.0
+            self.h = min(self.high if self.town and (self.left or 0.0) < 260 else 70.0, self.h + (4.0 if up else 2.0) * dt)
             if self.home is None:                       # its own way out, from wherever it is
                 self.home, self.left = Route(t.air_way(self, True)), 0.0
             self.left += self.v * dt
@@ -489,6 +493,11 @@ class Medical:
         self.phase, self.load = "leaving", self.load if self.phase == "raise" else 0
 
 
+# At an airport nobody but them calls in a helicopter: (what they are called, their vehicles, what they say on the radio)
+CALLERS = {"search": ("Fire chief", ("command", "crash", "engine"), ("I need a helicopter with a searchlight over the aircraft. We can't see behind the tail from down here.", "Send me a helicopter with a good lamp, please. I'd like to be sure that nobody's left out there.")),
+           "medical": ("Paramedic", ("ambulance",), ("I've got people here who can't wait for the road. I need a helicopter, please.", "We need to fly somebody out. There's room for the cable beside the aircraft, and I'll wave."))}
+
+
 class Rescue:
     wide, reach = WIDE, REACH
 
@@ -503,10 +512,35 @@ class Rescue:
         self.called = False                 # for this evacuation, by itself
         self.text = ""
         self.exits = []                     # the directions in which helicopters have left
+        self.asked, self.radio = None, 0.0  # at an airport: which helicopters the pilot has asked for, and seconds until somebody has called them in
 
     @property
     def on(self):
         return bool(self.boats or self.search or self.medical)
+
+    @property
+    def guest(self):
+        """These are for another aircraft, not for the pilot's own, see others.py."""
+        return hasattr(self.e, "main")
+
+    def mates(self, near=None):
+        """Those of the other aircraft that are looked after, all of them or only close by."""
+        return [f.rescue for f in self.e.fellows if near is None or geo.dist(f.pos, self.e.pos) < near]
+
+    def left(self, k):
+        """How many helicopters of that sort are free for this aircraft: all aircraft share what there is for one."""
+        away = lambda x: x.phase == "leaving" or getattr(x, "off", None) is not None
+        return max(0, PAIR - sum(max(sum(not away(x) for x in getattr(t, k)), (t.asked or {}).get(k, 0)) for t in self.mates()))
+
+    @property
+    def field(self):
+        """An evacuation at an airport: helicopters come if the pilot calls them, never by themselves."""
+        e = self.e
+        return bool(e.ac and e.ac["ground"] and e.airport and not e.wild and not e.afloat and e.evac.on and not e.evac.packing)
+
+    @property
+    def may(self):
+        return self.e.afloat or self.e.wild or self.field
 
     # ------------------------------------------------ orders
     def usual(self):
@@ -521,8 +555,10 @@ class Rescue:
     def call(self, q=None, event=None):
         """q: boats, search, medical: how many of each, or yes and no; what is not said comes as usual. More can be called, those who are here stay."""
         e, q = self.e, q or {}
-        if not e.ac or not e.afloat and not e.wild:
-            e.note("Boats and helicopters come when you are on the water or on land away from an airport", "warn")
+        if self.field and "by" not in q:
+            return self.ask(q)
+        if not e.ac or not self.may:
+            e.note("Helicopters come during its evacuation" if self.guest else "Boats and helicopters come when you are on the water or away from an airport, helicopters also during an evacuation at an airport", "warn")
             return False
 
         def many(k, most, usual):
@@ -539,21 +575,65 @@ class Rescue:
             if n > len(have):
                 new.append(f"{n - len(have)} rescue boats" if n - len(have) > 1 else "a rescue boat")
         here = [x for x in self.search if x.phase != "leaving" and x.off is None]
-        more = many("search", PAIR, self.pair()) - len(here)
+        more = min(many("search", PAIR, self.pair()), self.left("search")) - len(here)
         for k in range(more):
             self.search.append(Search(self, 4.0 + 16.0 * k, any(not x.second for x in here)))
             here.append(self.search[-1])
         if more > 0:
             new.append("two helicopters with searchlights" if more > 1 else "a helicopter with a searchlight")
-        more = 0 if e.afloat else many("medical", PAIR, self.pair()) - sum(x.phase != "leaving" for x in self.medical)
+        more = 0 if e.afloat else min(many("medical", PAIR, self.pair()), self.left("medical")) - sum(x.phase != "leaving" for x in self.medical)
         for k in range(more):
-            self.medical.append(Medical(self, 22.0 + 14.0 * k))
+            self.medical.append(Medical(self, 22.0 + (42.0 if self.field else 14.0) * k))
             self.medical_people(self.medical[-1])
         if more > 0:
             new.append("two medical helicopters" if more > 1 else "a medical helicopter")
         dry = bool(q.get("medical")) and e.afloat               # asked for, but it cannot help there
         e.note((("On the way: " + ", ".join(new)) if new else "" if dry else "They are all there already") + (". " if new and dry else "") + "Medical helicopters only come on land: on the water the boats take the injured aboard" * dry, "warn" if dry else "info")
         return bool(new)
+
+    def caller(self, what):
+        """Who calls in helicopters of this kind: the fire chief those with the light, a paramedic the medical ones. If that one is not coming at all: the other one.
+        None: nobody is there yet."""
+        team = [u for u in self.e.fleet if not u.scene]
+        there = lambda k: any(u.kind in CALLERS[k][1] and not u.hidden and not u.moving for u in team)
+        if there(what) or any(u.kind in CALLERS[what][1] for u in team):
+            return CALLERS[what] if there(what) else None
+        return next((CALLERS[k] for k in CALLERS if there(k)), None)
+
+    def ask(self, q):
+        """The pilot would like helicopters. Somebody on the ground has to call them in."""
+        e = self.e
+        n = {k: max(0, min(PAIR, int(q[k]))) if isinstance(q.get(k), (int, float)) and not isinstance(q[k], bool) else 0 if q.get(k) is False else self.pair() for k in CALLERS}
+        here = {k: sum(x.phase != "leaving" and getattr(x, "off", None) is None for x in getattr(self, k)) for k in n}
+        n, wish = {k: min(v, self.left(k)) for k, v in n.items() if min(v, self.left(k)) > here[k]}, [k for k, v in n.items() if v > here[k]]
+        if not n:
+            e.note("The other helicopters are busy at another aircraft: send them home there first" if wish else "They are all there already", "warn" if wish else "info")
+            return False
+        soon = e.config["rescue"] and not self.called         # more help sets out by itself a few seconds after an evacuation began
+        if not soon and not any(u.kind in kinds and not u.scene for u in e.fleet for _, kinds, _ in CALLERS.values()):
+            e.note("Call fire trucks or an ambulance first: the fire chief or a paramedic at the aircraft calls in the helicopters", "warn")
+            return False
+        self.asked, self.radio = n, e.rng.uniform(4.0, 8.0)
+        if not any(self.caller(k) for k in n):
+            e.note("The fire chief or a paramedic calls them in as soon as they are at the aircraft")
+        return True
+
+    def call_in(self, dt):
+        """Whoever is there takes the radio."""
+        if not self.field:
+            self.asked = None
+            return
+        ready = {k: n for k, n in self.asked.items() if self.caller(k)}
+        if not ready:
+            return
+        self.radio -= dt
+        if self.radio > 0:
+            return
+        self.asked = {k: n for k, n in self.asked.items() if k not in ready} or None
+        self.radio = 5.0
+        for who, k in {self.caller(k)[0]: k for k in ready}.items():
+            self.e.note(f"{who} on the radio: {self.e.rng.choice(CALLERS[k][2])}")
+        self.call({**{k: False for k in CALLERS}, **ready, "by": True})
 
     def send_home(self, who, i=None):
         """One of them: "search", "medical" (number i, else the last one), "boat" (number i, else the one with the least to do) or "boats"."""
@@ -577,6 +657,7 @@ class Rescue:
 
     def home(self):
         """Everybody goes back."""
+        self.asked = None
         for i, b in enumerate(sorted(self.boats, key=lambda b: -abs(b.at[0]))):
             b.leave(11.0 * i)
         for x in [*self.search, *self.medical]:
@@ -596,11 +677,13 @@ class Rescue:
     def tick(self, dt):
         e = self.e
         self.by_itself()
+        if self.asked:
+            self.call_in(dt)
         if not self.on:
             return
-        if not e.afloat and not e.wild or e.gs > (FAST if e.afloat else 3):         # on the water it always drifts a little
+        if not self.may or e.gs > (FAST if e.afloat else 3):         # on the water it always drifts a little
             self.over = (self.over or 0.0) + dt
-            if self.over > 6:                       # it flies again, or drives away
+            if self.over > 6:                       # it flies again, or drives away, or the evacuation is over
                 self.home()
         else:
             self.over = None
@@ -630,6 +713,8 @@ class Rescue:
             self.called = True
             if not e.afloat and not e.wild:
                 self.more_vehicles()
+                if e.ac.get("night") and not e.at_stand() and not self.search:           # in the dark, out on a taxiway or runway: the fire chief wants light, without being asked
+                    self.asked, self.radio = {"search": 1, **(self.asked or {})}, e.rng.uniform(4.0, 8.0)
                 return
             self.call({}, ev.event)
             if e.wild and not (e.around and (e.mission or {}).get("mine")):         # whoever the pilot chose is enough
@@ -673,7 +758,7 @@ class Rescue:
             self.home()
         elif not e.afloat:
             for x in self.search:
-                if x.phase == "circling" and x.on > (90 if not self.medical else 600) + 20 * x.second:
+                if x.phase == "circling" and x.on > (90 if not self.medical and not self.field else 600) + 20 * x.second:
                     x.leave()
 
     # ------------------------------------------------ people on the water
@@ -972,6 +1057,7 @@ class Rescue:
         used += [(m.come, 0.5)] if out and m.come is not None else []
         at, h = (m.at, m.hdg) if out else (m.goal, m.course)
         best = None
+        gate = self.field and e.at_stand()                  # the terminal is somewhere in front of the nose
         for a in range(0, 360, 10):
             to = a + e.rng.uniform(-4, 4)
             turns = abs(geo.turn(h if out else h + 180, to))            # how much of a curve that is
@@ -980,7 +1066,7 @@ class Rescue:
             joint = geo.step(at, h, 150 if out else -250)
             pts = geo.fillet([at, joint, geo.step(joint, to, 1700 if out else 1100)], 130.0 if out else 150.0)
             over = sum(c.within(e.l(p), 16) for p in Route(pts, 15.0).pts[2:40])
-            cost = 200 * over + turns * 0.12 + sum(k * max(0.0, 75 - abs(geo.turn(to, d))) for d, k in used) + 100 * (out and self.apart(to) < 25) + e.rng.uniform(0, 12)
+            cost = 200 * over + 150 * bool(gate and abs(geo.turn(e.hdg, to)) < 95) + turns * 0.12 + sum(k * max(0.0, 75 - abs(geo.turn(to, d))) for d, k in used) + 100 * (out and self.apart(to) < 25) + e.rng.uniform(0, 12)
             if best is None or cost < best[0]:
                 best = (cost, to % 360, pts)
         if out:
@@ -990,20 +1076,32 @@ class Rescue:
         m.come = best[1]
         return best[2][::-1]
 
+    def parked(self):
+        """Other aircraft at the airport: (where, how far a hovering helicopter has to stay away)."""
+        e, room = self.e, lambda span: max(24.0, (span or 36.0) * 0.6 + 12.0)
+        m = e.main if self.guest else e                         # for another aircraft the pilot's own one is one of the others
+        if not m.others or not e.frame:
+            return []
+        out = [(e.frame.xy(q["lat"], q["lon"]), room(q.get("span"))) for no, q in m.others.rows.items() if q.get("lat") is not None and not (self.guest and no == e.no)]
+        return out + ([(m.pos, room(m.craft.span))] if self.guest and m.ac and m.ac["ground"] else [])
+
     # ------------------------------------------------ the medical helicopter
     def medical_people(self, m):
         """Chooses where helicopter m hovers, and its heading: against the wind if the way there is free. The injured lie between it and the aircraft."""
         e, c, ev = self.e, self.e.craft, self.e.evac
-        others = [x for x in self.medical if x is not m and x.goal]
+        others = [x for t in (self, *self.mates()) for x in t.medical if x is not m and x.goal]
         apart = lambda p, h: all(geo.dist(geo.step(p, h, k), x.goal) > 27 and geo.dist(p, geo.step(x.goal, x.course, k)) > 27 for x in others for k in range(-180, 181, 9))        # out of each other's way
         wind, best = (e.wind_to + 180) % 360 if (e.ac.get("wind") or (0, 0))[1] > 3 else e.hdg, None
         cars = [u.goal if u.moving and u.goal else u.pos for u in e.units if not u.hidden]
         folk = [g["at"] for g in ev.spots.values()]
         slides = [e.w(x.f, x.side * x.reach) for x in ev.exits]
+        gate, parked = self.field and e.at_stand(), self.parked() if self.field else []
         for a in range(0, 360, 15):
             for d in range(int(c.width), int(c.length / 2 + 60), 5):
                 p = geo.step(e.pos, a, d)
                 gap = c.clearance(e.l(p))
+                if gate and e.l(p)[0] > c.nose - 14 or any(geo.dist(p, q) < room for q, room in parked):
+                    continue
                 if not 26 <= gap <= 50 or any(geo.dist(p, q) < 17 for q in cars) or any(geo.dist(p, q) < 24 for q in folk + slides):
                     continue
                 to = geo.heading(p, e.pos)
@@ -1050,4 +1148,4 @@ class Rescue:
         n = self.waiting() if self.boats else 0
         row = lambda x: {"label": x.label, "leaving": x.phase == "leaving" or bool(getattr(x, "away", False)) or getattr(x, "off", None) is not None, **ll(x)}
         return {"boats": [row(b) for b in self.boats], "search": [row(x) for x in self.search], "medical": [row(x) for x in self.medical], "pair": self.pair() if e.craft else 1,
-                "saved": self.saved, "left": n, "usual": self.usual() if e.craft else MOST, "hurt": sum(len(x.hurt) for x in self.medical)}
+                "asked": bool(self.asked), "saved": self.saved, "left": n, "usual": self.usual() if e.craft else MOST, "hurt": sum(len(x.hurt) for x in self.medical)}

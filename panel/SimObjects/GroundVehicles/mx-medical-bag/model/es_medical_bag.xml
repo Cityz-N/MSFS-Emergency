@@ -5,5 +5,6 @@
 	</LODS>
 	<Behaviors>
 		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_OPEN_KIT_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_OPEN_KIT</ANIM_NAME><ANIM_LENGTH>30</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 30 *</ANIM_CODE></UseTemplate></Component>
 	</Behaviors>
 </ModelInfo>

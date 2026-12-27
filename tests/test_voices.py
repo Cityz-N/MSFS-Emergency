@@ -48,7 +48,7 @@ d.plan = {"origin": "KJFK", "dest": "OMDB", "alt": "LEMD", "callsign": "UAE2A", 
 n = 0
 for x in d.all:
     for lang in (voices.US, voices.GB):
-        for s in voices.sentences(d.fill(x["text"], {**d.words(), "what": x["title"]})):
+        for s in voices.sentences(d.fill(x["text"], {**d.words(), **d.numbers(x), "what": x["title"]})):
             n += bool(book.one(s, lang))
 check(n > 3500 and not book.unknown, f"every story can be spoken: {n} sentences, unknown words: {sorted(book.unknown)[:8]}")
 long = max(len(p) for v in book.say.values() for p in v.values())
@@ -56,7 +56,7 @@ check(long < 500, f"no sentence is too long for the voice ({long})")
 runs, most, fast, odd = 0, 0, 0.0, 0
 for x in d.all:
     for who in ("First officer", "Fire chief", "Purser", "Dispatch"):
-        text = d.fill(x["text"], {**d.words(), "what": x["title"]})
+        text = d.fill(x["text"], {**d.words(), **d.numbers(x), "what": x["title"]})
         lang = voices.ROLES[who][1]
         parts = [(book.one(s, lang), s.endswith("!") and x["sev"] > 1) for s in voices.sentences(text)]
         say = voices.breath(parts, *voices.manner(who, x["sev"]), text)

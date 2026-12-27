@@ -10,6 +10,7 @@ import logging
 import math
 
 import geo
+from airport import PARKING, PATH, RUNWAY, TAXI
 
 log = logging.getLogger("tug")
 KT = 0.514444
@@ -34,11 +35,18 @@ def slower(kt):
     return max(10, kt - 5) if kt > 10 else max(0, kt - 1)
 
 
+WAYS = {TAXI: 1.0, PATH: 1.0, PARKING: 2.0, RUNWAY: 4.0}            # what an aircraft is towed along, and how much rather not
+FARTHEST = 3000.0               # metres: further than that nobody tows an aircraft back
+HOLD = 60.0                     # metres from the edge of a runway to the nose of an aircraft at the holding point
+NEAR = 170.0                    # metres that a tug drives to the aircraft: it waits somewhere on the apron
+
+
 class Tug:
     def __init__(self, engine):
         self.e, self.u = engine, None
         self.sign = 1.0                 # which way round the simulator turns, found out by looking
         self.how = BIG                  # which of the two it is
+        self.back_home, self.move = False, (0.0, 0.0, 0.0)          # it has just brought the aircraft back, for the stories; how it moves on the way there
         self.broken = False             # the aircraft's track: it was pushed back, nobody can follow that
         self.reset()
 
@@ -53,6 +61,12 @@ class Tug:
         self.side, self.place, self.there, self.s, self.off, self.t = 1, None, False, 0.0, None, 0.0
         self.why, self.asked, self.waited, self.lost, self.stuck, self.seen, self.goal, self.last, self.ending = "", -9.0, 0.0, 0.0, 0.0, 0.0, None, None, False
         self.tries, self.far = 0, 0.0               # far: metres it has moved the aircraft
+        self.failed = False                         # it has broken down, see tugfire.py
+        self.held = False                           # told to wait on its way
+        self.cleared, self.lines = set(), None      # runways that it may cross; those on its way, see crossings()
+        self.nodes, self.chosen, self.resume = None, None, None         # the taxiways it follows; the stand that was picked; where it was going when the pilot took over
+        self.long, self.to, self.free, self.looked = False, None, None, -9.0       # along the taxiways; where to; a free stand, and when that was looked for
+        self.homing, self.track = False, None       # it brings the aircraft back to where it stood: [(metres, place, heading)], see home()
 
     # ------------------------------------------------ for the others
     @property
@@ -82,11 +96,327 @@ class Tug:
         """Degrees per second."""
         return math.degrees(v * math.sin(math.radians(angle)) / self.base()[1])
 
+    def known_way(self):
+        """The short way: exactly as it was pushed here."""
+        b = self.e.berth
+        return bool(b and (not self.chosen or self.chosen == b["name"]) and b["long"] < 1e8 and geo.dist(b["pos"], self.e.pos) > 4.0)
+
+    def gate(self):
+        """(name, where, heading): where it stood before, however far away by now; else the nearest free stand that it fits on. None: it stands on one."""
+        e, b = self.e, self.e.berth
+        if self.chosen:
+            s = e.airport and e.airport.stand(self.chosen)
+            return (s.name, s.pos, s.heading) if s else None
+        real = b and not b["name"].startswith("where")         # not a stand: only where it happened to stop with its engines off
+        if b and (real or geo.dist(b["pos"], e.pos) > 4.0):
+            return (b["name"], b["pos"], b["hdg"]) if 4.0 < geo.dist(b["pos"], e.pos) < FARTHEST else None
+        if not e.airport or not e.ac or not e.ac["ground"] or e.at_stand() or e.wild or e.afloat:
+            return None
+        if e.clock > self.looked + 3.0:
+            import strangers
+            self.looked, taken, half = e.clock, list(strangers.real(e)), e.craft.span / 2
+            fits = [s for s in e.airport.stands if s.type in (3, 4, 5, 6, 7, 8, 9, 10) and s.radius > half * 0.85 and geo.dist(s.pos, e.pos) < FARTHEST and not any(geo.dist(s.pos, p) < r + half for p, r in taken)]
+            s = min(fits, key=lambda s: geo.dist(s.pos, e.pos) + (0 if s.type > 7 else 400), default=None)
+            self.free = s and (s.name, s.pos, s.heading)
+        return self.free
+
+    def home(self):
+        """Where the tug can take the aircraft: the name of that place, or None."""
+        g = self.gate()
+        return g[0] if g else None
+
+    def nosed_in(self):
+        """It stands on a stand, or has not been pushed far enough from one: nothing but the building is ahead of it."""
+        e = self.e
+        if not e.airport or not e.ac or not e.ac["ground"]:
+            return False
+        for s in e.airport.stands:
+            if s.type in range(2, 11) and geo.dist(s.pos, e.pos) < 60.0 and abs(geo.turn(s.heading, e.hdg)) < 45:
+                f, r = geo.to_local(e.pos, e.hdg, s.pos)
+                if f > -15.0 and abs(r) < 15.0:
+                    return True
+        return False
+
+    def go_home(self, to=None):
+        if to:
+            self.chosen = to
+        if not self.home():
+            self.e.note("There is no stand near here that the tug could take you to", "warn")
+            return False
+        if not self.known_way() and self.nosed_in():
+            self.e.note("Push back from the stand first: with the arrows, straight back until the way ahead is free. Then it can drive by itself", "warn")
+            return False
+        if not self.known_way() and not self.plan():
+            self.e.note(f"The tug finds no way to {self.home()} from here", "warn")
+            return False
+        chosen = self.chosen
+        if not self.u and not self.order("call"):
+            return False
+        self.chosen = chosen                        # a new tug starts with nothing in mind
+        self.homing, self.track, self.want, self.to = True, None, 0, self.gate()
+        self.resume, self.held = None, False
+        if self.on:
+            self.e.note(f"The tug brings you to {self.home()}" + (". Release the parking brake" if self.e.ac["brake"] else ""))
+        return True
+
+    def towing(self, starts, goals, sharp=125, shut=None):
+        """The best way for an aircraft from [(cost, node, node before it)] to one of these nodes: never on the roads of the vehicles, never round on the spot, no runway if it can be avoided, and past parked aircraft. [node, ...] or None."""
+        import heapq
+        import strangers
+        e, ap = self.e, self.e.airport
+        half, taken, shut = e.craft.span / 2, [(p, r) for p, r in strangers.real(e) if geo.dist(p, e.pos) > 25.0], {}
+
+        def closed(n):
+            if n not in shut:
+                shut[n] = any(geo.dist(ap.nodes[n], p) < r + half * 0.8 for p, r in taken)
+            return shut[n]
+        best, prev, heap = {}, {}, []
+        for c, n, p in starts:
+            best[n, p] = c
+            heapq.heappush(heap, (c, n, p))
+        while heap:
+            c, n, p = heapq.heappop(heap)
+            if c > best.get((n, p), 1e18):
+                continue
+            if n in goals:
+                out, k = [], (n, p)
+                while k:
+                    out.append(k[0])
+                    k = prev.get(k)
+                return out[::-1]
+            for v, d, kind, _ in ap.adj[n]:
+                if kind not in WAYS or v == p or shut and (n, v) in shut or closed(v) and v not in goals:
+                    continue
+                bend = abs(geo.turn(geo.heading(ap.nodes[p], ap.nodes[n]), geo.heading(ap.nodes[n], ap.nodes[v]))) if p is not None and d > 1.5 and geo.dist(ap.nodes[p], ap.nodes[n]) > 1.5 else 0.0       # points on top of each other have no direction
+                if bend > sharp:
+                    continue
+                q = c + d * WAYS[kind] + bend * 0.5 + (300.0 if ap.on_runway(ap.nodes[v], 5) else 0.0)
+                if q < best.get((v, n), 1e18):
+                    best[v, n], prev[v, n] = q, (n, p)
+                    heapq.heappush(heap, (q, v, n))
+        return None
+
+    def plan(self, way=None):
+        """A way along the taxiways, nose first: [(metres, where, heading)]. The nose wheel is on it, the main wheels follow as they do behind a tug. way: these nodes and no others."""
+        e, (_, goal, face) = self.e, self.gate()
+        ap, (main, base) = e.airport, self.base()
+        nose = main + base
+        front, line = geo.step(goal, face, nose), geo.step(geo.step(goal, face, nose), face, -55.0)
+        here, first = geo.step(e.pos, e.hdg, nose), geo.step(e.pos, e.hdg, nose + 16.0)
+        taxi = lambda q, r: [(d, n) for d, n in ap.near(q, r) if any(k in WAYS for _, _, k, _ in ap.adj[n])]
+        known = bool(way)
+        if not way:
+            ends = taxi(line, 60.0) or taxi(line, 200.0)
+            starts = []
+            for d, n in taxi(first, 90.0) or taxi(first, 300.0):
+                off = abs(geo.turn(e.hdg, geo.heading(here, ap.nodes[n])))
+                starts.append((2.0 * d + off * (1.0 if off < 100 else 3.0), n, None))
+            goals = {n for _, n in ends[:4]}
+            for shut in (ap.lanes(), None):                 # over a runway only where there is no other way, and so with a tight corner
+                for sharp in (125, 170):
+                    way = way or self.towing(starts, goals, sharp, shut)
+            if not way:
+                return None
+        self.nodes = way
+        pts = [ap.nodes[n] for n in way]
+        while len(pts) > 1 and geo.dist(pts[-1], goal) < 60.0:             # the last straight piece is the one of the stand
+            pts.pop()
+        while len(pts) > 1 and (geo.dist(pts[0], first) < 25.0 or known and geo.to_local(here, e.hdg, pts[0])[0] < 12.0):
+            pts.pop(0)
+        turn = geo.turn(e.hdg, geo.heading(first, pts[0]))
+        if abs(turn) > 115:                         # behind: round in a wide bow
+            side = e.hdg + math.copysign(90, turn)
+            pts.insert(0, geo.step(geo.step(first, e.hdg, 14.0), side, 34.0))
+        import strangers
+        path = strangers.smooth([here, first, *pts, line, front], 22.0)
+        rows, m, s, was = [(0.0, e.pos, e.hdg)], geo.step(e.pos, e.hdg, main), 0.0, e.pos
+        for q in path.pts[1:]:
+            h = geo.heading(m, q)
+            m = geo.step(q, h, -base)
+            p = geo.step(m, h, -main)
+            s += geo.dist(p, was)
+            rows.append((s, p, h))
+            was = p
+        whole = rows[-1][0]
+        for k, (a, p, h) in enumerate(rows):            # and at the end exactly as it stood
+            f = max(0.0, 1.0 - (whole - a) / 25.0)
+            if f:
+                end = geo.step(goal, face, a - whole)
+                rows[k] = (a, geo.lerp(p, end, f), h + geo.turn(h, face) * f)
+        return rows
+
+    def next_turn(self, side):
+        """The arrows while it drives by itself: the first taxiway to that side, and from there a new way to the gate (user, 2026-12-26). side: -1 left, 1 right, 0 straight on where it would have turned."""
+        e, ap, way, word = self.e, self.e.airport, self.nodes or [], "to the right" if side > 0 else "to the left" if side else "straight on"
+        if not self.long or not self.track or len(way) < 2:
+            if self.track:
+                e.note("It takes you back exactly the way you were pushed")
+            return False
+        nose = geo.step(e.pos, e.hdg, sum(self.base()))
+        k = min(range(len(way)), key=lambda q: geo.dist(ap.nodes[way[q]], nose))
+        for n in range(max(1, k), len(way) - 1):
+            p, q = ap.nodes[way[n - 1]], ap.nodes[way[n]]
+            h = geo.heading(p, q)
+            if geo.to_local(nose, e.hdg, q)[0] < 12.0 and geo.dist(nose, q) < 60.0:         # too late for that one
+                continue
+            out = [(geo.turn(h, geo.heading(q, ap.nodes[v])), v) for v, d, kind, _ in ap.adj[way[n]] if kind in WAYS and v != way[n - 1] and d > 3.0]
+            if side:
+                out = [(side * a, v) for a, v in out if 28.0 < side * a < 125.0]
+            elif abs(geo.turn(h, geo.heading(q, ap.nodes[way[n + 1]]))) < 28.0:         # it goes straight on there anyway
+                continue
+            else:
+                out = [(abs(a), v) for a, v in out if abs(a) < 28.0]
+            if not out:
+                continue
+            v = min(out)[1]
+            if v == way[n + 1]:
+                e.note(f"The next turn {word} is already on its way")
+                return True
+            rest = self.towing([(0.0, v, way[n])], {way[-1]}, shut=ap.lanes()) or self.towing([(0.0, v, way[n])], {way[-1]})
+            if not rest:
+                continue
+            old, track, self.track = self.nodes, self.track, self.plan([*way[max(0, k):n + 1], *rest])
+            if not self.track:
+                self.nodes, self.track = old, track
+                return False
+            self.s = 0.0
+            e.note(f"The tug takes the next one {word}" if side else "The tug goes straight on at the next turn")
+            return True
+        e.note(f"There is no other way {word} before {self.to[0]}", "warn")
+        return False
+
+    def crossings(self):
+        """Runways on the way: [(metres where the aircraft waits, where its nose is over the runway, where its tail has left it, name)]"""
+        e, ap, out = self.e, self.e.airport, []
+        c = e.craft
+        for r in ap.strips() if ap else []:
+            into = None
+            for k, (s, p, h) in enumerate(self.track):
+                on = any(r.under(geo.step(p, h, f)) for f in (c.nose, 0.0, c.tail))
+                if on and into is None:
+                    j = k
+                    while j > 0 and r.under(geo.step(self.track[j][1], self.track[j][2], c.nose), HOLD):         # back to the holding point
+                        j -= 1
+                    into = self.track[j][0], s
+                elif not on and into:
+                    out.append((*into, s, ap.strip_name(r)))
+                    into = None
+            if into:
+                out.append((*into, self.track[-1][0], ap.strip_name(r)))
+        return sorted(out)
+
+    def stop_line(self):
+        """Metres along the way to where it has to wait for the pilot's word, or None."""
+        if self.lines is None or self.lines[0] is not self.track:
+            self.lines = self.track, self.crossings()
+        ask = None
+        for hold, into, out, name in self.lines[1]:
+            if self.s >= out:
+                self.cleared.discard(name)
+            elif self.s < into and into > 0.0 and name not in self.cleared:
+                ask = hold, name
+                break
+        u = self.u
+        if ask and ask[0] - self.s < 150.0:                 # a little earlier: then it need not even stop
+            if not u.asks or u.asks["runway"] != ask[1]:
+                u.asks = {"runway": ask[1], "held": None, "at": self.e.clock, "tug": True}
+                self.e.note(f"The tug has to cross runway {ask[1]} with you. Allow it, or it waits at the holding point", "warn")
+        else:
+            u.asks = None
+        return ask and ask[0]
+
+    def road(self):
+        """The way that is still ahead, for the map: [(x, y), ...]"""
+        if not self.homing or not self.track:
+            return None
+        left = [p for s, p, _ in self.track if s >= self.s]
+        return [(round(p[0]), round(p[1])) for p in [*left[::9], left[-1]]] if left else None
+
+    def choices(self):
+        """Stands to be taken to, the nearest first: [[name, metres], ...]"""
+        import strangers
+        e = self.e
+        if not e.airport or not e.ac or not e.ac["ground"] or e.wild:
+            return []
+        taken, half, here = list(strangers.real(e)), e.craft.span / 2, e.at_stand()
+        l = [(geo.dist(s.pos, e.pos), s) for s in e.airport.stands if s.type in range(2, 11) and s.radius > half * 0.85 and s is not here and not any(geo.dist(s.pos, p) < r + half for p, r in taken)]
+        return [[s.name, round(d)] for d, s in sorted(l, key=lambda x: x[0]) if d < FARTHEST][:90]
+
+    def follow_track(self, dt):
+        """One picture on the way back: every place and every heading of the way out, in the opposite order."""
+        e = self.e
+        if self.track is None and not self.known_way():
+            self.track, self.s, self.long = self.plan(), 0.0, True
+            if not self.track:
+                self.homing, self.track = False, None
+                e.note("The tug finds no way from here", "warn")
+                return self.carry()
+        if self.track is None:
+            self.long = False
+            rows, s = [], 0.0
+            way = [*e.berth["way"], (e.pos, e.hdg)][::-1]
+            for i, (p, h) in enumerate(way):
+                s += geo.dist(p, way[i - 1][0]) if i else 0.0
+                rows.append((s, p, h))
+            self.track, self.s = rows, 0.0
+        whole, brake = self.track[-1][0], bool(e.ac["brake"])
+        if brake:
+            self.v = 0.0
+            self.why = ""
+        elif e.clock > self.asked + 0.5:
+            self.asked, self.why = e.clock, (self.in_way() or "") if abs(self.v) < 0.2 or self.long else ""
+        most = 1.7
+        if self.long:                               # as slow as the turn is sharp: never more than 6 degrees a second
+            near = [q for q in self.track if self.s - 1.5 <= q[0] <= self.s + 7.0]
+            sharp = max((abs(geo.turn(q[2], w[2])) / max(0.05, w[0] - q[0]) for q, w in zip(near, near[1:])), default=0.0)
+            most = max(0.12, min(4.5 if whole - self.s > 60 else 1.7, 6.0 / max(0.1, sharp)))
+        line = self.stop_line()
+        if line is not None:
+            most = min(most, math.sqrt(0.8 * max(0.0, line - self.s)))
+        want = 0.0 if brake or self.why or self.held else min(most, math.sqrt(0.7 * max(0.0, whole - self.s)) + 0.05)
+        self.kt = 3 if whole - self.s > 0.05 and not self.held else 0
+        self.v += max((-1.6 if self.long else -0.7) * dt, min(0.4 * dt, want - self.v))
+        self.s = min(whole, self.s + self.v * dt)
+        self.far += self.v * dt
+        i = next((k for k, q in enumerate(self.track) if q[0] >= self.s and k), len(self.track) - 1)
+        (a, p, h), (b, q, g) = self.track[i - 1], self.track[i]
+        k = (self.s - a) / (b - a) if b > a else 1.0
+        at, hdg = geo.lerp(p, q, k), h + geo.turn(h, g) * k
+        rate = geo.turn(h, g) / max(0.05, b - a) * self.v
+        f, r = geo.to_local((0.0, 0.0), e.hdg, ((q[0] - p[0]) / max(0.05, b - a) * self.v, (q[1] - p[1]) / max(0.05, b - a) * self.v))
+        ef, er = geo.to_local(e.pos, e.hdg, at)
+        free = not brake and not self.why
+        self.move = (f + max(-0.4, min(0.4, 0.8 * ef)), r + max(-0.3, min(0.3, 0.8 * er)), rate + max(-3.0, min(3.0, 0.9 * geo.turn(e.hdg, hdg)))) if free else (0.0, 0.0, 0.0)
+        self.angle = max(-60.0, min(60.0, math.degrees(math.atan2(math.radians(rate) * self.base()[1], max(0.3, abs(self.v))))))
+        self.carry()
+        self.u.label = "Waits for the parking brake to be released" if brake else self.why or (f"Stopped on the way to {self.to[0]}" if self.held else f"Holding short of {self.u.asks['runway']}" if self.u.asks and self.v < 0.1 else f"Bringing you to {self.to[0]}")
+        if whole - self.s < 0.05 and ef * ef + er * er < 0.02 or self.s >= whole and self.v < 0.02:
+            self.t += dt
+            if self.t > 1.5:
+                self.homing, self.track, self.kt, self.v, self.t, self.back_home = False, None, 0, 0.0, 0.0, True
+                self.goal = e.hdg
+                e.note(f"Back at {self.to[0]}. Set the parking brake, then the tug lets go")
+                e.berth = {"pos": self.to[1], "hdg": self.to[2], "name": self.to[0], "way": [(self.to[1], self.to[2])], "long": 0.0}
+                self.ending, self.resume = True, None
+        else:
+            self.t = 0.0
+
+    def fail(self):
+        """It breaks down with the aircraft on its hook: nothing moves any more."""
+        if self.u:
+            self.failed, self.homing, self.track, self.kt, self.want, self.v = True, False, None, 0, 0, 0.0
+            self.u.label = "Broken down"
+
     def push(self):
         """How the aircraft has to move now: metres per second ahead and to the right, degrees per second to the right. None: that is not ours."""
         a = self.e.ac
         if not self.on or not a or not a["ground"] or a["brake"]:
             return None
+        if self.failed:
+            return 0.0, 0.0, 0.0
+        if self.homing and self.track:
+            f, r, rate = self.move
+            return f, r, rate * self.sign
         rate = self.turning(self.v, self.angle)
         fix = 0.8 * geo.turn(self.e.hdg, self.goal) if self.goal is not None and abs(self.v) > 0.05 else 0.0
         return self.v * math.cos(math.radians(self.angle)), -self.base()[0] * math.radians(rate), (rate + fix) * self.sign
@@ -111,6 +441,8 @@ class Tug:
             return "Only on the ground, at an airport"
         if e.wild:
             return "There is no tug out here, away from an airport"
+        if "DEPARTURE" in e.service_status and not e.gsx_paused:
+            return "GSX is handling departure. Complete its pushback before calling this tug"
         if not e.stopped:
             return "Stop the aircraft first"
         if e.craft.nose_gear is None:
@@ -124,9 +456,16 @@ class Tug:
             return "People are still around the aircraft: buses fetch them, or end the evacuation in the PAX tab"
         return None
 
-    def order(self, do, hold=False):
+    def order(self, do, hold=False, to=None):
         """call, away, forward, back, left, right, straight, stop. hold: the button is held down, which never turns the direction round."""
         e = self.e
+        if self.failed and do not in ("call", "home"):
+            e.note("The tug has broken down: it does not move any more", "warn")
+            return False
+        if do in ("call", "home") and (self.failed or e.tugfire.phase):              # another one: the broken one has been pulled away by then
+            e.tugfire.make_way()
+            if self.failed:
+                self.reset()
         if do == "call":
             why = "The tug is here already" if self.u else self.refused()
             if why:
@@ -135,6 +474,28 @@ class Tug:
             return self.call()
         if do == "away":
             return self.away()
+        if do == "home":
+            return self.go_home(to)
+        if do == "auto":                                    # it drives by itself again, from wherever it is now
+            return self.go_home(self.resume)
+        if self.homing and self.on:                         # it drives by itself: the arrows only tell it what to do next
+            if do == "hand":                                # the pilot drives, and may let it go on later
+                self.resume = self.to and self.to[0]
+                self.u.asks = None
+                self.homing, self.held, self.track, self.kt, self.want, self.goal = False, False, None, 0, 0, e.hdg
+                e.note("You drive the tug now")
+                return True
+            if hold or do == "straight":
+                return True
+            if do in ("back", "stop"):
+                self.held = True
+                return True
+            if do == "forward" and self.held:
+                self.held = False
+                return True
+            return self.next_turn({"right": 1, "left": -1}.get(do, 0))
+        if do == "hand":
+            return False
         if not self.on or self.ending:
             return False
         if do in ("forward", "back"):
@@ -163,8 +524,10 @@ class Tug:
     def call(self):
         from engine import Unit
         e = self.e
+        if e.gsx_paused:                        # two tugs cannot pull at the same nose wheel
+            e.gsx_wish, e.gsx_paused = "end", False
         self.forget()
-        at, hdg = e.base(e.pos)
+        at, hdg = e.base(e.pos, min(NEAR, e.config["away"]))
         self.how = PUSHER if e.craft.length < SMALLEST else BIG
         u = self.u = Unit("tug", 0, at, hdg, e.rng.choice(self.how["titles"]))
         u.spec = {**u.spec, "len": self.how["len"], "vmax": self.how["vmax"]}
@@ -287,7 +650,7 @@ class Tug:
         left = whole - self.s
         if left > 0.01:
             ahead = geo.step(u.pos, u.hdg, u.spec["len"] / 2 + 1.5)
-            block = any(p.wait <= 0 and not p.prop and not p.obj.dead and p.obj.on is None and p.obj.h < 2 and geo.dist(p.obj.pos, ahead) < 2.6 for p in e.people) and self.waited < 12
+            block = any(p.wait <= 0 and not p.prop and not p.obj.dead and p.obj.on is None and p.obj.h < 2 and geo.dist(p.obj.pos, ahead) < 2.6 for p in e.people if p not in e.guides.values()) and self.waited < 12
             self.waited = self.waited + dt if block else self.waited
             u.v = 0.0 if block else min(1.9, u.v + 0.8 * dt, math.sqrt(2 * 0.45 * left) + 0.15)
             d = min(left, u.v * dt)
@@ -334,11 +697,16 @@ class Tug:
                 e.recall(u)
             half = u.spec["len"] / 2
             trucks = trucks or min(e.swept(way, geo.step(u.pos, u.hdg, s)) for s in (-half, 0, half)) < 3.0
-        folk = any(not p.prop and not p.obj.dead and p.obj.on is None and p.wait <= 0 and p.obj.h < 2 and e.swept(way, p.obj.pos) < 2.5 for p in e.people)
+        folk = any(not p.prop and not p.obj.dead and p.obj.on is None and p.wait <= 0 and p.obj.h < 2 and e.swept(way, p.obj.pos) < 2.5 for p in e.people if p not in e.guides.values())
         return "People are in the way" if folk else "Vehicles make room" if trucks else None
 
     def run_on(self, dt):
         e, u, brake = self.e, self.u, bool(self.e.ac["brake"])
+        if self.failed:
+            u.label = "Broken down"
+            return self.carry()
+        if self.homing:
+            return self.follow_track(dt)
         if brake and (self.kt or abs(self.v) > 0.05):
             if abs(self.v) > 0.3:
                 e.note("Parking brake set: the tug stops", "warn")
@@ -399,6 +767,6 @@ class Tug:
     # ------------------------------------------------ the panel
     def snapshot(self):
         if not self.u:
-            return {"step": None, "no": self.refused()}
+            return {"step": None, "no": self.refused(), "home": self.home() if self.known_way() or not self.nosed_in() else None, "nosed": self.nosed_in()}
         return {"step": self.step, "kt": self.kt, "want": self.want, "v": round(self.v / KT), "angle": round(self.angle), "why": self.why, "label": self.u.label, "ending": self.ending,
-                "brake": bool(self.e.ac and self.e.ac["brake"]), "no": None}
+                "brake": bool(self.e.ac and self.e.ac["brake"]), "no": None, "home": self.home(), "homing": self.homing, "nosed": not self.homing and self.nosed_in(), "auto": self.homing, "held": self.held, "resume": self.resume, "road": self.road(), "left": round(self.track[-1][0] - self.s) if self.homing and self.track else None}

@@ -16,12 +16,12 @@ from engine import KINDS, Engine
 
 log = logging.getLogger("others")
 PICKED = 3                          # besides the pilot's own: more of them would leave too little for each
-NEAR = 9260.0                       # metres: 5 nautical miles, what the map shows
-REACH = 13000.0                     # metres from the pilot: further away nobody sees what is there, and the simulator may take it away
-SHOWN = 25                          # on the map, the nearest first
+NEAR = 18520.0                      # metres: 10 nautical miles, what the map shows (the user's limit)
+REACH = 24000.0                     # metres from the pilot: further away nobody sees what is there, and the simulator may take it away
+SHOWN = 75                          # on the map, the nearest first
 LOST = 6.0                          # seconds without a word from the simulator until it is gone
-ORDERS = {"dispatch", "follow", "form", "dismiss", "keep", "hose", "water_off", "fire", "evacuate", "pack", "salute", "medical", "board", "inspect", "medical_stop",
-          "door", "door_go", "tune", "spot", "slide"}                   # go to the aircraft that is chosen; everything else is about the pilot's own
+ORDERS = {"dispatch", "more", "follow", "form", "unit", "dismiss", "keep", "hose", "water_off", "fire", "evacuate", "pack", "salute", "medical", "board", "inspect", "medical_stop",
+          "door", "door_go", "tune", "spot", "slide", "rescue"}                   # go to the aircraft that is chosen; everything else is about the pilot's own
 STANDING = {"medical", "board", "inspect", "evacuate", "form", "hose"}  # only once it stands
 SLOW = ("bus",)                     # cannot keep up with an aircraft that moves
 
@@ -32,13 +32,42 @@ def kind_of(row):
     return m if 1 < len(m) <= 8 else type_key(row.get("title"), m) or "Aircraft"
 
 
+CALLSIGN = re.compile(r"[A-Z]{2,3}\d{1,4}[A-Z]{0,2}|[A-Z]{1,2}-?[A-Z0-9]{3,5}")
+TAXIS, NEXT = 260.0, 110.0              # metres: so far behind somebody sees what falls off, so near stands the one on the next stand
+
+
+def crews(ac, rows, length=40.0):
+    """Which real aircraft could tell the pilot something (user, 2026-12-26): {"behind", "beside", "ahead": how it introduces itself, "some": there is any traffic at all}. Behind him while taxiing, on the stand next to him,
+    or ahead of him in the air."""
+    out, best = {"some": bool(rows)}, {}
+    if not rows or not ac or ac.get("lat") is None:
+        return out
+    k, c, s = 111320.0 * math.cos(math.radians(ac["lat"])), math.cos(math.radians(ac["hdg"])), math.sin(math.radians(ac["hdg"]))
+    for q in rows.values():
+        if q.get("lat") is None:
+            continue
+        x, y = (q["lon"] - ac["lon"]) * k, (q["lat"] - ac["lat"]) * 111320.0
+        f, r, d = x * s + y * c, x * c - y * s, math.hypot(x, y)
+        if ac["ground"] and q["ground"]:
+            facing = abs((q["hdg"] - math.degrees(math.atan2(-x, -y)) + 180) % 360 - 180) < 50          # he looks this way
+            how = "behind" if f < -0.4 * length and d < TAXIS and abs(r) < max(25.0, -0.6 * f) and facing and (q["gs"] > 0.5 or any(q.get("running") or ())) else "beside" if d < NEXT and abs(f) < 60 else None
+        else:
+            how = "ahead" if not ac["ground"] and not q["ground"] and f > 1500 and abs(r) < 0.8 * f and abs((q.get("alt") or 0) - (ac.get("alt") or q.get("alt") or 0)) < 6000 else None
+        if how and (how not in best or d < best[how][0]):
+            best[how] = d, q
+    for how, (_, q) in best.items():
+        name = (q.get("name") or "").strip()
+        out[how] = (name if CALLSIGN.fullmatch(name) else "the " + kind_of(q)) + {"behind": ", right behind you", "beside": ", on the stand next to you", "ahead": ", ahead of you"}[how]
+    return out
+
+
 class Guest(Engine):
     """Everything that is there for one other aircraft."""
 
     def __init__(self, main, no, row):
         super().__init__(Aircraft(), None)
         own = main.config.setdefault("others", {})
-        for k in ("stairs", "spots", "slides", "stands"):
+        for k in ("stairs", "spots", "slides", "stands", "doors"):
             own.setdefault(k, {})
         own.setdefault("measured", [])
         self.config = collections.ChainMap(own, main.config)            # its models differ from the pilot's aircraft: corrections of their own
@@ -46,6 +75,7 @@ class Guest(Engine):
         self.name = row["name"]
         self.quiet_for, self.down, self.points, self.doors_open, self.opened = 0.0, bool(row["ground"]), [], {}, {}
         self.live, self.config_path = main.live, None
+        self.aloft = False                                  # it has taken off and still burns: only that is still there
         if row["ground"] and row["gs"] < 0.7:          # it stood there before anybody asked
             self.still, self.quiet_for = 5.0, 11.0
         self.craft.load(row.get("title") or "", row.get("model") or "", row.get("span") or 0, [], [])
@@ -73,7 +103,19 @@ class Guest(Engine):
             self.craft.load(self.row.get("title") or "", self.row.get("model") or "", self.row.get("span") or 0, [], [p for p in points if abs(p[0]) + abs(p[1]) > 0.1], (), motors)
 
     def at_work(self):
-        return bool(self.fleet or self.evac.on or self.fires.all or self.jobs or self.survey.on or self.salute or self.mission and self.mission["phase"] == "armed")
+        return bool(self.fleet or self.evac.on or self.fires.all or self.jobs or self.survey.on or self.salute or self.rescue.on or self.mission and self.mission["phase"] == "armed")
+
+    def lift_off(self):
+        """It takes off with a fire, and fires are shown in flight too: that one goes with it. Vehicles and crews cannot. False: nothing burns."""
+        still = self.fires.aloft() if self.config.get("air") else {}
+        if not still:
+            return False
+        here = bool(self.units or self.evac.on)
+        self.order_doors()
+        self.clear()
+        self.fires.all, self.aloft = still, True
+        self.note("It has taken off, and it is still burning" + (". Its vehicles and crews are gone" if here else ""), "warn")
+        return True
 
     def reading(self, own, dt):
         """What the engine wants to know about its aircraft."""
@@ -84,7 +126,8 @@ class Guest(Engine):
         self.look_doors()
         return {"lat": q["lat"], "lon": q["lon"], "hdg": q["hdg"], "gs": q["gs"], "ground": bool(q["ground"]), "engines": any(run), "running": run,
                 "brake": self.quiet_for > 10 and not any(run),         # others never tell
-                "door": any(self.clock > t + 4.0 for t in self.opened.values()), "doors": [], "agl": q["agl"], "vs": q["vs"], "cam": own.get("cam", 2), "wind": own.get("wind"),
+                "door": any(self.clock > t + 4.0 for k, t in self.opened.items() if k != "hold"),
+                "doors": [(*self.points[i][:3], True) for i in self.doors_open if self.points[i][3] == 1 and self.clock > self.opened.get("hold", self.clock) + 4.0], "agl": q["agl"], "vs": q["vs"], "cam": own.get("cam", 2), "wind": own.get("wind"),
                 "height": q.get("height"), "alt": q.get("alt"), "pitch": q.get("pitch", 0.0), "bank": q.get("bank", 0.0), "gear": q.get("gear"), "water": False, "sea": False,
                 "zulu": own.get("zulu"), "weather": own.get("weather"), "nowhere": False, "night": own.get("night")}
 
@@ -93,12 +136,15 @@ class Guest(Engine):
         want = {id(m): m["door"][:2] for m in self.jobs if m["step"] >= 5}
         if self.evac.on and not self.evac.packing:
             want.update({id(x): (x.f, x.side * x.out) for x in self.evac.exits})
+        hold = next((i for i, p in enumerate(self.points) if p[3] == 1 and abs(p[1]) > 0.4), None)
+        if hold is not None and self.fires.below(6.0) and self.stopped and self.ac and not self.ac["engines"] and any(u.spec.get("fire") and not u.hidden and (not u.moving or "hold" in self.opened) for u in self.around):
+            want["hold"] = self.points[hold][:2]            # the firefighters open it
         for k in [k for k in self.opened if k not in want]:
             del self.opened[k]
         used = set()
         for k, (f, r) in want.items():
             self.opened.setdefault(k, self.clock)
-            rows = [(abs(p[0] - f) + abs(p[1] - r), i) for i, p in enumerate(self.points) if p[3] in (0, 2) and p[1] * r > 0 and abs(p[1]) > 0.3]
+            rows = [(abs(p[0] - f) + abs(p[1] - r), i) for i, p in enumerate(self.points) if p[3] in ((1,) if k == "hold" else (0, 2)) and p[1] * r > 0 and abs(p[1]) > 0.3]
             if rows and min(rows)[0] < 2.5:
                 used.add(min(rows)[1])
         drive = self.main.others.driver
@@ -125,6 +171,8 @@ class Guest(Engine):
     def refuses(self, cmd, q):
         """Why this order cannot be given now, or None."""
         can = self.may()
+        if self.aloft and cmd not in ("fire", "water_off"):
+            return "It has taken off: only its fire is still there"
         if cmd in STANDING and not can["still"] and not (cmd == "hose" and not q.get("on", True)):
             return "It has to stand still for that"
         if cmd == "follow" and not self.row["ground"]:
@@ -138,6 +186,11 @@ class Guest(Engine):
             if where not in can["where"]:
                 return "It is in the air: they can wait at the runway or at its gate" if not self.row["ground"] else "It is on the ground already: send them to it"
             q["units"] = {k: n for k, n in (q.get("units") or {}).items() if k in can["kinds"][where]}
+        if cmd == "more":                       # where the others are, or where the panel says
+            where = (self.mission or {}).get("where") if self.around else q.get("where", "now")
+            if where not in can["kinds"]:
+                where = "now" if "now" in can["kinds"] else can["where"][0]
+            q["where"], q["units"] = where, {k: n for k, n in (q.get("units") or {}).items() if k in can["kinds"][where]}
         return None
 
     def order_doors(self):
@@ -317,15 +370,18 @@ class Others:
             return "is not there any more"
         if not ap or ap.wild or not m.ac or g.airport and g.airport is not ap:
             return "is out of reach"
-        if g.down and not q["ground"] and q["agl"] > 60:
-            return "has taken off"
         p = ap.frame.xy(q["lat"], q["lon"])
-        if geo.dist(p, m.pos) > REACH and m.frame or math.hypot(*p) > 17000:
+        if g.down and not q["ground"] and q["agl"] > 60:
+            if not g.aloft and not g.lift_off() or not g.fires.all:
+                return "has taken off"
+            return "has taken off and is more than 10 nm away" if geo.dist(p, m.pos) > NEAR else None        # it burns until then (user, 2026-12-26)
+        g.aloft = g.aloft and not q["ground"]
+        if geo.dist(p, m.pos) > REACH and m.frame or math.hypot(*p) > 28000:
             return "is out of reach"
         return None
 
     def divide(self):
-        """Everybody who needs something gets the same share."""
+        """Everybody who needs something gets a share."""
         m = self.main
         if not self.guests:
             if m.part != 1.0:
@@ -333,12 +389,14 @@ class Others:
             return
         own = bool(m.fleet or m.evac.on or m.fires.all or m.jobs or m.survey.on or m.salute or m.rescue.on)
         busy = [g for g in self.guests.values() if g.at_work()] + [m] * own
+        weight = lambda e: 2 if any(f.out is None for f in e.fires.all.values()) else 1          # one that burns gets twice as many as one that does not (user, 2026-12-26: fire before evacuation)
+        total = sum(map(weight, busy))
         for e in self.engines():
             if e in busy:
-                if abs(e.part - 1 / len(busy)) > 1e-6:
-                    e.shared(1 / len(busy))
+                if abs(e.part - weight(e) / total) > 1e-6:
+                    e.shared(weight(e) / total)
             else:
-                e.part = 1 / (len(busy) + 1)                # what it gets once somebody is sent to it
+                e.part = 1 / (total + 1)                    # what it gets once somebody is sent to it
 
     def step_aside(self):
         """An aircraft rolls over somebody: nobody is seen there until it has gone by."""
@@ -402,7 +460,8 @@ class Others:
         out.sort(key=lambda x: (x[0], x[2]["why"] is not None, x[1]))
         w = self.who()
         return {"at": self.at, "list": [x[2] for x in out[:SHOWN]], "own": {"x": round(m.pos[0], 1), "y": round(m.pos[1], 1), "hdg": round(m.hdg), "len": round(m.craft.length), "span": round(m.craft.span), "n": len(m.units)} if m.ac else None,
-                "units": [{"kind": u.kind, "x": round(u.pos[0], 1), "y": round(u.pos[1], 1), "hdg": round(u.hdg)} for e in self.engines() if e is not w for u in e.units if not u.hidden],
+                "fly": [{"x": round(o.pos[0]), "y": round(o.pos[1])} for e in self.engines() if e is not w for x in (*e.rescue.search, *e.rescue.medical) for o in [x.obj] if o and not o.dead],
+                "units": [{"id": u.obj.id, "at": getattr(e, "no", 0), "kind": u.kind, "x": round(u.pos[0], 1), "y": round(u.pos[1], 1), "hdg": round(u.hdg)} for e in self.engines() if e is not w for u in e.units if not u.hidden],
                 "may": w.may() if w is not m else None, "most": w.most(32), "share": round(1 / w.part) if w.part < 1 else 1}
 
     def words(self, q, p, g):

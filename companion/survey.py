@@ -2,12 +2,14 @@
 
 The engineers work close to it: they crouch right beside the wheels and under the belly, look up at the flaps, the lights and the doors, shine into the
 engines at the blades of the fan, and tell the pilot. Airport ops walk round it some metres away and look at the whole of it, each of them at a stretch of
-their own. A big aircraft gets up to five of each. Once they are done they get in again, and those who came only for this drive home. Who has to see
+their own. A big aircraft gets up to four of each. Once they are done they get in again, and those who came only for this drive home. Who has to see
 the cockpit comes with stairs, like everybody else who goes on board (a job of "tech", see Engine.medical_start).
 
 The fuselage is round: a few metres above the ground, there is room under its sides. Whoever works there goes in from beside it, and out the same way.
 
-An order names the places: "wheels brakes flaps wing lights belly doors tail nose engine all cockpit", some of them."""
+An order names the places: "wheels brakes flaps wing lights belly doors tail nose engine all cockpit", some of them. From the panel the pilot also says how many
+people come, and changes that while they work: four fit into one vehicle. The others come once there is another one, which the pilot sends; with the first order
+all the vehicles they need come at once."""
 from __future__ import annotations
 
 import heapq
@@ -15,6 +17,7 @@ import math
 import re
 
 import geo
+import response
 from people import Person
 
 UP, DOWN, IN = 3.0, 4.0, 5.0            # how they look at something: over their heads, crouching, or bent into an engine (states of "MX Engineer", see build/crew.py)
@@ -26,7 +29,8 @@ CROUCH, HEAD = 1.3, 1.95                # as high as somebody who crouches, and 
 REACH = 0.6                             # from their middle to what they work at, their arms stretched out
 FOUR, SIX = ("B757", "B767", "A310", "A300"), ("B777",)             # wheels on one leg; every other airliner over 50 metres has four as well, the smaller ones two
 AGENT = "MX Ops Agent"
-MANY = ((22, 2, 1), (36, 3, 2), (52, 4, 3), (999, 5, 5))            # aircraft up to so many metres long: engineers, and people of airport ops
+FIT, PEOPLE = 4, 10                     # how many come in one vehicle; and at most, of each of the two
+MANY = ((22, 2, 1), (36, 3, 2), (52, 4, 3), (999, 4, 4))            # aircraft up to so many metres long: engineers, and people of airport ops
 WORDS = (("brakes", r"brake"), ("wheels", r"wheel|gear|tyre|tire|chock|landing(?! light)|hydraulic|steer"), ("flaps", r"flap|slat|aileron|spoiler"), ("lights", r"\blights\b|lamp|strobe|beacon"),
          ("doors", r"\bdoor|\bseal\b|slide|window|ladder|truck|scratch|\bdent\b|pressur"), ("engine", r"\bengines?\b|blade|cowling|\boil\b"), ("tail", r"\btail|rudder|elevator|\bapu\b|auxiliary"), ("wing", r"wing|fuel|tank|\bice\b"),
          ("nose", r"\bnose\b(?! (wheel|gear))|\bprobe|speed|\btubes\b|radar|lightning|\bhail"), ("belly", r"hydraulic (leak|fluid)|belly|under the floor|panel|underneath"),
@@ -42,6 +46,12 @@ def guess(text):
 def blades(q):
     """Is this place in front of an engine?"""
     return q[0].startswith(("Fan", "Propeller"))
+
+
+def the(name):
+    """'Flaps, left wing' in a sentence."""
+    low = name if name.isupper() else (name[:1].lower() + name[1:]).replace("under the belly", "belly").replace(", inner part", "").replace(", outer part", "")
+    return low if low[-1:].isdigit() else "the " + low
 
 
 def in_the_way(p, q, solid):
@@ -92,11 +102,25 @@ class Survey:
         self.reset()
 
     def reset(self):
-        self.on, self.van, self.car, self.agents, self.homing = False, None, None, [], []          # homing: [vehicle, who gets in, until when], once it is over
+        self.on, self.vans, self.cars, self.homing = False, [], [], []          # their vehicles, of the engineers and of airport ops; homing: [vehicle, who gets in, until when], once it is over
+        self.leaves = getattr(self, "leaves", set())                # vehicles that drive away as soon as their people are in
+        self.off, self.out, self.done = set(), set(), set()         # people who go back to their vehicle; vehicles whose people have got out; names of the places they have been at
         self.whole, self.cut, self.who = False, False, "both"      # all of the aircraft; and: the vehicle was called away
         self.men, self.ops, self.rounds = 2, 1, {}                      # how many; and the ops: {id: [person, places still to go to, the one they look from now, seconds left there]}
         self.todo, self.at, self.seen, self.of = [], {}, 0, 0           # places left; who is where: {id: [person, place, seconds left there, the way out from under the aircraft]}
         self.stage, self.event, self.since, self.cockpit, self.warned, self.back, self.checked = "", None, 0.0, False, False, None, 0.0
+
+    @property
+    def van(self):
+        return self.vans[0] if self.vans else None
+
+    @property
+    def car(self):
+        return self.cars[0] if self.cars else None
+
+    @property
+    def agents(self):
+        return [p for u in self.cars for p in self.crew(u)]
 
     # ------------------------------------------------ the places
     def edge(self, r, share):
@@ -249,28 +273,86 @@ class Survey:
                    for f, r in [geo.to_local(e.place_of(u), u.goal_hdg if u.moving and u.goal else u.hdg, e.w(*q))])
 
     # ------------------------------------------------ orders
-    def start(self, what="all", event=None, who="both"):
-        """who: "engineer", "ops" or both. True: they come. None: not yet, the aircraft still moves. False: nobody can come to it here."""
+    def order(self, what="all", men=2, ops=1, send=False):
+        """From the panel: so many engineers and so many of airport ops look at these places, from now on. Nobody at all: that is enough.
+        send: with as many vehicles as they need, else only the first one comes by itself. Returns the same as start()."""
+        e = self.e
+        men, ops = (max(0, min(PEOPLE, int(n))) for n in (men, ops))
+        if not men and not ops:
+            self.stop()
+            return True
+        if self.on and e.stopped:
+            if self.back is not None:           # they were about to leave: once more, then
+                self.done, self.seen = set(), 0
+            if not men and self.vans:
+                for u in list(self.vans):
+                    self.release(u)
+                self.todo, self.at, self.done, self.cockpit = [], {}, set(), False
+                self.of = len(self.ring(1 if ops > 1 else 2))
+            if not ops:
+                for u in list(self.cars):
+                    self.release(u)
+                self.rounds = {}
+        come = self.start(what, self.event if self.on else None, "both" if men and ops else "engineer" if men else "ops", men, ops)
+        if send and come:
+            for kind, n in (("engineer", self.men if men else 0), ("ops", self.ops if ops else 0)):
+                if math.ceil(n / FIT) > sum(u.kind == kind for u in e.around):
+                    new = e.ensure_units({kind: math.ceil(n / FIT)}, False, self.event or 0)
+                    self.called |= {u for u in new if u.kind == kind}
+                    e.station(new)
+        return come
+
+    def claim(self, rows, more):
+        """More vehicles for these. Their people may have been on the way back into them: they stay out."""
+        for u in more:
+            self.leaves.discard(u)
+            for p in u.crew:
+                if id(p) in self.off:
+                    p.way, p.done = [], None
+                    self.off.discard(id(p))
+        self.homing = [x for x in self.homing if x[0] not in more]
+        rows += more
+
+    def fetch(self, kind, event):
+        """One of their vehicles that has nothing else to do, or a new one."""
+        e = self.e
+        free = lambda: [u for busy in [e.teams()] for u in e.around if u.kind == kind and u not in busy][:1]
+        if not free():
+            new = e.ensure_units({kind: sum(u.kind == kind for u in e.around) + 1}, False, event or 0)
+            self.called = {u for u in self.called if not u.obj.dead} | {u for u in new if u.kind == kind}
+            e.station(new)
+        return free()
+
+    def start(self, what="all", event=None, who="both", men=None, ops=None):
+        """who: "engineer", "ops" or both. men, ops: how many of each, else as many as this aircraft needs.
+        True: they come. None: not yet, the aircraft still moves. False: nobody can come to it here."""
         e = self.e
         if not e.ac or not e.ac["ground"] or not e.airport or e.wild or e.afloat or e.evac.on or e.evac.wait:
             return False
         if not e.stopped:
             return None
         if who == "ops":
-            return self.only_ops(event)
-        cockpit, outside = "cockpit" in what, self.places(what)
+            return self.only_ops(event, ops)
+        cockpit, outside, wish = "cockpit" in what, self.places(what), (men, ops)
         if not self.on:
             for _, team, _ in self.homing:          # on their way back to the van: here is more to do
                 for p in team:
                     p.way, p.done = [], None
             self.reset()
         self.on, self.event, self.since, self.cockpit, self.back, self.who = True, event, e.clock, cockpit, None, who
-        self.todo = [q for q in outside if q[0] not in {p[0] for p in self.todo}] + self.todo
+        if wish[0] is None:                     # a story: on top of what they look at already
+            self.todo = [q for q in outside if q[0] not in {p[0] for p in self.todo}] + self.todo
+        else:                                   # the pilot: these, and nothing else
+            now = {x[1][0] for x in self.at.values() if x[1]}
+            self.todo, self.seen = [q for q in outside if q[0] not in self.done | now], sum(q[0] in self.done for q in outside)
         self.of = self.seen + len(self.todo) + sum(x[1] is not None for x in self.at.values())
         self.stage = "The engineers are on the way"
         whole = self.whole = self.whole or "all" in what
         men, ops = (e.most(n) for n in next(m for m in MANY if e.craft.length <= m[0])[1:])
-        self.men, self.ops = max(self.men, men if whole else min(men, round(len(self.todo) / 1.5))), max(self.ops, ops if whole else min(ops, 2))
+        if wish[0] is None:
+            self.men, self.ops = max(self.men, men if whole else min(men, round(len(self.todo) / 1.5))), max(self.ops, ops if whole else min(ops, 2))
+        else:
+            self.men, self.ops = min(wish[0], e.most(PEOPLE)), min(wish[1], e.most(PEOPLE))
         e.mission = e.mission or {"where": "now", "want": {}, "label": "", "phase": "onscene"}
         e.mission["phase"], e.parked_at = "onscene", e.pos
         if self.todo and not self.van:
@@ -281,31 +363,37 @@ class Survey:
             self.called = {u for u in self.called if not u.obj.dead} | {u for u in new if u.kind in ("engineer", "ops")}
             e.station(new)
             busy = e.teams()
-            self.van = next((u for u in e.around if u.kind == "engineer" and u not in busy), None)
-            self.car = next((u for u in e.around if u.kind == "ops" and u not in busy), None) if who != "engineer" else None
-        if cockpit:
+            self.vans = [u for u in e.around if u.kind == "engineer" and u not in busy][:1]
+            self.cars = (self.cars or [u for u in e.around if u.kind == "ops" and u not in busy][:1]) if who != "engineer" else []
+        elif who != "engineer" and not self.cars and wish[0] is not None:
+            self.claim(self.cars, self.fetch("ops", event))
+        if cockpit and not any(m["who"] == "tech" for m in e.jobs) and not any(q[2] == "tech" for q in e.queue):
             old = set(e.units)
             self.cockpit = bool(e.medical_start(0, "walk", "tech"))
             self.called |= {u for u in e.units if u not in old and u.kind == "engineer"}
-        if not self.van and not self.cockpit:
+        if not self.vans and not self.cars and not self.cockpit:
             self.reset()
             return False
         return True
 
-    def only_ops(self, event):
+    def only_ops(self, event, ops=None):
         """Nobody but airport ops: they walk all the way round the aircraft."""
         e = self.e
-        if self.on:
-            return True                         # somebody looks at it already
+        if self.on:                             # somebody looks at it already
+            if ops is not None:
+                self.ops, self.who, self.back = min(ops, e.most(PEOPLE)), "ops", None
+                if not self.cars:
+                    self.claim(self.cars, self.fetch("ops", event))
+            return True
         self.reset()
         self.on, self.event, self.since, self.who, self.whole = True, event, e.clock, "ops", True
-        self.ops = e.most(next(m for m in MANY if e.craft.length <= m[0])[2])
+        self.ops = e.most(next(m for m in MANY if e.craft.length <= m[0])[2]) if ops is None else min(ops, e.most(PEOPLE))
         e.mission = e.mission or {"where": "now", "want": {}, "label": "", "phase": "onscene"}
         e.mission["phase"], e.parked_at = "onscene", e.pos
         new = e.ensure_units({"ops": 1}, False, event or 0)
         self.called = {u for u in self.called if not u.obj.dead} | set(new)
         e.station(new)
-        self.car = next((u for u in e.around if u.kind == "ops"), None)
+        self.cars = [u for u in e.around if u.kind == "ops"][:1]
         self.stage, self.of = "Airport ops are on the way", len(self.ring(1 if self.ops > 1 else 2))
         if not self.car:
             self.reset()
@@ -314,14 +402,14 @@ class Survey:
 
     def ops_alone(self, dt):
         """True: airport ops are not done yet."""
-        e, car = self.e, self.car
-        if not car or car.obj.dead or car.leaving or car not in e.units:
-            self.car, self.cut = None, True
+        e, car = self.e, self.present(self.cars)
+        if not car:
+            self.cut = True
             return False
         if car.moving or car.hidden:
             self.since = e.clock
             return True
-        self.greet()
+        self.adjust()
         if not self.rounds:                     # crews are switched off
             return e.clock - self.since < 45
         self.look_ahead(self.agents)
@@ -334,7 +422,12 @@ class Survey:
 
     def team(self):
         """Vehicles that are needed where they stand."""
-        return {u for u in (self.van, self.car) if u} if self.on else set()
+        return {*self.vans, *self.cars} if self.on else set()
+
+    def present(self, rows):
+        """Those of these vehicles that are still here stay in the list. Returned: the first one whose people can work, else the first one; None: all are gone."""
+        rows[:] = [u for u in rows if not u.obj.dead and not u.leaving and u in self.e.units]
+        return next((u for u in rows if not u.moving and not u.hidden and u in self.out), rows[0] if rows else None)
 
     def stop(self, why=None):
         """It is over. Everybody walks back and gets in, if there is time for that; otherwise they are gone at once, as the vehicles have to follow or to make room."""
@@ -343,43 +436,95 @@ class Survey:
         e = self.e
         if why:
             e.note(f"{why}: " + ("airport ops go back to their car" if self.who == "ops" else "the engineers go back to their van"), "warn")
-        calm, homing = bool(e.ac and e.stopped and not e.evac.on and not e.evac.wait), []
-        for u, team in ((self.van, self.crew(self.van)), (self.car, [p for p in self.agents if not p.obj.dead])):
-            if not u:
-                continue
-            here = calm and not u.obj.dead and not u.leaving and not u.moving and not u.hidden
-            if not u.leaving and not u.moving:
-                u.label = "In position"
-            goes = here and self.only_for_this(u)
-            for i, p in enumerate(team):
-                p.stand, p.face = 0.0, None
-                out = (self.at.get(id(p)) or [None] * 4)[3]
-                if not here:
-                    if u is self.car or i > 1:
-                        p.obj.dead = True
-                        u.crew = [x for x in u.crew if x is not p]
-                    elif out:                   # from under the aircraft, whatever comes next
-                        p.go([e.w(*out)])
-                    continue
-                if u is self.van and i < 2 and not goes:                # the two who came with it stay outside, as with every other vehicle
-                    if out or p.way:
-                        p.go(self.way(u, p, geo.to_world(u.pos, u.hdg, u.spec["len"] / 2 + 2.0, (-1.2, 0.3)[i]), None, False) or [])
-                    continue
-                p.go(self.way(u, p, self.door(u, i), None, False) or [], lambda u=u, p=p: (e.get_out(u, False), e.after(1.0, lambda: self.get_in(u, p))))
-            if here and (goes or u is self.car or len(team) > 2):
-                homing.append((u, team if goes or u is self.car else team[2:], e.clock + 90.0))
+        calm, homing = bool(e.ac and e.stopped and not e.evac.on and not e.evac.wait), self.homing
+        for u in (*self.vans, *self.cars):
+            homing += self.pack_up(u, calm)
         self.reset()
         self.homing = homing
+
+    def pack_up(self, u, calm=True):
+        """The people of this vehicle go back to it. Returned: what homing has to know about them."""
+        e, ops = self.e, u in self.cars
+        team, late = self.crew(u), [p for p in u.crew if id(p) in self.off and not p.obj.dead]          # late: they are on their way back already
+        here = calm and not u.obj.dead and not u.leaving and not u.moving and not u.hidden
+        if not u.leaving and not u.moving:
+            u.label = "In position"
+        goes = here and self.only_for_this(u)
+        for i, p in enumerate(team):
+            out = (self.at.get(id(p)) or [None] * 4)[3]
+            if here and (ops or i > 1 or goes):
+                self.get_back(u, p, i)
+                continue
+            p.stand, p.face = 0.0, None
+            if here:                            # the two who came with a van stay outside, as with every other vehicle
+                if out or p.way:
+                    p.go(self.way(u, p, geo.to_world(u.pos, u.hdg, u.spec["len"] / 2 + 2.0, (-1.2, 0.3)[i]), None, False) or [])
+            elif ops or i > 1:
+                p.obj.dead = True
+                u.crew = [x for x in u.crew if x is not p]
+            elif out:                           # from under the aircraft, whatever comes next
+                p.go([e.w(*out)])
+        return [(u, (team if goes or ops else team[2:]) + late, e.clock + 90.0)] if here and (goes or ops or late or len(team) > 2) else []
+
+    def get_back(self, u, p, i):
+        """Somebody goes back to the vehicle, and gets in."""
+        e = self.e
+        p.stand, p.face = 0.0, None
+        p.go(self.way(u, p, self.door(u, i), None, False) or [], lambda: (e.get_out(u, False), e.after(1.0, lambda: self.get_in(u, p))))
+
+    def release(self, u):
+        """This vehicle is not needed any more, the others go on."""
+        for p in self.crew(u):
+            self.hand_over(p)
+        self.homing += self.pack_up(u)
+        for rows in (self.vans, self.cars):
+            if u in rows:
+                rows.remove(u)
+
+    def called_away(self, u):
+        """The pilot sends it home. True: it leaves by itself, once its people are in."""
+        if not self.on or u not in self.team():
+            return False
+        if u in self.called:                    # also if it came for a story
+            u.event = None
+        if u in self.cars and (len(self.cars) > 1 or self.vans):
+            self.ops = min(self.ops, FIT * (len(self.cars) - 1))
+            self.release(u)
+            if not self.cars:
+                self.rounds, self.who = {}, "engineer"
+        elif u in self.vans and len(self.vans) > 1:
+            self.men = min(self.men, FIT * (len(self.vans) - 1))
+            self.release(u)
+        else:
+            self.stop("Stopped")
+        if any(x[0] is u for x in self.homing) and u in self.called:
+            self.leaves.add(u)
+            return True
+        return False
+
+    def going(self, u):
+        """Is it on its way home already, and only waits for its people?"""
+        return u in self.leaves and not u.obj.dead and not (self.on and u in self.team())
+
+    def hand_over(self, p):
+        """What somebody still had to look at is for the others."""
+        job, round_ = self.at.get(id(p)), self.rounds.pop(id(p), None)
+        if job and job[1]:
+            self.todo.append(job[1])
+            job[1] = None
+        rest = round_ and [*round_[1], *([round_[2]] if round_[2] else [])]
+        if rest and self.rounds:
+            min(self.rounds.values(), key=lambda x: len(x[1]))[1].extend(rest)
 
     def only_for_this(self, u):
         """Did it come only to look at the aircraft? Those of a story wait for its end."""
         return u in self.called and not (u.event is not None and u.event == self.e.event)
 
     def crew(self, u):
-        return [p for p in u.crew if not p.prop and not p.obj.dead] if u else []
+        return [p for p in u.crew if not p.prop and not p.obj.dead and id(p) not in self.off] if u else []
 
     def folk(self):
-        return self.crew(self.van) + [p for p in self.agents if not p.obj.dead]
+        return [p for u in self.vans for p in self.crew(u)] + self.agents
 
     # ------------------------------------------------ out of their vehicle, and into it
     def door(self, u, i):
@@ -397,14 +542,11 @@ class Survey:
 
     def get_in(self, u, p):
         p.obj.dead = True
+        self.off.discard(id(p))
         u.crew = [x for x in u.crew if x is not p]
         if not u.crew:                          # its doors close
             u.flags = 0
             u.aim()
-
-    def without_ops(self):
-        """Their car is called away: the engineers go on by themselves."""
-        self.car, self.agents, self.rounds = None, [], {}
 
     def go_home(self):
         """Once everybody is in: the vehicles that came only for this leave."""
@@ -413,6 +555,7 @@ class Survey:
             u, team, until = x
             if u.obj.dead or u.leaving or u.moving or not e.stopped:            # something else came up, and with it they were taken in already
                 self.homing.remove(x)
+                self.leaves.discard(u)
                 continue
             if any(not p.obj.dead for p in team) and e.clock < until:
                 continue
@@ -421,23 +564,31 @@ class Survey:
                 self.get_in(u, p)
             if self.only_for_this(u) and u not in e.teams():
                 self.called.discard(u)
+                self.leaves.add(u)
                 u.label = "Leaving"
-                e.after(3.0, lambda u=u: u.leaving or u.moving or u.obj.dead or self.on and u in self.team() or e.leave(u, "Returning to base"))
+                e.after(3.0, lambda u=u: self.drive_off(u))
+            else:
+                self.leaves.discard(u)
+
+    def drive_off(self, u):
+        if not (u.leaving or u.moving or u.obj.dead or self.on and u in self.team()):
+            self.e.leave(u, "Returning to base")
+        self.leaves.discard(u)
 
     # ------------------------------------------------ every frame
     def tick(self, dt):
         e = self.e
         if e.ac and e.ac["engines"]:
             self.ran = e.clock
+        if self.homing:
+            self.go_home()
         if not self.on:
-            if self.homing:
-                self.go_home()
             return
         if not e.ac or not e.stopped or e.evac.on or e.afloat:
             return self.stop("The aircraft moved" if e.ac and not e.evac.on else "The aircraft is evacuated")
         inside = any(m["who"] == "tech" for m in e.jobs) or any(q[2] == "tech" for q in e.queue)
         self.cockpit = self.cockpit and inside
-        outside = self.around(dt) if self.van else self.who == "ops" and self.ops_alone(dt)
+        outside = self.around(dt) if self.vans else bool(self.cars or self.who == "ops") and self.ops_alone(dt)
         if not outside and not self.cockpit:
             if not self.cut:
                 e.note(("Airport ops" if self.who == "ops" else "The engineers") + " have seen what they wanted to see")
@@ -445,23 +596,26 @@ class Survey:
 
     def around(self, dt):
         """Those on foot. True: they are not done yet."""
-        e, van = self.e, self.van
-        if van.obj.dead or van.leaving or van not in e.units:
-            self.van, self.cut = None, True
+        e, van = self.e, self.present(self.vans)
+        if not van:
+            self.cut = True
             return False
-        if van.moving or van.hidden or not van.crew:
+        self.present(self.cars)
+        if van.moving or van.hidden or not van.crew and van not in self.out:
             here = not van.moving and not van.hidden
             self.since = self.since if here else e.clock
+            if here and e.config["crew"] and e.clock - self.since > 6:         # they had got in again already
+                self.out.add(van)
             if here and e.clock - self.since > 45:          # nobody gets out: crews are switched off
-                self.van = None
+                self.vans = []
                 return False
             return True
-        self.greet()
-        men, running = self.crew(van), bool(e.ac["engines"])
+        self.adjust()
+        men, running = [p for u in self.vans if not u.moving and not u.hidden for p in self.crew(u)], bool(e.ac["engines"])
         self.look_ahead(self.folk())
         self.walk_round(dt, running)
         if running and self.todo and e.clock - self.since < WAIT and not any(x[1] for x in self.at.values()):
-            self.stage = van.label = "Waiting for the engines to stop"
+            self.tell("Waiting for the engines to stop")
             if not self.warned:
                 self.warned = True
                 e.note("The engineers wait until the engines are off", "warn")
@@ -471,15 +625,18 @@ class Survey:
             if running and (e.engine_zone(job[1][1], True) if job[1] else not p.way and e.engine_zone(e.l(p.obj.pos), True)):         # somebody started them: away from there at once, that place has to wait
                 self.todo += [job[1]] * bool(job[1])
                 p.stand, p.face, job[1] = 0.0, None, None
-                p.go(self.way(van, p, geo.to_world(van.pos, van.hdg, van.spec["len"] / 2 + 2.0, -1.2), None, False) or [])
+                u = self.whose(p)
+                p.go(self.way(u, p, geo.to_world(u.pos, u.hdg, u.spec["len"] / 2 + 2.0, -1.2), None, False) or [])
                 job[3] = None
             if p.way:
                 continue
             if job[1]:                                      # stands there and looks
                 job[2] -= dt
+                self.report(p, job[2])
                 if job[2] > 0:
                     continue
                 self.seen += 1
+                self.done.add(job[1][0])
                 p.stand, p.face, job[1] = 0.0, None, None
             if self.back is None:
                 self.next_place(p, job)
@@ -487,18 +644,28 @@ class Survey:
             if self.todo:
                 e.note("The engineers could not look at everything: the engines are running", "warn")
             self.back, self.todo = e.clock, []
-            self.stage = van.label = "Talking about it"
+            self.tell("Talking about it")
             self.gather(van, men)                           # back at their van, together
         if self.back is None:
             now = [x[1][0] for x in self.at.values() if x[1] and not x[0].way]
             if now:                                         # only where somebody is by now
-                self.stage = "Looking at: " + now[0][:1].lower() + now[0][1:] + f" and {len(now) - 1} more" * (len(now) > 1)
+                self.stage = "Inspecting " + the(now[0]) + f" and {len(now) - 1} more" * (len(now) > 1)
             elif self.todo or any(x[1] for x in self.at.values()):
                 self.stage = "Walking to the aircraft" if not self.seen else "On to the next part"
-            van.label = self.stage
+            self.tell(self.stage)
             return True
         busy = any(p.way for p in men) or any(p.way or x[1] or x[2] for x in self.rounds.values() for p in x[:1])
         return e.clock - self.back < 90 and (busy or e.clock - self.back < 12)
+
+    def tell(self, stage):
+        self.stage = stage
+        for u in self.vans:
+            if not u.moving and not u.hidden:
+                u.label = stage
+
+    def whose(self, p):
+        """The vehicle that somebody came with."""
+        return next((u for u in (*self.vans, *self.cars) if any(x is p for x in u.crew)), self.van or self.car)
 
     def gather(self, u, team):
         """Beside their vehicle in a small circle, and they talk about what they saw."""
@@ -520,37 +687,77 @@ class Survey:
             left.remove(q)
             p.go(self.way(u, p, q, None, False) or [], lambda p=p, i=i: there(p, i))
 
-    def greet(self):
-        """More engineers than the two who came with the van, and airport ops out of their car: as many as this aircraft needs, one after the other."""
+    def quota(self, u):
+        """How many of those who are wanted come with this vehicle."""
+        rows, n = (self.vans, self.men) if u in self.vans else (self.cars, self.ops)
+        return max(0, min(FIT, n - FIT * rows.index(u))) if u in rows else 0
+
+    def adjust(self):
+        """As many people as are wanted get out of their vehicles, one after the other; who is not wanted any more goes back. More than fit into one vehicle: the
+        others come with the next one of that kind, if there is one."""
         e = self.e
         if not e.config["crew"] or self.back is not None:
             return
-        van, car, new = self.van, self.car, []
-        for i in range(len(self.crew(van)), self.men) if van else ():
-            new.append((van, Person(("MX Engineer", "MX Engineer 2")[i % 2], self.door(van, i), van.hdg, speed=1.5), i - 2))
-        if car and not (car.moving or car.hidden or car.leaving) and not self.agents and not car.crew:
-            for i in range(self.ops):
-                p = Person(AGENT, self.door(car, i), car.hdg, speed=1.45)
-                self.agents.append(p)
-                new.append((car, p, i))
-            e.get_out(car, False)
-            todo, n = self.ring(1 if self.whole and self.ops > 1 else 2), self.ops
+        for x in [x for x in self.rounds.values() if x[0].obj.dead]:
+            self.hand_over(x[0])
+        for kind, rows, n in (("engineer", self.vans, self.men), ("ops", self.cars, self.ops)):
+            if rows and len(rows) * FIT < n:
+                busy = e.teams()
+                self.claim(rows, [u for u in e.around if u.kind == kind and u not in busy][:math.ceil(n / FIT) - len(rows)])
+            for u in rows[max(1, math.ceil(n / FIT)):]:
+                self.release(u)
+        new = []
+        for u in (*self.vans, *self.cars):
+            if u.moving or u.hidden or u.leaving:
+                continue
+            ops = u in self.cars
+            if ops or u.crew:
+                self.out.add(u)
+            elif u not in self.out:             # the first two of the engineers come by themselves
+                continue
+            here, n = self.crew(u), self.quota(u)
+            for i, p in reversed(list(enumerate(here))[n:]):
+                self.hand_over(p)
+                self.off.add(id(p))
+                self.get_back(u, p, i)
+            for i in range(len(here), n):
+                p = Person(AGENT if ops else ("MX Engineer", "MX Engineer 2")[i % 2], self.door(u, i), u.hdg, speed=1.45 if ops else 1.5)
+                p.wait = 0.8 + 1.3 * (i - len(here) if here else i if ops else max(0, i - 2))
+                new.append((u, p))
+            if ops and n > len(here):
+                e.get_out(u, False)
+        for u, p in new:
+            u.crew.append(p)
+            e.people.append(p)
+        fresh = [p for p in self.agents if id(p) not in self.rounds]
+        if fresh:
+            self.share_round(fresh)
+
+    def share_round(self, fresh):
+        """The way round the aircraft in stretches: one for each of airport ops who has none yet."""
+        e, car = self.e, self.whose(fresh[0])
+        if any(x[1] for x in self.rounds.values()):         # half of what the busiest of the others still has to do
+            for p in fresh:
+                x = max(self.rounds.values(), key=lambda x: len(x[1]))
+                k = (len(x[1]) + 1) // 2
+                self.rounds[id(p)] = [p, x[1][k:], None, 0.0]
+                x[1] = x[1][:k]
+        else:
+            todo, n = self.ring(1 if self.whole and self.ops > 1 else 2), len(fresh)
             if todo:
                 me = e.l(car.pos)
                 k = min(range(len(todo)), key=lambda k: geo.dist(todo[k][0], me))         # the first of them starts with the stretch beside the car
                 todo = todo[k:] + todo[:k]
-            for i, p in enumerate(self.agents):
+            for i, p in enumerate(fresh):
                 self.rounds[id(p)] = [p, todo[len(todo) * i // n:len(todo) * (i + 1) // n], None, 0.0]
-            car.label = "Walking round the aircraft"
-        for u, p, i in new:
-            p.wait = 0.8 + 1.3 * max(0, i)
-            u.crew.append(p)
-            e.people.append(p)
+        for u in self.cars:
+            if not u.moving and not u.hidden:
+                u.label = "Walking round the aircraft"
 
     def walk_round(self, dt, running):
         """Airport ops: from one place to the next, some metres from the aircraft. Who has seen everything on their stretch goes back to the car."""
-        e, car = self.e, self.car
-        if not car or car.moving or car.hidden:
+        e, car = self.e, next((u for u in self.cars if not u.moving and not u.hidden), None)
+        if not car:
             return
         for x in self.rounds.values():
             p, todo, now, left = x
@@ -563,6 +770,7 @@ class Survey:
                 continue
             if x[2]:
                 x[3] -= dt
+                self.report(p, x[3])
                 if x[3] > 0:
                     continue
                 p.stand, p.face, x[2] = 0.0, None, None
@@ -577,8 +785,17 @@ class Survey:
                     p.go(way, lambda p=p, q=q: (setattr(p, "face", geo.heading(p.obj.pos, e.w(*q[1]))), setattr(p, "stand", q[2])))
                     break
         if self.rounds and not any(x[1] or x[2] for x in self.rounds.values()) and car.label != "Talking about it":
-            car.label = "Talking about it"
+            for u in self.cars:
+                u.label = "Talking about it" if not u.moving else u.label
             self.gather(car, [x[0] for x in self.rounds.values()])
+
+    @staticmethod
+    def report(p, left):
+        # Use the final seconds of the existing stop, without extending dispatch.
+        if 3.6 < left <= 5.2:
+            response.act(p,"point",(5.2-left)/1.6)
+        if 0 < left <= 3.6:
+            p.stand = 8 + .4 * (1 - left/3.6) - p.shift
 
     def next_place(self, p, job):
         """To the place nearest to this one. Who finds none stands by."""
@@ -587,7 +804,7 @@ class Survey:
         for q in sorted(self.todo, key=lambda q: geo.dist(q[1], me) + 14 * any(geo.dist(q[1], t[1]) < 4 for t in taken)):
             if not self.near(q[1]) or blades(q) and e.clock - self.ran < SPIN:
                 continue
-            way = self.way(self.van, p, e.w(*q[1]), q[4])
+            way = self.way(self.whose(p), p, e.w(*q[1]), q[4])
             if way is None:
                 continue
             self.todo.remove(q)
@@ -607,8 +824,9 @@ class Survey:
         way = e.lines.path(u, a, e.w(*under) if under else b, strict)
         return None if way is None else [*first, *self.past(a, way), *([b] if under else [])]
 
-    def solid(self, vehicles=True):
-        """What nobody walks through, seen from the aircraft: its body where it is low, engines and wheels, a low wing, and every vehicle, there already or on its way there."""
+    def solid(self, vehicles=True, moved=None):
+        """What nobody walks through, seen from the aircraft: its body where it is low, engines and wheels, a low wing, and every vehicle, there already or on its way there.
+        moved: (vehicle, place, heading), as if that one stood there."""
         e, c = self.e, self.e.craft
         box = lambda f, r, a, b: [(f + a, r + b), (f + a, r - b), (f - a, r - b), (f - a, r + b)]
         k = self.under(CROUCH)                  # only that much of the fuselage is too low
@@ -617,7 +835,7 @@ class Survey:
             out.append(box(c.nose_gear, 0.0, *self.nose_leg()))
         for x in e.units if vehicles else ():
             if not x.hidden:
-                at, h, n = e.place_of(x), x.goal_hdg if x.moving and x.goal else x.hdg, x.spec["len"] / 2
+                at, h, n = *(moved[1:] if moved and x is moved[0] else (e.place_of(x), x.goal_hdg if x.moving and x.goal else x.hdg)), x.spec["len"] / 2
                 out.append([e.l(geo.to_world(at, h, f, r)) for f, r in ((n, 1.0), (n, -1.0), (-n, -1.0), (-n, 1.0))])
         return [(poly, min(q[0] for q in poly), max(q[0] for q in poly), min(q[1] for q in poly), max(q[1] for q in poly)) for poly in out if len(poly) > 2]
 
@@ -654,5 +872,11 @@ class Survey:
             return None
         return "talk" if self.back is not None else ("fan" if job[1][0].startswith("Fan") else "up" if job[1][3] == UP else "wheel") if job[1] else "look"
 
+    def seats(self, kind, rows):
+        """How many vehicles there are for them, with those that are still on the way."""
+        busy = {u for m in self.e.jobs for u in m["team"]}
+        return sum(u in rows or u.kind == kind and u not in busy and not self.going(u) for u in self.e.around)
+
     def snapshot(self):
-        return {"stage": self.stage, "seen": self.seen, "of": self.of, "cockpit": self.cockpit} if self.on else None
+        return {"stage": self.stage, "seen": self.seen, "of": self.of, "cockpit": self.cockpit, "men": self.men if self.vans or self.cockpit else 0, "ops": self.ops if self.cars else 0,
+                "wait": [max(0, n - FIT * self.seats(kind, rows)) if rows else 0 for kind, rows, n in (("engineer", self.vans, self.men), ("ops", self.cars, self.ops))]} if self.on else None
