@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{8e2d3ecc-135c-569a-9c50-f04300d78e7f}">
+	<LODS>
+		<LOD minSize="0" ModelFile="warship.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_WARSHIP_LAMPS" Node="ES_WARSHIP_LAMPS"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 60 } els{ 0 }</EMISSIVE_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

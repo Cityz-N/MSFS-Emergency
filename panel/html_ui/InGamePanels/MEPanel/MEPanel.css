@@ -12,7 +12,7 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 
 #em-root {
   --bg: rgba(5, 14, 23, 0.94); --surface: #0b1826; --surface-2: #142336; --line: #1e3045; --text: #e6e9f0; --muted: #97a0b4;
-  --accent: #96aaff; --accent-soft: rgba(125, 151, 255, 0.18); --on-accent: #0b1020;
+  --accent: #96aaff; --accent-t: #96aaff; --accent-soft: rgba(125, 151, 255, 0.18); --on-accent: #0b1020;
   --mint: #4fd1a1; --rose: #ff8a8a; --rose-soft: rgba(255, 125, 125, 0.15); --amber: #f5b14c; --amber-soft: rgba(245, 177, 76, 0.16);
   --water: #5cc8f5; --water-soft: rgba(92, 200, 245, 0.2); --bubble: #0b1826; --bubble-line: #27405a; --rim: rgba(255, 255, 255, 0.2); --glyph: #96aaff; --mapbg: #0b1826;
   position: absolute; left: 0; top: 0; width: 100%; height: 100%;
@@ -21,8 +21,8 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 #em-root.black { --bg: rgba(0, 0, 0, 0.94); --surface: #0e0e0e; --surface-2: #1c1c1c; --line: #2a2a2a; --bubble: #0e0e0e; --bubble-line: #333333; }
 #em-root.light {
   --bg: #eceff5; --surface: #ffffff; --surface-2: #e2e6ef; --line: #d3d9e6; --text: #151a26; --muted: #5d667a;
-  --accent: #d43535; --accent-soft: rgba(212, 53, 53, 0.18); --on-accent: #ffffff; --glyph: #d43535; --mint: #1f8a62; --rose: #c04545; --rose-soft: #fbe3e3;
-  --amber: #a5660a; --amber-soft: #fff0d2; --water: #1479b0; --water-soft: #d5eefb; --bubble: #ffffff; --bubble-line: #d3d9e6; --rim: rgba(30, 40, 70, 0.14);
+  --accent: #d43535; --accent-t: #b92c2c; --accent-soft: rgba(212, 53, 53, 0.18); --on-accent: #ffffff; --glyph: #d43535; --mint: #176b4b; --rose: #a83232; --rose-soft: #fbe3e3;
+  --amber: #8a5200; --amber-soft: #fff0d2; --water: #1479b0; --water-soft: #d5eefb; --bubble: #ffffff; --bubble-line: #d3d9e6; --rim: rgba(30, 40, 70, 0.14);
 }
 #em-root .hidden { display: none !important; }
 .grow { flex-grow: 1; }
@@ -55,10 +55,10 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-dot.on { background-color: var(--mint); }
 .em-dot.err { background-color: var(--rose); }
 .em-tabs { display: flex; flex-grow: 1; }
-.em-tab { position: relative; padding: 0.35em 0.48em; margin-right: 0.1em; border-radius: 0.6em; color: var(--muted); cursor: pointer; }
+.em-tab { position: relative; padding: 0.35em 0.36em; margin-right: 0.1em; border-radius: 0.6em; color: var(--muted); cursor: pointer; }
 .em-tab:hover { background-color: var(--surface-2); }
 .em-tab.on { background-color: var(--surface-2); color: var(--text); }
-.em-icon-btn { width: 2em; height: 2em; border-radius: 0.6em; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+.em-icon-btn { width: 1.6em; height: 2em; border-radius: 0.6em; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
 .em-icon-btn:hover, .em-icon-btn.on { background-color: var(--surface-2); }
 .em-icon-btn svg { width: 1.2em; height: 1.2em; stroke: var(--muted); stroke-width: 2; fill: none; stroke-linecap: round; }
 .em-icon-btn svg, .em-tab svg { pointer-events: none; }                      /* a press on a line of the symbol is a press on the button */
@@ -70,6 +70,9 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-tab-ic.on .em-slash { stroke: var(--text); }
 /* where the card opens: the shackle closes when that is locked, as in Clearway */
 #em-lock.on svg { stroke: var(--accent); }
+#em-hush.on { background-color: #f5b14c; }
+#em-hush.on svg { stroke: #2a1d07; stroke-width: 3; }
+#em-peek .em-ask { margin-bottom: 0.8em; }
 #em-lock .em-locked { display: none; }
 #em-lock.on .em-locked { display: inline; }
 #em-lock.on .em-unlocked { display: none; }
@@ -91,7 +94,8 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-btn:hover { background-color: var(--line); }
 .em-btn.primary { background-color: var(--accent); color: var(--on-accent); }
 .em-btn.rose { background-color: var(--rose-soft); color: var(--rose); }
-.em-btn.off { opacity: 0.4; }
+.em-noslides { flex-shrink: 0; font-size: 0.82em; display: flex; align-items: center; }
+.em-btn.off, .em-btn.off:hover { background-color: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); cursor: default; }        /* cannot be pressed now: an empty box, but still easy to read */
 .em-btn.gone { background-color: #d3312f; color: #ffffff; }
 .em-btn.gone:hover { background-color: #b02624; }
 .em-btn.em-small { flex-shrink: 0; padding: 0.25em 0.7em; margin: -0.1em 0 -0.1em 0.6em; font-size: 0.92em; }
@@ -103,7 +107,7 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-chip { padding: 0.35em 0.65em; border-radius: 0.6em; background-color: var(--surface-2); color: var(--text); margin: 0 0.35em 0.35em 0; font-size: 0.9em; cursor: pointer; }
 .em-chip:hover { background-color: var(--line); }
 .em-chip.on { background-color: var(--accent); color: var(--on-accent); }
-.em-chip.dim { opacity: 0.35; cursor: default; }
+.em-chip.dim, .em-chip.dim:hover { background-color: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); cursor: default; }
 .em-find { display: flex; align-items: center; min-height: 2.3em; margin-bottom: 0.35em; }
 .em-find .em-path { margin: 0; }
 .em-glass { padding: 0.45em; border-radius: 0.6em; cursor: pointer; flex-shrink: 0; margin-left: 0.4em; }
@@ -116,7 +120,7 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 #em-ev-list .em-chip b { font-weight: normal; opacity: 0.6; margin-left: 0.45em; font-size: 0.88em; }
 #em-ev-cats .em-chip b { font-weight: normal; opacity: 0.6; margin-left: 0.4em; }
 .em-path { display: flex; flex-wrap: wrap; align-items: center; margin: 0.1em 0 0.5em 0; }
-.em-path span { color: var(--accent); cursor: pointer; padding: 0.2em 0; }
+.em-path span { color: var(--accent-t); cursor: pointer; padding: 0.2em 0; }
 .em-path span:hover { text-decoration: underline; }
 .em-path b { font-weight: normal; color: var(--text); }
 .em-path i { width: 0.4em; height: 0.4em; margin: 0 0.65em 0 0.45em; border-right: 2px solid var(--muted); border-top: 2px solid var(--muted); transform: rotate(45deg); }
@@ -138,7 +142,7 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-unit-top em b { font-weight: normal; color: var(--rose); }
 .em-unit.two .em-unit-top { flex-wrap: wrap; }              /* "3 out, 1 recalling" goes below a long name */
 .em-unit.two .em-unit-top em { flex-grow: 1; text-align: right; white-space: nowrap; padding-left: 0.4em; }
-.em-step.dim { opacity: 0.4; cursor: default; }
+.em-step.dim, .em-step.dim:hover { background-color: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); cursor: default; }
 .em-do { width: 1.95em; height: 1.8em; margin-left: 0.3em; border-radius: 0.5em; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background-color: var(--surface-2); opacity: 0.5; }
 .em-do svg { width: 1.25em; height: 1.25em; fill: none; stroke: #1f9d62; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .em-do.back svg { stroke: #d3312f; }
@@ -159,10 +163,10 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-tug-mode { position: absolute; right: 0; top: 0; max-width: 8.5em; padding: 0.4em 0.7em; border-radius: 0.6em; background-color: #1479b0; color: #fff; font-size: 0.85em; line-height: 1.25em; text-align: center; cursor: pointer; }
 .em-tug-mode.hand { background-color: #1f8a62; }
 .em-tug-mode.none { opacity: 0; pointer-events: none; }
-#em-tug-gates .em-chip b { font-weight: normal; opacity: 0.6; margin-left: 0.45em; }
-#em-tug-gates .em-chips { margin-top: 0.5em; }
-.em-tugpad.off .em-key, .em-tugpad.off .em-btn { opacity: 0.4; }
-#em-tug-2, #em-pk-2 { min-height: 2.8em; line-height: 1.4em; }
+.em-tugpad.off .em-key, .em-tugpad.off .em-btn { opacity: 0.6; }
+#em-map-tug { margin-top: 0.7em; }
+#em-map-tug .em-peek-title, #em-map-tug .em-peek-text { padding-right: 9em; }
+#em-tug-2, #em-pk-2, #em-mt-2 { min-height: 2.8em; line-height: 1.4em; }
 #em-peek .em-key { height: 2.3em; }
 .em-num { min-width: 1.6em; text-align: center; padding: 0 0.2em; }
 #em-ev-own .em-step { margin: 0 0.12em; }
@@ -196,7 +200,7 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-veh.plane.no { opacity: 0.55; cursor: default; }
 .em-veh.plane i { background-color: var(--surface-2); }
 .em-veh.plane.on i { background-color: var(--accent); border-color: var(--accent); }
-.em-veh.plane em { font-style: normal; color: var(--accent); margin-left: 0.7em; min-width: 3.4em; text-align: right; }
+.em-veh.plane em { font-style: normal; color: var(--accent-t); margin-left: 0.7em; min-width: 3.4em; text-align: right; }
 #em-who { padding: 0.5em 0.8em 0.15em; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; }
 #em-who.hidden { display: none; }
 #em-who .em-chip { display: flex; align-items: center; }
@@ -229,7 +233,7 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 
 .em-sec { display: flex; align-items: center; padding: 0.5em 0.2em; margin-top: 0.3em; border-top: 1px solid var(--line); font-size: 0.95em; cursor: pointer; }
 .em-pane > .em-sec:first-child, #em-event-off > .em-sec:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
-.em-sec:hover span { color: var(--accent); }
+.em-sec:hover span { color: var(--accent-t); }
 .em-sec i { width: 0.45em; height: 0.45em; margin: 0 0.75em 0 0.2em; border-right: 0.13em solid var(--muted); border-bottom: 0.13em solid var(--muted); transform: rotate(-45deg); flex-shrink: 0; }
 .em-sec.open i { transform: rotate(45deg); }
 .em-sec span { flex-shrink: 0; margin-right: 0.8em; }
@@ -251,8 +255,10 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-switch i { position: absolute; left: 0.2em; top: 0.2em; width: 1em; height: 1em; border-radius: 50%; background-color: var(--muted); }
 .em-switch.on { background-color: var(--accent); }
 .em-switch.on i { left: 1.4em; background-color: var(--on-accent); }
-.em-mapbox { height: 21em; border-radius: 0.7em; overflow: hidden; background-color: var(--mapbg); }
-.em-mapbox canvas { display: block; }
+.em-mapbox { position: relative; height: 21em; border-radius: 0.7em; overflow: hidden; background-color: var(--mapbg); }
+.em-mapbox canvas { display: block; position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#em-map { z-index: 1; }
+#em-map-b { z-index: 0; }
 #em-map-hint { margin: 0 0 0 0.4em; }
 
 .em-tabdot { position: absolute; right: 0.05em; top: 0.1em; width: 0.55em; height: 0.55em; border-radius: 50%; background-color: var(--amber); }
@@ -269,7 +275,7 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-peek-text { font-size: 0.93em; line-height: 1.4em; }
 .em-pill { padding: 0.12em 0.6em; border-radius: 0.7em; margin-right: 0.6em; background-color: var(--amber-soft); color: var(--amber); flex-shrink: 0; }
 .em-pill.s3 { background-color: var(--rose-soft); color: var(--rose); }
-.em-pill.s1 { background-color: var(--accent-soft); color: var(--accent); }
+.em-pill.s1 { background-color: var(--accent-soft); color: var(--accent-t); }
 .em-ev-title { font-size: 1.2em; margin: 0.5em 0 0.3em; }
 .em-ev-text { line-height: 1.45em; }
 .em-ev-up { margin-top: 0.6em; padding: 0.5em 0.8em; border-radius: 0.7em; background-color: var(--accent-soft); font-size: 0.93em; line-height: 1.4em; }
@@ -318,6 +324,63 @@ ingame-ui#MEPanel .ingameUiContent, ingame-ui#MEPanel .ingameUiWrapper { width: 
 .em-x.busy { opacity: 0.2; }
 .em-x.none { visibility: hidden; }
 
+/* what was said: the box keeps its height, the lines move up in it and fade */
+.em-talk { position: relative; overflow: hidden; height: 9.6em; }
+#em-peek .em-talk { height: 5.9em; margin: 0 -0.9em; }          /* as wide as the window, so that the shadow of the letters is not cut off */
+#em-peek .em-lines { box-sizing: border-box; padding: 0 0.9em; }
+.em-lines { width: 100%; }
+.em-talk.full .em-lines { position: absolute; left: 0; bottom: 0; }
+.em-said b { font-weight: 600; }
+#em-peek .em-said { padding-bottom: 0.25em; }
+.em-said.age1 { opacity: 0.5; } .em-said.age2 { opacity: 0.22; } .em-said.age3 { opacity: 0.08; }
+
+/* the window beside the icon without any ground: letters with a shadow, a coloured line and a faint shade of it towards the middle of the screen.
+   Two classes each time, so that it wins over the colours of the theme. White letters in every theme: dark ones could not be read at night */
+#em-root { --kb: #e2e6ef; --kt: #151a26; --kh: #d3d9e6; --kr: rgba(30, 40, 70, 0.22); --krose: #a83232; --logo: #ffffff; --ink: #ffffff; --ink2: #e6eaef; }
+#em-root.clear.thru #em-peek { border: 0; border-radius: 0; color: var(--ink); pointer-events: none; --text: var(--ink); --muted: var(--ink2); --side: #ffc35c; }
+#em-root.clear.thru #em-peek.s3 { --side: #ff8a8a; }
+#em-root.clear.thru #em-peek.s1 { --side: #96aaff; }
+#em-root.clear.thru #em-peek .em-talk.full, #em-root.clear.thru #em-peek .em-t, #em-root.clear.thru #em-peek .em-btn, #em-root.clear.thru #em-peek .em-links span, #em-root.clear.thru #em-peek .em-tugpad, #em-root.clear.thru #em-peek .em-pill { pointer-events: auto; }
+#em-root.clear.thru #em-peek::before { border-radius: 0; background-color: transparent; background-image: linear-gradient(90deg, #ffc35c 0%, rgba(255, 195, 92, 0) 85%); opacity: 0.16; }
+#em-root.clear.thru #em-peek[data-side="left"]::before { transform: scaleX(-1); }
+#em-root.clear.thru #em-peek::after { content: ""; position: absolute; left: 0; right: auto; top: 0; bottom: 0; width: 0.25em; border-radius: 0.12em; pointer-events: none; background-color: var(--side); background-image: none; box-shadow: 0 0 0.3em rgba(0, 0, 0, 0.6); }
+#em-root.clear.thru #em-peek[data-side="left"]::after { left: auto; right: 0; }
+#em-root.clear.thru.g-noline #em-peek::after { display: none; }
+/* the usual shadow; the sliders of the settings write their own, see popRules() */
+#em-root.clear.thru #em-peek { text-shadow: 0 0 0.06em #000, 0 0 0.12em #000, 0 0.06em 0.19em #000, 0 0 0.38em rgba(0, 0, 0, 0.85), 0 0 0.88em rgba(0, 0, 0, 0.7); }
+#em-root.clear.thru #em-peek .em-pill { padding: 0; background-color: transparent; font-weight: 600; color: #ffc35c; }
+#em-root.clear.thru #em-peek .em-pill.s3, #em-root.clear.thru #em-peek .em-sub.hot { color: #ff9c9c; }
+#em-root.clear.thru #em-peek .em-pill.s1 { color: #b9c7ff; }
+#em-root.clear.thru.inkdark #em-peek .em-pill { color: #8a5200; }
+#em-root.clear.thru.inkdark #em-peek .em-pill.s3, #em-root.clear.thru.inkdark #em-peek .em-sub.hot { color: #b3262e; }
+#em-root.clear.thru.inkdark #em-peek .em-pill.s1 { color: #3553d4; }
+#em-root.clear.thru #em-peek .em-peek-title { font-weight: 600; }
+#em-root.clear.thru #em-peek .em-btn, #em-root.clear.thru #em-peek .em-links span, #em-root.clear.thru #em-peek .em-key { text-shadow: none; background-color: var(--kb); color: var(--kt); border: 1px solid var(--kr); }
+#em-root.clear.thru #em-peek .em-key svg { stroke: var(--kt); }
+#em-root.clear.thru #em-peek .em-tug-mode { text-shadow: none; }
+#em-root.clear.thru #em-peek .em-btn:hover, #em-root.clear.thru #em-peek .em-links span:hover, #em-root.clear.thru #em-peek .em-key:hover { background-color: var(--kh); }
+#em-root.clear.thru #em-peek .em-btn.primary { background-color: var(--accent); color: var(--on-accent); }
+#em-root.clear.thru #em-peek .em-btn.rose { color: var(--krose); }
+#em-root.clear.thru #em-peek .em-links span { padding: 0.35em 0.7em; border-radius: 0.6em; margin: 0 0.4em 0.4em 0; }
+/* these two in their own colours, wherever they are (user, 2026-12-29) */
+.em-links span.em-stop, .em-links span.em-odd, #em-root.clear.thru #em-peek .em-links span.em-stop, #em-root.clear.thru #em-peek .em-links span.em-odd { padding: 0.35em 0.7em; border-radius: 0.6em; margin: 0 0.4em 0.4em 0; text-shadow: none; color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.25); background-color: #b3262e; }
+.em-links span.em-odd, #em-root.clear.thru #em-peek .em-links span.em-odd { background-color: #6a4bb5; }
+.em-links span.em-stop:hover, #em-root.clear.thru #em-peek .em-links span.em-stop:hover { background-color: #d3312f; color: #ffffff; }
+.em-links span.em-odd:hover, #em-root.clear.thru #em-peek .em-links span.em-odd:hover { background-color: #8262d2; color: #ffffff; }
+.em-links { align-items: center; }
+
+/* the icon without a circle: the symbol alone, red while the window or the panel is open. With the panel a white quarter lies behind it */
+.em-quarter, .em-edge { display: none; }
+#em-root.logo.only #em-bubble { background-color: transparent; background-image: none; border-color: transparent; }
+#em-root.logo.only .em-glyph { position: relative; width: 2.4em; height: 2.4em; fill: var(--logo); }
+#em-root.logo.only .em-edge { display: block; fill: none; stroke: rgba(0, 0, 0, 0.55); stroke-width: 1.5; stroke-linejoin: round; }
+#em-root.logo.only #em-bubble.error .em-glyph { fill: #97a0b4; }
+#em-root.logo.only #em-bubble.alert .em-glyph { fill: #f5b14c; }
+#em-root.logo.only #em-bubble.at-peek, #em-root.logo.only #em-bubble.at-card { opacity: 1; }
+#em-root.logo.only #em-bubble.at-peek .em-glyph, #em-root.logo.only #em-bubble.at-card .em-glyph { fill: #e3262b; }
+#em-root.logo.only #em-bubble.at-card .em-quarter { display: block; position: absolute; left: -0.14em; top: -0.14em; width: 3.4em; height: 3.4em; border-radius: 50%;
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 1) 18%, rgba(255, 255, 255, 0.6) 34%, rgba(255, 255, 255, 0) 54%); }
+
 /* in a browser (http://127.0.0.1:8802): a page with the card alone, wider and always open. The class is set by the script */
 html.em-web { pointer-events: auto; height: auto; overflow-x: hidden; overflow-y: scroll; }
 html.em-web body { height: auto; min-height: 100vh; overflow: visible; }
@@ -351,3 +414,23 @@ html.em-web .em-mapbox { height: 32em; }
 
 #em-med-how { flex-wrap: wrap; }
 #em-med-how .em-seg-btn { flex-basis: 31%; }
+
+/* things on the map: a slider to turn them, and what they are told */
+.em-put { padding: 0.35em 0; border-top: 1px solid var(--line); }
+.em-put:first-child { border-top: 0; }
+.em-put small { display: block; color: var(--muted); font-size: 0.88em; }
+.em-put .em-row { margin: 0.2em 0 0.1em 0; }
+.em-dim { color: var(--muted); font-size: 0.9em; margin-right: 0.8em; }
+.em-slide { position: relative; flex-grow: 1; height: 1.5em; margin: 0 0.9em; cursor: pointer; }
+.em-slide:before { content: ""; position: absolute; left: 0; right: 0; top: 0.62em; height: 0.26em; border-radius: 0.13em; background-color: var(--line); }
+.em-slide i { position: absolute; top: 0.2em; width: 1.1em; height: 1.1em; margin-left: -0.55em; border-radius: 50%; background-color: var(--accent); pointer-events: none; }
+.em-gate { padding: 0.5em 0.7em; margin: 0.5em 0; border-radius: 0.7em; box-shadow: inset 0 0 0 1px var(--line); }
+.em-gate .em-row { margin-top: 0.4em; }
+/* fires: who is at which one */
+.em-fightrow, .em-now { padding: 0.45em 0.7em; margin-bottom: 0.4em; border-radius: 0.6em; font-size: 0.93em; line-height: 1.4em; color: #ffffff; background-color: #1479b0; }
+.em-fightrow.go { background-color: #a5660a; }
+.em-ring { stroke: var(--text); pointer-events: none; }
+.em-ring.on { stroke: #1479b0; }
+.em-ring.go { stroke: #c97a12; }
+.em-now.go { background-color: #a5660a; }
+.em-veh.em-many .em-x { margin-left: 0.2em; }

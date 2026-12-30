@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{3d3cc673-be0b-555d-9a9d-070d997ad5b7}">
+	<LODS>
+		<LOD minSize="9" ModelFile="es_baggage_tractor_LOD0.gltf"></LOD>
+		<LOD minSize="0.4" ModelFile="es_baggage_tractor_LOD1.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_BT_LAMP" Node="ES_BT_LAMP"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:SIMULATION TIME, second) 1.4 * 1 % 0.35 &lt; if{ 45 } els{ 0.1 }</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_BT_HEAD" Node="ES_BT_HEAD"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 20 } els{ 0 }</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_BT_ROLL_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_BT_ROLL</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_DELTA>1</ANIM_DELTA><ANIM_WRAP>1</ANIM_WRAP><ANIM_CODE>(A:VELOCITY BODY Z,meters per second) (A:ANIMATION DELTA TIME, seconds) * 56.84 *</ANIM_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

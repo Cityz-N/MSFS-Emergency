@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{cd4c0ef1-ed21-5a52-88eb-fdef0f181154}">
+	<LODS>
+		<LOD minSize="0" ModelFile="light.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+	</Behaviors>
+</ModelInfo>

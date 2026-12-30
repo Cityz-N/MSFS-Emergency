@@ -9,6 +9,7 @@ import heapq
 import math
 
 import geo
+import maritime_motion as motion7
 from ditching import FAST, ON_RAFT, WET
 from geo import Path as Route
 from people import Obj, Person
@@ -36,6 +37,7 @@ class Sailor:
         self.b, self.k, self.kind = boat, k, boat.t.e.cast.sailor
         self.at, self.dir = CREW[k][:2], CREW[k][2]
         self.obj, self.born = Obj(self.kind["title"], boat.obj.pos, 0.0, FLOOR), boat.t.e.clock
+        self.partner=None
         self.obj.frame, self.does = float(self.kind["idle"][0]), "idle"
 
     @property
@@ -44,24 +46,39 @@ class Sailor:
         return self.obj.sim_id is not None or e.clock - self.born > (3.0 if e.live else 0.2)
 
     def tick(self, dt, climbing, waiting):
-        """climbing: where people come aboard, seen from the boat (ahead, right); waiting: where somebody else is, or None."""
+        """A reserved climber or a loose raft, in coordinates on the afterdeck."""
         (z, r, d), does = CREW[self.k], "idle"
+        frame=None
         if climbing:
-            f, side = climbing[self.k % len(climbing)]
-            s = 1 if side > 0 else -1
-            z, r, d, does = max(-4.15, min(-2.95, f + (0.55 if self.k == 0 else -0.55))), 0.66 * s, 90.0 * s, "pull"
+            f,side,p=climbing
+            if p is not None:
+                (z,r),d,does,frame=motion7.climb_station(self,p,f,side)
+            else:
+                z,r,d,does=CREW[self.k][0],math.copysign(.72,side),math.copysign(90.,side),"pull"
         elif waiting:
             d = geo.heading((self.at[1], self.at[0]), (waiting[1], waiting[0]))
             does = ("call", "talk", "idle")[int(self.b.t.e.clock / 6 + self.k) % 3]
-        gap, go = geo.dist(self.at, (z, r)), 1.3 * dt
-        if gap > go:
-            self.at, does = geo.lerp(self.at, (z, r), go / gap), "walk" if gap > 0.25 else does
-            d = geo.heading((self.at[1], self.at[0]), (r, z)) if gap > 0.25 else d
+        gap=geo.dist(self.at,(z,r))
+        go=(1.95 if frame is not None else 1.3)*dt
+        if gap>max(.25,go):
+            # Back up facing the vest during contact, never turn away to
+            # follow the moving target.
+            if frame is None or gap>.46:
+                does="walk"
+            if frame is None:
+                d=geo.heading((self.at[1],self.at[0]),(r,z))
+        self.at=geo.lerp(self.at,(z,r),go/gap) if gap>go else (z,r)
         self.dir += max(-240 * dt, min(240 * dt, geo.turn(self.dir, d)))
         a, e = self.kind[does]
         self.does = does
         f = self.obj.frame if a <= self.obj.frame <= e else a
-        self.obj.frame = a + (f + 30 * dt - a) % (e - a)
+        if frame is not None and does!="walk":
+            self.obj.frame=frame
+        elif does=="idle":
+            lo,hi=self.kind["balance"]
+            self.obj.frame=(lo+hi)/2+4*math.sin(self.b.t.e.clock*1.33+self.k)
+        else:
+            self.obj.frame = a + (f + 30 * dt - a) % (e - a)
         o = self.b.obj
         self.obj.pos, self.obj.hdg = geo.to_world(o.pos, o.hdg, *self.at), (o.hdg + self.dir) % 360
 
@@ -172,9 +189,10 @@ class Boat:
                 self.next = e.clock + t.gap * e.rng.uniform(0.8, 1.2)
                 self.idle = 0.0 if t.fetch(self) else self.idle + t.gap
         o = self.obj
+        brace=motion7.deck(self,dt)
         o.pos, o.hdg, o.speed = e.w(self.at[1], self.at[0]), (e.hdg + self.dir) % 360, self.v
         self.crew(dt)
-        o.state = float(sum(self.got >= n for n in (2, 5, 8)) + 10 * bool(self.men and all(m.ready for m in self.men)))
+        o.state = float(sum(self.got >= n for n in (2, 5, 8)) + 10 * bool(self.men and all(m.ready for m in self.men)))+brace
 
     @property
     def tied(self):
@@ -193,10 +211,27 @@ class Boat:
         self.men = self.men or [Sailor(self, k) for k in range(len(CREW))]
         mine = [p for p in self.t.e.evac.folk if p.boat is self]
         see = lambda p: geo.to_local(self.at, self.dir, (p.loc[1], p.loc[0]))
-        climbing = [see(p) for p in mine if p.phase == "climb"] or [geo.to_local(self.at, self.dir, x.on(x.size, 0.0)[1::-1]) for x in sea.rafts if x.boat is self and abs(x.now - x.aim) > 0.03]          # or they pull a raft over
+        climbing=[p for p in mine if p.phase=="climb" and not p.obj.dead]
+        for m in self.men:
+            if m.partner not in climbing:
+                m.partner=None
+        for p in sorted(climbing,key=lambda q:q.requested):
+            if any(m.partner is p for m in self.men):
+                continue
+            free=[m for m in self.men if not m.partner]
+            if not free:
+                break
+            f,r=see(p)
+            def cost(m):
+                target,d,*_=motion7.climb_station(m,p,f,r)
+                return geo.dist(m.at,target)+.002*abs(geo.turn(m.dir,d))+abs(f-CREW[m.k][0])
+            min(free,key=cost).partner=p
+        raft=next(((*geo.to_local(self.at,self.dir,x.on(x.size,0.)[1::-1]),None)
+                   for x in sea.rafts if x.boat is self and abs(x.now-x.aim)>.03),None)
         near = min((p for p in self.t.e.evac.folk if p.phase in ("swim", "sit", "stand", "crawl")), key=lambda p: geo.dist(p.loc, (self.at[1], self.at[0])), default=None)
         for m in self.men:
-            m.tick(dt, climbing, near and see(near))
+            target=(*see(m.partner),m.partner) if m.partner else raft
+            m.tick(dt,target,near and see(near))
 
     def leave(self, wait=0.0):
         if self.phase == "leaving" or self.away and self.phase != "ready":
@@ -371,7 +406,7 @@ class Medical:
     @property
     def label(self):
         return {"waiting": "Getting ready", "coming": "On the way", "lower": "Lowering a paramedic with a stretcher", "fetch": "The paramedic goes to the injured person", "lift": "Putting the injured person on the stretcher",
-                "back": "Back to the cable", "hook": "On the cable", "raise": "Winching the injured person up" if self.load == 2 else "Winching the paramedic up", "leaving": f"To the hospital with {self.got} injured" if self.got else "Going home"}[self.phase]
+                "back": "Back to the cable", "hook": "Lowering the hook", "attach": "Securing the stretcher", "detach": "Releasing the stretcher", "raise": "Winching the injured person up" if self.load == 2 else "Winching the paramedic up", "leaving": f"To the hospital with {self.got} injured" if self.got else "Going home"}[self.phase]
 
     @property
     def hook(self):
@@ -400,9 +435,11 @@ class Medical:
                 self.v, self.hdg, self.at = 0.0, self.course, self.goal
                 self.go("lower", 1)
         elif self.phase == "lower":
-            if self.time > 2:
-                self.pct = min(100.0, self.pct + dt * 100 / 13)
-            if self.pct >= 100 and self.time > 16:
+            self.pct=100*motion7.smooth((self.time-2)/13)
+            if self.pct>=100:
+                self.go("detach",1)
+        elif self.phase=="detach":
+            if self.time>=motion7.TRANSFER:
                 self.load = 0
                 self.crew = Person("MX Medics", self.hook, self.hdg, speed=1.25)
                 e.people.append(self.crew)
@@ -414,10 +451,12 @@ class Medical:
             self.pct = min(100.0, self.pct + dt * 100 / 9)
             if self.pct >= 100 and self.time > 5:
                 self.load, self.crew.obj.dead, self.crew = 2 if self.who else 1, True, None
+                self.go("attach",self.load)
+        elif self.phase=="attach":
+            if self.time>=motion7.TRANSFER:
                 self.go("raise", self.load)
         elif self.phase == "raise":
-            if self.time > 1.5:
-                self.pct = max(0.0, self.pct - dt * 100 / 13)
+            self.pct=100*(1-motion7.smooth((self.time-.4)/13))
             if self.pct <= 0:
                 self.got += self.load == 2
                 self.load, self.who = 0, None
@@ -448,7 +487,7 @@ class Medical:
         self.bank = approach(self.bank, -math.degrees(math.atan(math.radians(max(-20.0, min(20.0, lean))) * self.v / 9.81)), 9 * dt)
         o.hdg, o.bank = self.hdg % 360, round(self.bank, 2)
         o.pitch = round(6.0 * min(1.0, self.v / 30) - 5.0 * (self.phase == "coming" and self.v < 28) * min(1.0, self.v / 8), 1)
-        o.state = 60.0 * self.load + round(self.pct / 2, 2)             # as the model reads it
+        o.state = motion7.cable(self)             # as the model reads it
 
     def go(self, phase, load):
         self.phase, self.load, self.time = phase, load, 0.0
@@ -490,7 +529,17 @@ class Medical:
         if self.crew:
             self.crew.obj.dead = True
             self.crew = None
-        self.phase, self.load = "leaving", self.load if self.phase == "raise" else 0
+        # A recall must not drag the load sideways. Reverse the descent
+        # or the release at the current frame and finish the lift in place.
+        if self.phase in ("attach","raise"):
+            return
+        if self.phase=="detach":
+            self.phase,self.time="attach",max(0.,motion7.TRANSFER-self.time)
+            return
+        if self.phase=="lower":
+            self.phase,self.time="raise",.4+min(13.,max(0.,15.-self.time))
+            return
+        self.phase,self.load="leaving",0
 
 
 # At an airport nobody but them calls in a helicopter: (what they are called, their vehicles, what they say on the radio)

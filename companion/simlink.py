@@ -13,6 +13,9 @@ from ctypes import wintypes as W
 from pathlib import Path
 
 import airport as airports
+import airways
+import plainway
+import missiles
 import weather
 import geo
 import retarget
@@ -24,7 +27,8 @@ from vehicles import simulators
 log = logging.getLogger("sim")
 HERE = Path(__file__).resolve().parent
 UNUSED = 0xFFFFFFFF
-RECV = {1: "exception", 2: "open", 3: "quit", 6: "file", 8: "data", 9: "around", 12: "assigned", 15: "system", 18: "airports", 28: "facility", 29: "facility_end", 31: "jetways"}
+RECV = {1: "exception", 2: "open", 3: "quit", 6: "file", 8: "data", 9: "around", 12: "assigned", 15: "system", 18: "airports", 21: "waypoints", 28: "facility", 29: "facility_end", 31: "jetways"}
+VEILED = 1500.0            # feet below its place: an aircraft of the simulator for which ours stands
 D_USER, D_TITLE, D_POINTS, D_MOVE, D_STATE, D_FRAME, D_GROUND, D_FACILITY, D_DOORS, D_GOAL = range(1, 11)
 D_JETWAY, D_RAMP, D_PODS, D_WALK, D_TCAS, D_TOW, D_AROUND, D_OTHER, D_SPAN, D_LAYOUT, D_STEER, D_PLACE, D_REST, D_NEAR, D_GSX_OPEN, D_GSX_CHOICE, D_GSX_REMOTE = 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56
 # The menu of GSX while it pushes (read on 2026-12-26): "Interrupt pushback?" / Pause pushback / Stop here and complete pushback procedure / Abort pushback / Cameras. How it goes on after a pause has not been seen yet
@@ -92,7 +96,7 @@ FACILITY = {
 }
 
 
-FIXED = ("MX Water", "MX Flames", "MX Smoke", "MX Steam", "MX Slide", "MX Raft", "MX Foam", "MX Fuel", "MX Behind", "MX Hose", "MX Wet", "MX Damp")
+FIXED = ("MX Water", "MX Flames", "MX Smoke", "MX Steam", "MX Slide", "MX Raft", "MX Foam", "MX Fuel", "MX Behind", "MX Hose", "MX Wet", "MX Damp", "MX Launch", "MX Laser Person", "MX Meteor Flash")
 
 
 class INITPOS(C.Structure):
@@ -178,7 +182,8 @@ class SimLink(threading.Thread):
         self.roots = {y: r for y, r in reversed(simulators())}          # 2020 or 2024 -> packages folder
         self.year, self.root = None, next((self.roots[y] for y in sorted(self.roots)), None)
         self.found_sim = lambda: None   # called when it is known which simulator this is
-        self.lnm = airports.lnm_path()
+        self.lnm = self.maps = airports.lnm_path()
+        self.airways = airways.Airways()
         self.book = None if self.lnm else Book(book)                    # airports to divert to; Little Navmap knows them all
         self.h = None
         self.want_icao = None           # chosen in the panel
@@ -327,6 +332,7 @@ class SimLink(threading.Thread):
             self.sent("layout field " + n)
         if self.book:
             self.book.open(self)
+            self.airways.open(self)                         # who has Little Navmap does not need them
         self.call("RequestDataOnSimObject", R_USER, D_USER, 0, 2, 0, 0, 0, 0)       # every drawn frame
         self.ask_aircraft()
         data, size = C.c_void_p(), W.DWORD()
@@ -426,6 +432,7 @@ class SimLink(threading.Thread):
                     title=body[:256].split(b"\0")[0].decode("utf-8","replace")
                     pos=self.e.frame.xy(lat,lon)
                     self.e.tugfire.seen(oid,title,pos,hdg)
+                    plainway.seen(self.e,oid,title,pos,hdg)
                     response.observe(self.e,oid,title,pos)
         elif kind == "around":
             oid, body, n = struct.unpack_from("<I", b, 16)[0], b[40:], 256 * len(WORDS)
@@ -459,7 +466,7 @@ class SimLink(threading.Thread):
                     if r["obj"].plane:
                         log.warning("this simulator does not have the aircraft %s", r["obj"].title)
                         self.no_plane(r["obj"])
-                    elif not r["obj"].ahead:
+                    elif not r["obj"].ahead and not getattr(r["obj"], "spare", False):
                         self.e.note(f"The sim could not create {r['obj'].title}. Restart the simulator if the vehicles were only just installed.", "warn")
             elif str(what).startswith("length request "):
                 self.book.failed(int(what.split()[2]))
@@ -479,6 +486,12 @@ class SimLink(threading.Thread):
                 if self.away is not None or self.live and (time.time() - self.framed > 1 or "mainmenu" in s.lower()):
                     self.leave()
                 self.fresh()
+        elif kind == "waypoints":
+            req, n = struct.unpack_from("<II", b, 12)
+            ln = (len(b) - 28) // n if n else 0
+            if req == airways.R_NEAR and ln >= 25:
+                word = lambda q: q.split(b"\0")[0].decode("ascii", "ignore")
+                self.airways.listed([(word(q[:6]), word(q[6:9]), *struct.unpack_from("<dd", q, 9)) for q in (b[28 + i * ln:28 + (i + 1) * ln] for i in range(n))])
         elif kind == "airports":
             req, n = struct.unpack_from("<II", b, 12)
             rows = {}
@@ -500,7 +513,9 @@ class SimLink(threading.Thread):
             self.e.jetway.told([(struct.unpack_from("<i", b, i + 8)[0], struct.unpack_from("<i", b, i + 48)[0]) for i in range(28, len(b) - 159, 160)])
         elif kind == "facility":
             f = struct.unpack_from("<7I", b, 12)
-            if f[0] >= R_LENGTH:
+            if f[0] >= airways.R_FIX:
+                self.airways.facility(f[0], f[3], b[40:])
+            elif f[0] >= R_LENGTH:
                 if self.book:
                     self.book.facility(f[0], f[3], b[40:])
             elif f[0] >= R_JETWAY:
@@ -515,7 +530,9 @@ class SimLink(threading.Thread):
                     self.facility_failed(f"{name}: {len(b) - 40} bytes instead of {struct.calcsize(fmt)}")
         elif kind == "facility_end":
             req = struct.unpack_from("<I", b, 12)[0]
-            if req >= R_LENGTH:
+            if req >= airways.R_FIX:
+                self.airways.finished(req)
+            elif req >= R_LENGTH:
                 if self.book:
                     self.book.finished(req)
             elif req >= R_JETWAY:
@@ -529,6 +546,7 @@ class SimLink(threading.Thread):
         elif kind == "open":
             self.year = 2024 if struct.unpack_from("<I", b, 268)[0] >= 12 else 2020
             self.root = self.roots.get(self.year, self.root)
+            self.lnm = airports.lnm_path(self.year) or None          # never the taxiways of the other simulator; where airports are (self.maps) is the same in both
             self.connected = True
             log.info("connected to %s (MSFS %d)", b[12:268].split(b"\0")[0].decode("utf-8", "replace"), self.year)
             with self.lock:
@@ -593,7 +611,7 @@ class SimLink(threading.Thread):
             for k, v in list(self.book.all.items()) if self.book else []:
                 if abs(v[1] - lat) < 0.12:
                     out[k] = airports.math.hypot(*f.xy(v[1], v[2]))
-            for d, k in airports.lnm_nearest(self.lnm, lat, lon) if self.lnm else []:
+            for d, k in airports.lnm_nearest(self.maps, lat, lon) if self.maps else []:
                 out[k] = d * 1000
             self.others = time.time(), {k: d for k, d in out.items() if d < 12000}
         return self.others[1]
@@ -749,7 +767,12 @@ class SimLink(threading.Thread):
             try:
                 if rows and rows.get(0) and rows.get(16):
                     names = [r["NAME"].split(b"\0")[0].decode("latin-1") for r in rows.get(17, [])]
-                    ap = airports.from_facility(icao, rows[0][0], rows.get(14, []), rows.get(15, []), rows[16], names, rows.get(1, []))
+                    try:
+                        lnm = airports.from_lnm(self.lnm, icao) if self.lnm else None
+                    except Exception as ex:                 # it is being rebuilt, or from another version
+                        lnm = None
+                        log.info("Little Navmap cannot be asked: %r", ex)
+                    ap = airports.from_facility(icao, rows[0][0], rows.get(14, []), rows.get(15, []), rows[16], names, rows.get(1, []), lnm)
                 if ap is None and self.lnm:
                     ap = airports.from_lnm(self.lnm, icao)
             except Exception:
@@ -762,6 +785,10 @@ class SimLink(threading.Thread):
                     if ap.source == "simulator":
                         self.commands.append(lambda: self.ask_jetways(ap))
                     log.info("airport %s from %s: %d nodes, %d stands, %d holds, %d runway ends", icao, ap.source, len(ap.nodes), len(ap.stands), len(ap.holds), len(ap.runways))
+                    kinds = {}
+                    for q in ap.lines:
+                        kinds[q[2]] = kinds.get(q[2], 0) + 1
+                    log.info("its lines by kind: %s. %s", dict(sorted(kinds.items())), ap.sorted)
                 elif not ap:
                     self.bad.add(icao)
                     if icao == self.want_icao:
@@ -804,7 +831,10 @@ class SimLink(threading.Thread):
             self.ask_aircraft()
         self.pick_airport(lat, lon, bool(ground))
         if self.book:
+            area = None if ground else missiles.area({"lat": lat, "lon": lon})
+            self.book.look(area, (lat, lon))
             self.book.tick(lat, lon)
+            self.airways.tick(lat, lon, area)
         with self.lock:
             while self.commands:
                 self.commands.popleft()()
@@ -931,7 +961,7 @@ class SimLink(threading.Thread):
                 r["held"] = True
                 for e in (1, 2):
                     self.event(r["sim"], e, 1)
-            row = (lat, lon, (o.alt if o.alt is not None else r["alt"] + (o.h + o.lift) * 3.28084) - (60.0 if o.under else 0.0), o.pitch, o.bank, hdg % 360, speed * 3.28084)
+            row = (lat, lon, (o.alt if o.alt is not None else r["alt"] + (o.h + o.lift) * 3.28084) - (60.0 if o.under else 0.0) - (VEILED if o.veil else 0.0), o.pitch, o.bank, hdg % 360, speed * 3.28084)
             if o.frame is not None and not o.on:    # people: thirty times a second is as often as their steps change
                 step, moved = float(o.frame), row != r["last"]
                 if getattr(o, "motion_fallback", None):
@@ -1098,7 +1128,8 @@ class SimLink(threading.Thread):
         if self.e.ac and self.e.ac["ground"] and now-self.asked_services>1.0:
             self.asked_services=now
             self.call("RequestDataOnSimObject",R_SERVICES,D_SERVICES,0,1,0,0,0,0)
-        if (self.e.tugfire.asks or self.e.tug.step or self.e.service_status and self.e.units) and now - self.asked_tug > (0.4 if self.e.tugfire.asks else 1.0):                 # which tug is there, and where is it by now?
+        parked = self.e.stopped and self.e.airport and self.e.ac and self.e.ac["ground"]           # are there stairs at a door? See plainway.py
+        if (self.e.tugfire.asks or self.e.tug.step or parked or self.e.service_status and self.e.units) and now - self.asked_tug > (0.4 if self.e.tugfire.asks else 1.0 if self.e.tug.step or self.e.service_status and self.e.units else 4.0):                 # which tug is there, and where is it by now?
             self.asked_tug = now
             for sort in (1, 5):
                 self.call("RequestDataOnSimObjectType", R_NEAR, D_NEAR, 90, sort)

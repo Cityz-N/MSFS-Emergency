@@ -48,7 +48,7 @@ d.plan = {"origin": "KJFK", "dest": "OMDB", "alt": "LEMD", "callsign": "UAE2A", 
 n = 0
 for x in d.all:
     for lang in (voices.US, voices.GB):
-        for s in voices.sentences(d.fill(x["text"], {**d.words(), **d.numbers(x), "what": x["title"]})):
+        for s in voices.sentences(d.fill(x["text"], {**d.words(), **d.numbers(x), "what": x["title"], "stair_end": "forward"})):
             n += bool(book.one(s, lang))
 check(n > 3500 and not book.unknown, f"every story can be spoken: {n} sentences, unknown words: {sorted(book.unknown)[:8]}")
 long = max(len(p) for v in book.say.values() for p in v.values())
@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         said.clear()
 
     spoke = lambda: any(x[0] for x in said)
-    print("Only once the panel is open")
+    print("What has happened by itself, the rest once the panel is open")
     a = app()
     begin(a, "med", 3)
     a.v.seen = time.monotonic()
@@ -96,9 +96,14 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     check(not said and not a.v.proc, "switched off: nothing starts")
     a.v.change({"on": True})
     a.v.seen = 0.0
-    check(until(lambda: a.v.made and all(m["state"] == "ready" for m in a.v.made.values())), "a message is prepared as it arrives")
+    check(until(spoke, 3), "the panel is closed: what has happened is spoken by itself")
+    a.v.until = 0.0
+    said.clear()
+    with a.lock:
+        a.director.say("Purser", "It is getting better.")
+    check(until(lambda: len(a.v.made) > 1 and all(m["state"] == "ready" for m in a.v.made.values())), "a message is prepared as it arrives")
     time.sleep(0.3)
-    check(not spoke(), "but nobody speaks while the panel is closed")
+    check(not spoke(), "but nobody says anything more while the panel is closed")
     left = a.director.s["active"]["left"]
     a.v.seen = time.monotonic()
     check(until(spoke, 1.5), "opening the panel: it is spoken")

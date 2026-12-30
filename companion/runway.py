@@ -4,13 +4,16 @@ import math
 import re
 
 import geo
+import vehicle_access as access
 from people import Person
 import response
 
 AGENT = "MX Ops Agent"
 FAST = 17.0             # m/s along the runway: 60 km/h, they look at every metre of it
 # (words of a story, what they find: "they have found ...", its model: 3 a suitcase, 9 a strip of rubber, 10 a metal part, 11 a runway light; see build/cabin_items.py. 0: nothing lies there)
-FINDS = ((r"object|luggage", (("a suitcase", 3),)),
+FINDS = ((r"piece of metal", (("a metal part", 10),)),
+         (r"surface.*loose", (("loose surface material in the reported area", 0),)),
+         (r"object|luggage", (("a suitcase", 3),)),
          (r"\bhare\b", (("no hare, and it must have heard them coming", 0),)),
          (r"\blights?\b", (("a broken lamp", 11),)),
          (r"\bbirds?\b", (("nothing but a few feathers", 0),)),
@@ -111,6 +114,7 @@ class RunwayCheck:
             u.crew.append(p)
             e.people.append(p)
             e.get_out(u, False)
+            access.exit_vehicle(u,p,s)
             there = self.at(self.spot[0] - 0.57, self.spot[1])
             p.go([geo.to_world(u.pos, u.hdg, u.spec["len"] / 2 + 0.6, 2.0 * s), there], lambda: c.update(step="look", t=0.0))
             p.face = self.rwy.heading
@@ -134,11 +138,16 @@ class RunwayCheck:
         self.cars = [c for c in self.cars if not c["u"].obj.dead and (c["step"] == "off" or not c["u"].leaving) and c["u"] in e.units]          # not those that were sent home
         for c in self.cars:
             u, p = c["u"], c["who"]
-            if c["step"] in ("out", "look", "back"):
+            if c["step"] in ("out", "look", "back", "stow"):
                 c["t"] += dt
                 if p is None or p.obj.dead or c["t"] > 60:
                     if c["t"] > 6:
                         self.carry_on(c)
+                elif c["step"] == "stow":
+                    if c["t"]>=1.8:
+                        self.carry_on(c)
+                    else:
+                        response.act(p,"case" if self.found[1]==3 else "pickup",1-.5*c["t"]/1.8)
                 elif c["step"] == "look":
                     p.stand = 4.0 if 0.4 < c["t"] < 4.5 else 0.0
                     if self.thing:
@@ -148,7 +157,7 @@ class RunwayCheck:
                     if c["t"] > 5.2:
                         c["step"], p.stand, p.face, c["t"] = "back", 0.0, None, 0.0
                         s = self.spot[2]
-                        p.go([geo.to_world(u.pos, u.hdg, u.spec["len"] / 2 + 0.6, 2.0 * s), geo.to_world(u.pos, u.hdg, 0.6, 1.7 * s)], lambda c=c: self.carry_on(c))
+                        p.go([geo.to_world(u.pos, u.hdg, u.spec["len"] / 2 + 0.6, 2.0 * s), geo.to_world(u.pos, u.hdg, 0.6, 1.7 * s)], lambda c=c: self.stow(c))
             elif c["step"] == "off" and not ap.on_runway(u.pos, 5):
                 c["step"] = "done"
         if self.held and self.thing:
@@ -161,6 +170,8 @@ class RunwayCheck:
                 self.take_away()
                 return
             lift=min(1.,max(0.,(c["t"]-2.9)/2.3)) if not self.held.way else 1.
+            if c["step"]=="stow":
+                lift=max(0.,1-c["t"]/1.8)
             lift=lift*lift*(3-2*lift)
             f,r,h=.57-.13*lift,0 if case else -.15*lift,(.25 if case else .92)*lift
             self.thing.pos, self.thing.h, self.thing.hdg = geo.to_world(o.pos, o.hdg, f, r), h, o.hdg + (0 if self.found[1] == 3 else 90)
@@ -170,9 +181,21 @@ class RunwayCheck:
             if seen:
                 e.note(f"Runway {self.rwy.name} has been checked: they have found {self.found[0]}")
 
+    def stow(self,c):
+        if self.thing and self.held is c["who"]:
+            c["step"],c["t"]="stow",0.
+            self.held.face=geo.heading(self.held.obj.pos,c["u"].pos)
+        else:
+            self.carry_on(c)
+
     def carry_on(self, c):
         """Back in the car, with what lay there, and on to the end of the runway."""
         u = c["u"]
+        if c["who"] and not c["who"].obj.dead and c["step"]!="enter":
+            self.take_away()
+            c["step"]="enter"
+            access.enter(u,c["who"],lambda:self.carry_on(c))
+            return
         if c["who"]:
             c["who"].obj.dead = True
         u.crew, u.flags, c["who"], c["step"] = [], 0, None, "along"

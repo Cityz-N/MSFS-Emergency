@@ -53,19 +53,22 @@
   <div class="card span3"><h2>Changes the most</h2>
     <label class="row" id="garage"><span class="grow">Use the vehicles and people <small>fire trucks, ambulances, police and their crews in the simulator. Off: events in words only</small></span><span class="switch"><input type="checkbox" id="full"><i></i></span></label>
     <label class="row"><span class="grow">Spawn other aircraft and people <small>when an event is about another aircraft, roadworks or a passenger on the apron, they are really there, and only you see them. The event is left out if a real aircraft is already in that place</small></span><span class="switch"><input type="checkbox" data-c="strangers"><i></i></span></label>
+    <label class="row"><span class="grow">Help comes by itself <small>when something happens on the ground, whoever is needed sets off at once, without waiting for your answer. You still decide how it goes on, and an evacuation is always your decision. Off: they come once you have answered</small></span><span class="switch"><input type="checkbox" data-c="selfstart"><i></i></span></label>
     <label class="row" id="surpriseRow"><span class="grow">Surprise encounters <small>you see it before anybody tells you: an aircraft on your taxiway or runway, a passenger on the apron, or escort jets. On the runway you are told once you wait there, and on the approach 5 nm out, in time to go around. Planned roadworks are still announced</small></span><span class="switch"><input type="checkbox" data-c="surprise"><i></i></span></label>
     <label class="row"><span class="grow">Surround the aircraft when the parking brake is set <small>the vehicles that are out take their places by themselves</small></span><span class="switch"><input type="checkbox" data-c="autoform"><i></i></span></label>
     <label class="row"><span class="grow">I plan to stop on the runway <small>while you roll out, nobody drives onto the runway. On: they come as soon as you have stopped. Off: only when the parking brake is set, the engines are off, or after 20 seconds. The panel asks this for each landing and begins with what you choose here</small></span><span class="switch"><input type="checkbox" data-c="runway_entry"><i></i></span></label>
     <label class="row"><span class="grow">More help comes after an evacuation <small>as many vehicles as an aircraft of that size needs, boats and helicopters away from an airport, and at night on a taxiway or runway a helicopter with a searchlight</small></span><span class="switch"><input type="checkbox" data-c="rescue"><i></i></span></label>
     <label class="row"><span class="grow">Fighter jets may intercept you <small>one or two come behind your wings after a threat on board or a radio failure, or when a small aircraft strays into a military area. They leave 3 nm before the runway. You can always call them in the panel, under Dispatch</small></span><span class="switch"><input type="checkbox" data-c="jets"><i></i></span></label></div>
   <div class="card span3"><h2>Changes some of it</h2>
+    <label class="row"><span class="grow">Show lasers, balloons, ships, rockets and meteors <small>a laser at night on the approach, a cruise ship that has run aground in front of a runway by the sea, a hot air balloon that broke loose, rockets near real launch sites, and now and then something that falls from the sky. Off: you only hear about them</small></span><span class="switch"><input type="checkbox" data-c="sights"><i></i></span></label>
+    <label class="row"><span class="grow">Missiles over areas of conflict <small>by chance, over the Gulf, Israel, Ukraine, the southern Red Sea and the Sea of Japan. All of them are intercepted high up, or fall into the open sea. Off: only when you pick them yourself</small></span><span class="switch"><input type="checkbox" data-c="conflicts"><i></i></span></label>
     <label class="row"><span class="grow">Buses fetch the passengers <small>after an evacuation at an airport, two minutes after everybody is safe and every fire is out</small></span><span class="switch"><input type="checkbox" data-c="buses"><i></i></span></label>
     <label class="row"><span class="grow">A TV team comes <small>one or two minutes after an evacuation, not on the water</small></span><span class="switch"><input type="checkbox" data-c="news"><i></i></span></label>
     <label class="row"><span class="grow">Crew on foot around the vehicles <small>people get out and stand beside their vehicles</small></span><span class="switch"><input type="checkbox" data-c="crew"><i></i></span></label>
     <label class="row"><span class="grow">Allow events to repeat <small>a story that you have had may come again</small></span><span class="switch"><input type="checkbox" id="repeat"><i></i></span></label>
     <label class="row"><span class="grow">Use real NOTAMs <small>from your SimBrief plan. Dispatch reads out what is closed on the ground, and barriers, works or a lit cross stand where a NOTAM names the place clearly. Controllers on VATSIM or IVAO may not follow them. Without SimBrief, or without a fitting one, they are made up</small></span><span class="switch"><input type="checkbox" data-c="notams"><i></i></span></label>
     <label class="row"><span class="grow">Use weather reports <small>snow, fog and storm stories only when the airport really has that weather. Asks aviationweather.gov, by airport code only. Off: the weather at the aircraft is still used</small></span><span class="switch"><input type="checkbox" data-c="metar"><i></i></span></label>
-    <label class="row" id="voiceOnRow"><span class="grow">Speak the messages <small>when you open the panel or the pop-up, never by themselves</small></span><span class="switch"><input type="checkbox" id="voiceOn"><i></i></span></label>
+    <label class="row" id="voiceOnRow"><span class="grow">Speak the messages <small>what has happened is spoken by itself, the rest while the panel or the pop-up is open</small></span><span class="switch"><input type="checkbox" id="voiceOn"><i></i></span></label>
     <label class="row" id="voiceAtcRow"><span class="grow">Air traffic control speaks too <small>off is better on VATSIM and IVAO: it could be mistaken for a real controller</small></span><span class="switch"><input type="checkbox" id="voiceAtc"><i></i></span></label></div>
   <div class="card span3"><h2>Convenience</h2>
     <label class="row" id="withSim"><span class="grow">Start with the simulator <small>adds this program to the simulator's own list (exe.xml). A copy of the list is kept</small></span><span class="switch"><input type="checkbox" data-p="with_sim"><i></i></span></label>
@@ -79,7 +82,8 @@
 
 <section id="view-vehicles" class="flow" hidden>
   <div class="card"><h2>Vehicles and crews</h2>
-    <div class="row"><span class="grow">City fire engine colour</span><div class="seg slim" id="livery"><button data-v="">Red</button><button data-v="Yellow">Yellow</button><button data-v="Blue">Blue</button></div></div>
+    <div class="row"><span class="grow">Look of the emergency vehicles <small>Automatic: as in the country you are in. Police, ambulances, city fire engines, command cars and hazmat trucks</small></span><div class="seg slim" id="region"><button data-v="">Automatic</button><button data-v="america">America</button><button data-v="europe">Europe</button><button data-v="asia">Asia</button></div></div>
+    <div class="row"><span class="grow">City fire engine colour <small>not in Asia</small></span><div class="seg slim" id="livery"><button data-v="">Red</button><button data-v="Yellow">Yellow</button><button data-v="Blue">Blue</button></div></div>
     <div class="row"><span class="grow">Coming and leaving <small>when you taxi, they follow as always</small></span><div class="seg slim" id="how"><button data-v="0">Drive</button><button data-v="1">Appear at once</button></div></div>
     <div class="row" id="awayRow"><span>Spawning distance</span><input type="range" min="0" max="10" step="1" id="away"><b></b></div>
     <div class="row"><span>Distance behind me</span><input type="range" min="20" max="120" step="2" data-r="gap"><b></b></div>
@@ -168,11 +172,29 @@
     <div class="prev stage" id="stage"><div class="p-icon"><svg viewBox="0 0 24 24"><path d="M9.800 3h4.400v5.100l4.400-2.500 2.200 3.800L16.400 12l4.400 2.600-2.200 3.800-4.400-2.500V21H9.800v-5.100l-4.400 2.500-2.200-3.800L7.600 12 3.200 9.400l2.200-3.800 4.400 2.500z"/></svg></div>
       <div class="p-peek"><small><i>Urgent</i>Cabin crew, now</small><b>Passenger feels faint</b><span>A passenger in row 14 feels faint. We are looking after them.</span></div></div>
     <button class="ghost" id="play">Show it again</button></div>
+  <div class="card"><h2>Pop-up and icon</h2>
+    <div class="row"><span class="grow">Pop-up beside the icon <small>Transparent shows only the text and the buttons. Classic is the window with a background, as before</small></span><div class="seg slim" data-pop="window"><button data-v="clear">Transparent</button><button data-v="classic">Classic</button></div></div>
+    <div class="row"><span>Size of its text and buttons</span><input type="range" min="80" max="160" step="5" data-pn="size"><b></b></div>
+    <div id="popMore">
+    <div class="grid"><label><input type="color" data-ink="ink">Text colour</label></div>
+    <div class="row"><span class="grow">Around the text <small>what keeps it readable over the simulator. Without any, white text disappears over snow and clouds. Dark text gets a light shadow</small></span><div class="seg slim many" data-pop="text"><button data-v="wide">Wide shadow</button><button data-v="soft">Soft shadow</button><button data-v="widest">Widest shadow</button><button data-v="thin">Thin outline</button><button data-v="outline">Full outline</button><button data-v="none">Nothing</button></div></div>
+    <div class="row fine" data-of="spread"><span>Shadow spread</span><input type="range" min="0" max="200" data-pn="spread"><b></b></div>
+    <div class="row fine" data-of="edge"><span>Outline thickness</span><input type="range" min="0" max="15" data-pn="edge"><b></b></div>
+    <div class="row fine" data-of="dark"><span>How dark both are</span><input type="range" min="0" max="100" data-pn="dark"><b></b></div>
+    <div class="row"><span class="grow">Gradient <small>from the coloured line towards the middle of the screen</small></span><div class="seg slim" data-pop="shade"><button data-v="faint">Faint</button><button data-v="strong">Stronger</button><button data-v="off">Off</button></div></div>
+    <div class="row"><span class="grow">Gradient colour</span><div class="seg slim" data-pop="tint"><button data-v="line">As the line</button><button data-v="black">Black</button></div></div>
+    <div class="row fine" data-of="depth"><span>Gradient strength</span><input type="range" min="0" max="100" data-pn="depth"><b></b></div>
+    <div class="row fine" data-of="length"><span>Gradient length</span><input type="range" min="20" max="100" data-pn="length"><b></b></div>
+    <div class="row"><span class="grow">Coloured line <small>blue, amber or red: how serious it is</small></span><div class="seg slim" data-pop="line"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+    <div class="row fine" data-of="wide"><span>Line width</span><input type="range" min="5" max="60" data-pn="wide"><b></b></div>
+    </div>
+    <div class="row"><span class="grow">Icon <small>the symbol alone turns red while the pop-up or the panel is open</small></span><div class="seg slim" data-pop="icon"><button data-v="logo">Symbol only</button><button data-v="round">Round, as before</button></div></div>
+    <div class="grid" id="popLogo"><label><input type="color" data-ink="logo">Symbol, while vehicles are out</label></div></div>
   <div class="card"><h2>Colours <span class="muted" id="coloursOf"></span></h2>
     <div class="prev" id="prev"><div class="p-icon"><svg viewBox="0 0 24 24"><path d="M9.8 3h4.400v5.100l4.400-2.500 2.200 3.800L16.400 12l4.400 2.600-2.200 3.800-4.400-2.500V21H9.800v-5.100l-4.400 2.500-2.200-3.800L7.600 12 3.200 9.400l2.200-3.800 4.400 2.500z"/></svg></div><div class="p-icon idle"><svg viewBox="0 0 24 24"><path d="M9.8 3h4.400v5.100l4.400-2.500 2.200 3.800L16.400 12l4.400 2.600-2.200 3.800-4.400-2.500V21H9.800v-5.100l-4.400 2.500-2.200-3.800L7.600 12 3.200 9.400l2.200-3.800 4.400 2.500z"/></svg></div>
           <div class="p-card"><div class="p-head">Dispatch <em>Events</em></div><div class="p-box">2 police cars on the way</div><div class="p-btn">Call now</div></div></div>
     <p class="warn" id="hard" hidden>Text may be hard to read on this background.</p>
-    <div class="grid"><label><input type="color" data-k="bg">Background</label><label><input type="color" data-k="box">Boxes</label><label><input type="color" data-k="accent">Accent</label><label><input type="color" data-k="text">Text</label><label><input type="color" data-k="icon_bg">Icon</label><label><input type="color" data-k="icon_fg">Icon symbol</label></div>
+    <div class="grid"><label><input type="color" data-k="bg">Background</label><label><input type="color" data-k="box">Boxes</label><label><input type="color" data-k="accent">Accent</label><label><input type="color" data-k="text">Text</label><label class="ofRound"><input type="color" data-k="icon_bg">Icon</label><label class="ofRound"><input type="color" data-k="icon_fg">Icon symbol</label></div>
     <label class="row"><span class="grow">Two-colour background</span><span class="switch"><input type="checkbox" id="grad"><i></i></span></label>
     <div id="gradBox"><div class="grid"><label><input type="color" data-k="bg2">Second colour</label></div>
       <div class="row"><span>Direction</span><input type="range" min="0" max="360" step="5" data-n="grad_dir"><b></b></div>
@@ -181,8 +203,8 @@
   <div class="card"><h2>How solid</h2>
     <div class="row"><span>Panel</span><input type="range" min="5" max="100" data-n="alpha"><b></b></div>
     <div class="row"><span>Boxes</span><input type="range" min="5" max="100" data-n="box_alpha"><b></b></div>
-    <div class="row"><span>Icon</span><input type="range" min="0" max="100" data-n="icon_alpha"><b></b></div>
-    <div class="row"><span>Icon, nobody out</span><input type="range" min="5" max="100" data-n="icon_idle"><b></b></div>
+    <div class="row ofRound"><span>Icon</span><input type="range" min="0" max="100" data-n="icon_alpha"><b></b></div>
+    <div class="row"><span>Icon, no event/dispatch</span><input type="range" min="1" max="100" data-n="icon_idle"><b></b></div>
     <p class="muted small">100% is solid, less lets the simulator shine through.</p></div>
 </section>
 

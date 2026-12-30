@@ -4,7 +4,7 @@
 #    mild, grave = likelier the less, or the more serious the story is by then
 #    patient = nobody presses here; after 45 minutes the last answer is taken, not the first
 #    {A} or {G} or {goh} ... in front of a wording: only said there. Everything is checked by tests/talk_places.py: nobody speaks of a landing at the gate
-#    when: 0 at once, 4-9 minutes later, d = once descending or on the ground, l = after landing, p = parked,
+#    when: k = once the bag that is looked for in the hold has been found, 0 at once, 4-9 minutes later, d = once descending or on the ground, l = after landing, p = parked,
 #          v:other = once the aircraft really descends, or ":other" if it does not, b = once the firefighters are back from inside,
 #          i = once the engineers have had their look, r = once airport ops are off the runway again, u = at the time that was given as {until}
 #          t = once the tug has brought the aircraft back to its stand, e = once the fire at the tug is out,
@@ -13,6 +13,7 @@
 # - {places} answer > next:weight, next   +action          places: g o h c r d i p, A = c r d, G = g o h i p
 #    actions: call (the event's vehicles, now or on arrival), call:police=1, evac, alt (list airports), board (firefighters go in with extinguishers),
 #             tug (the pilot's own aircraft is pulled back), newtug (another tug), tugfire, tugfail (the tug at the nose burns, or breaks down), towback (the tug brings the aircraft back to its stand), inspect (engineers and airport ops look at what the story is about), inspect:cockpit, inspect:all, inspect:story,cockpit ... (see companion/survey.py),
+#             bag (a loader and its carts come and look for a bag in the hold),
 #             later:tree (dispatch comes back with it), course:land or course:continue,
 #             risk:r_name (a hidden risk that the pilot takes, see the end of this file),
 #             open:simbrief (opens the latest flight plan in the browser; the question stays open, so the target is the place itself)
@@ -101,23 +102,23 @@
 - Keep going and watch > late
 :late 4-8 Cabin crew (worse hurt): They're unconscious now. Captain, I'm asking you again. Please, land.
 - Land as soon as possible > soon +call +alt
-:soon 0 ATC: Emergency copied. Pick your airport, the sky is yours. You're number one. | Copied, medical emergency. Tell me where you want to go and I'll clear the way.
+:soon 0 ATC: Medical emergency understood. Which airport are you requesting?
 > handover
 :priority 0 ATC: Copied, you've got priority. I'll keep you direct all the way in.
 > handover
-:booked 0 Operations: Ambulance is booked. They know what you told us, and they'll be waiting at your stand.
+:booked 0 Operations: An ambulance has been requested. We'll pass on the meeting point once your stand is confirmed.
 > handover
-:handover d Ambulance crew: We're here, engine running, ready for you. How do you want to get them off? | Ambulance crew here, we can see you. Can they walk, or do we bring the stretcher?
+:handover d Ambulance crew: Can the patient walk with help or should we prepare a stretcher for arrival?
 - Walking, down the rear stairs > walk +call
 - On a stretcher, down the rear stairs > stretcher +call
 - Everyone else stays seated first > seated +call
-:walk 0 Ambulance crew (end): Good, walking is good. Stop, set the brake, and we'll bring them down by the rear door, nice and slow.
-:stretcher 0 Ambulance crew (end): Got it, stretcher's ready. Stop, set the brake, and open the rear door when I ask you to.
+:walk 0 Ambulance crew (end): Understood. We'll assist them once you're parked.
+:stretcher 0 Ambulance crew (end): We'll have a stretcher ready. Please confirm the access point when parked.
 :seated 0 Cabin crew (end better): I told them somebody back here needs the aisle more than they do. Nobody moved. Not one. You're clear, bring them in.
 :noambulance 0 Cabin crew: As you wish, captain. I'll write down that it was your decision.
 > fine:3, regret
 :fine d Cabin crew (end better alone): They want to walk off on their own two feet, with the family. And they say thank you. | They're on their feet, joking already. No ambulance needed, captain.
-:regret d Cabin crew (worse): They've passed out again, just as we started down! Captain, we need somebody at the door after all.
+:regret d Cabin crew (worse): They've just lost consciousness. We'll need medical assistance on arrival.
 - Ambulance to the aircraft > stretcher +call
 :ambulance 0 Ambulance crew: We're rolling. Keep them calm, and keep that aisle clear for us.
 - They can walk > walk
@@ -142,7 +143,7 @@
 - {A} Continue, it may take hours > hours
 :medlink 1-3 Medical advice: Let me talk to that midwife of yours ... All right. It may take hours, or it may not. If there's a good hospital within the next hour, I'd go there.
 - Divert > soon +call +alt
-- Keep the cabin away and continue > hours
+- Give her some privacy and continue. > hours
 :midwife 0 Midwife: I've done this four hundred times. Never up here, mind you. I need the aft galley, blankets, and a calm flight.
 - Keep the cabin away and continue > hours
 - {A} Divert > soon +call +alt
@@ -217,13 +218,13 @@
 - Ask another airport > health
 :health 2-5 Health authority: We'll be there when you arrive. Until we've had a look, nobody gets off. Nobody, please.
 > quarantine
-:quarantine d Health authority: Our doctor's standing at your door, in full gear. Who do we see first?
+:quarantine d Health authority: Our doctor will meet you when you're parked. Who needs attention first?
 - The ill passenger, by the rear stairs > clear:3, held +call
 - Nobody, come on board > clear:2, held +call
 :clear 3-6 Health authority (end better): Chickenpox! That's all it is. Off you go, everybody, and wash your hands.
 :held 3-6 Health authority (end worse): We can't say yet, I'm sorry. The rows around them give us an address, and stay home for five days.
 
-[poisoned] for: ; Food poisoning; Mass food poisoning; Two crew members ill; Both pilots ate the fish
+[poisoned] for: ; Food poisoning; Mass food poisoning; Two crew members ill; Possible exposure to a contaminated meal
 ~better Cabin crew: The queue for the toilets is getting shorter. I never thought I'd be happy about that.
 ~same Cabin crew: No new ones. Nobody feels better, either. | Same people, same misery. We're handing out water.
 ~worse Cabin crew: Three more, captain, and one of them is ours. | We've run out of sick bags. We're using the duty free ones now.
@@ -246,28 +247,28 @@
 :soon 0 Operations: We're sending medical staff out to meet you. How many need help?
 - A few > buses +call
 - More than ten > buses +call:ambulance=3
-:buses d Ambulance crew: We've set up right beside the aircraft. Worst ones first, please.
+:buses d Ambulance crew: We'll meet you at the aircraft. Which patients need priority?
 - Worst cases by the rear stairs > end_ok
 - Everyone walks, we sort them outside > end_ok
-:end_ok 0 Cabin crew (end): Understood. I don't think anybody will be ordering the fish for a while.
+:end_ok 0 Cabin crew (end): Understood. I doubt anyone will want another serving of that meal.
 
 [pilotdown] for: ; First officer unwell; Pilot passed out
 ~better Cabin crew: They opened their eyes, captain. First question was who's flying.
 ~same Cabin crew: Still breathing, still not answering me. | No change. We're keeping them well away from the controls.
 ~worse Cabin crew: The pulse is so weak now, I had to look for it. | They just had a seizure. It was short. We're holding on to them.
 :start
-- {A} Declare an emergency > mayday +call
+- {A} Declare an emergency > mayday +call:ambulance=1
 - {A} Look for a pilot among the passengers > found:3, nobody
 - Let the crew care for them and watch > care
 - {A} Call the company doctor (MedLink) > medlink
-- {G} Ambulance to the aircraft > stand +call
+- {G} Ambulance to the aircraft > stand +call:ambulance=1
 :medlink 1-3 Medical advice: Keep them out of that seat, whatever they say when they wake up. And captain? With one pilot, I don't have to think about it. Please land.
-- {A} Declare an emergency > mayday +call
+- {A} Declare an emergency > mayday +call:ambulance=1
 - Let the crew care for them and watch > care
 :mayday 0 ATC: Emergency copied, one pilot. I've got you. Long vectors, a quiet frequency, whatever you need, just say it.
 - Long vectors, please > help +alt
 - The nearest suitable airport > help +alt
-- {G} Stop here and send help > stand +call
+- {G} Stop here and send help > stand +call:ambulance=1
 :found 0 Cabin crew (better): You won't believe this. There's a captain in row 8, on her holiday. Other type, but she can read you the checklists.
 - Bring her to the flight deck > help
 - Keep her ready in the first row > care
@@ -275,15 +276,15 @@
 - He may read the checklists > help
 - Politely decline > care
 :care 4-8 Cabin crew: The seat's all the way back and the belts are locked. They're breathing, and the oxygen's on.
-- {A} Declare an emergency > help +call +alt
+- {A} Declare an emergency > help +call:ambulance=1 +alt
 - {A} Continue to the destination alone > alone
-- {G} Ambulance to the aircraft > stand +call
+- {G} Ambulance to the aircraft > stand +call:ambulance=1
 :alone 5-9 Operations (worse): The company doesn't like this at all. Carrying on by yourself, captain? Please think again.
-- Land as soon as possible > help +call +alt
+- Land as soon as possible > help +call:ambulance=1 +alt
 - I have it under control > help
-:help d Ambulance crew: We're right here waiting. Can your colleague walk?
-- Yes, with help > end_ok +call
-- No, bring the stretcher > end_ok +call
+:help d Ambulance crew: Will your colleague be able to walk on arrival?
+- Yes, with help > end_ok +call:ambulance=1
+- No, bring the stretcher > end_ok +call:ambulance=1
 :stand 0 Ambulance crew: On our way. Is your colleague able to walk?
 - Yes, with help > end_ok
 - No, bring the stretcher > end_ok
@@ -311,9 +312,9 @@
 > quiet:2, again
 :listens 0 Purser (better): It worked! They sat down and asked for a glass of water. They even said please.
 > quiet
-:laughs 0 Purser (worse): They laughed at me. But there are some rather big passengers back here who'd love to help.
+:laughs 0 Purser (worse): Two passengers have offered to help. The crew are still handling it.
 - Restrain, keep on board > cuffed:2, cuffed_hurt
-:cuffed 0 Purser: Done. Two passengers gave us a hand, and nobody's hurt. They're in the last row with their hands tied.
+:cuffed 0 Purser: The passenger is restrained. No one else was hurt during the restraint.
 - One crew member stays with them > complaint
 - Ask a strong passenger to sit beside them > complaint:2, quarrel
 :cuffed_hurt 0 Purser (hurt): Done, with two passengers helping. One of them cut his hand. He says it was worth it.
@@ -322,7 +323,7 @@
 - Move the neighbours first > complaint
 :quarrel 4-7 Purser (worse): Now the helper's shouting at them as well. That wasn't quite the idea.
 - Replace the helper with crew > complaint
-:complaint 6-12 Purser: The cuffs are too tight, they say, and they want a lawyer. I offered them a blanket.
+:complaint 6-12 Purser: They say the restraints are too tight and have asked for a lawyer.
 - Leave them on > silent:3, insults
 - Loosen them a little > silent:2, free
 - Talk to the passenger yourself > silent:3, insults
@@ -343,20 +344,21 @@
 - {G} Police to the aircraft > police_here +call
 - {Aip} A written report is enough > report
 - {goh} A written report is enough > report +risk:r_unruly
-- {Aip} Forget about it > report
+- {Aip} No further action > forgotten
 - {goh} Forget about it, we leave on time > forgotten +risk:r_unruly
 :divert 0 ATC: Copied. Which airport would you like? I'll have the police there before you.
 > meet
-:meet d Police: We've read your report. How do you want to play this?
-- Officers come up the rear stairs > handed +call
+:meet d Police: How would you like us to meet the aircraft?
+- Officers board through the agreed door > handed +call
 - One discreet car at the stand > handed +call:police=1
 - We only want to report it > report
 :police_here 0 Police: Two cars on the way. Keep them away from the doors until we get there.
-- Officers come up the rear stairs > handed
-- The crew walk them down > handed
-:handed 0 Police (end): Right. Stop, set the brake, and we'll walk them down by the rear door.
-:report 0 Purser (end): Report's done. Two pages. It'll follow them on their next booking.
-:forgotten 0 Purser (end better): Good. I've given them the seat right next to mine.
+- Officers board through the agreed door > handed
+- Crew lead them out > crewlead
+:crewlead 0 Police (end): We will meet the crew at the foot of the stairs or the jetway exit.
+:handed 0 Police (end): We'll meet you at the agreed door and escort them from there.
+:report 0 Purser (end alone): We'll file the written report. No collection requested.
+:forgotten 0 Purser (end alone better): Understood. No further action requested.
 
 [person] for: ; Passenger using false papers; Wanted person on board; Extra passenger under guard
 ~better Purser: They're asleep. Or they're very good at pretending.
@@ -456,13 +458,13 @@
 > rough, passed:3
 :cabin 0 Cabin crew: Everybody's strapped in and the trolleys are locked away. We're ready for it.
 > rough:2, passed:3
-:rough 4-9 Cabin crew (worse hurt): Wow. That was a big one. My colleague's hurt her shoulder, and there's orange juice on the ceiling.
+:rough 4-9 Cabin crew (worse): The crew are still seated. We're waiting for an update on the hazard.
 - Continue, have it checked on arrival > checked +call
 - Land as soon as possible > checked +call +alt
 :passed 5-10 Cabin crew (better): It's calm again. I can hear them unwrapping their sandwiches.
 - Continue as planned > end_ok
 - Have the aircraft checked anyway > checked +call
-:checked d Engineer: I've got my torch and my ladder. Do you want to stay on board while I look?
+:checked d Engineer: We can inspect the aircraft once you're parked. Will everyone remain on board?
 - Yes, with the passengers > look
 - Passengers leave first > look
 :solved 2-5 Ground control (end better): {gohi} All clear, off you go. And thank you, you've been very patient. | {Ap} It's all clear again, and everybody can carry on. Thank you, you've been very patient.
@@ -665,6 +667,42 @@
 :aog 3-7 Engineer (end worse): The aircraft's staying here tonight. I'm sorry, I really tried.
 :logged 0 Cabin crew (end): It's in the book. The next crew will be delighted.
 
+[dented] for:
+~better Ramp crew: We've wiped it clean, and it looks smaller than we thought.
+~same Ramp crew: Everything's standing still here, and nobody's touching anything.
+~worse Ramp crew: Now that we look closer, there's a second mark behind it.
+~settled marked legal patch grounded insist
+:start
+- Nobody moves it. Engineers, have a look, please > look +call +inspect
+- Is anybody hurt? > hurt
+- How bad does it look? > more
+:hurt 0 Ramp crew: Nobody's hurt, thank you for asking first. The driver's as white as your aircraft, that's all.
+- Nobody moves it. Engineers, have a look, please > look +call +inspect
+- How bad does it look? > more
+:more 0-1 Ramp crew: You can feel it with your fingers. I can't tell you what's behind it, and I won't guess. | It isn't pretty, but nothing's hanging down. An engineer has to say what it means.
+- Engineers, have a look, please > look +call +inspect
+- It's only paint. We go like this > insist
+:insist 0 Maintenance: I'm sorry, captain, not without an inspection. Nobody can see from outside what's behind a dent.
+- All right, send the engineers > look +call +inspect
+:look 0 Airport operations: We're on our way with the engineers. Brakes on and engines off, please. The vehicle stays where it is until we've taken our pictures.
+> marked:4, skin:3, deep:2
+:marked i Engineer: Good news. It's only the paint. I've measured it, and it's far inside the limits.
+- Then write it down, and we carry on > legal
+- Look at the rest of the aircraft as well > rest +inspect:all
+:rest i Engineer: I've been all the way round. The rest's in good shape, so it's only that one place.
+- Then write it down, and we carry on > legal
+:skin i Engineer: It's deeper than a scratch. The book allows it for now, if I cover it and somebody repairs it within ten days.
+- Do that, please > patch
+- I'd rather have it repaired now > grounded
+:deep i Engineer (worse): I've had a light behind it, captain. A frame's bent. This one isn't going anywhere today.
+- How long will it take? > grounded
+- What happens to the driver? > driver
+:driver 0 Ramp crew: They've told us straight away what happened, and that's what counts. It's a report and a cup of tea, not more.
+- How long will the repair take? > grounded
+:legal 1-2 Engineer (end better): Measured, photographed and signed. It's in your logbook, so nobody asks you about it at the next airport.
+:patch 3-6 Engineer (end better): It's covered and signed. It looks like a plaster on a knee, but it's perfectly legal.
+:grounded 1-3 Maintenance (end worse): The repair team needs until tomorrow. We're looking for another aircraft, and the report's already on its way to the ramp office.
+
 [inspect] for:
 ~better First officer: The warning went out by itself. It'll be back, they always are. | It looks better than a minute ago. I don't trust it, but it looks better.
 ~same First officer: No change. Same warning, same colour. | Still there. I've tapped on it twice, that's all I'm allowed to do.
@@ -782,11 +820,11 @@
 > solved
 :booked 0 Operations: I'll have somebody at the door for you.
 > meet
-:meet d Ground staff: We're at the door. What do you need from us?
+:meet d Ground staff: We'll meet you once you're parked. What should we arrange?
 - Somebody who listens > end_ok
 - A wheelchair and some water > end_ok
 - Nothing any more, thank you > end_ok
-:here 3-6 Ground staff: Knock knock. We're at the aircraft. May we come in?
+:here 3-6 Ground staff: Ground staff here. May we come on board?
 - Yes, please > end_ok
 - It is solved already > end_ok
 :solved 5-10 Purser (end better): Solved! Everybody's smiling again. Well, almost everybody.
@@ -806,7 +844,7 @@
 - Be firm > fine
 - {A} Ask for somebody on arrival > meet +call
 - {G} Ask for somebody at the door > meet +call
-:meet d Ground staff (end): We're at the door, leave it with us.
+:meet d Ground staff (end): We'll meet you once you're parked and take it from there.
 
 [destination] for: dst, haz; Company wants you elsewhere
 ~better Dispatch: Somebody just landed there! That's what I like to see.
@@ -843,7 +881,7 @@
 :back 0 Dispatch: Agreed. They won't love it back there, but we've got rooms and crews for you at home.
 > people
 :divert 0 Dispatch (patient): Understood. I'll call the alternate and get you some handling. Will you change the flight plan yourself?
-- Open my SimBrief flight plan > divert +open:simbrief
+- Review flight plan > divert +open:simbrief
 - The route is changed > people
 - No, we ask ATC for the way > people
 :people 4-8 Cabin crew: They're all asking me what happens now. What can I tell them?
@@ -869,7 +907,7 @@
 - Safety > respected
 - {P} The passengers come first > respected
 - I simply do not like it > grumble
-:time 3-6 Dispatch: I need an answer, captain. Like, now.
+:time 3-6 Dispatch: Captain, we need your decision now.
 - Accept > accept
 - Refuse > refuse
 :respected 0 Dispatch (better): Fair enough. We'll find another way.
@@ -877,7 +915,7 @@
 :grumble 0 Dispatch (worse): The duty manager's writing that down. Word for word, by the look of it.
 > result
 :extra 5-9 Dispatch: There's a bit more to it, I'm afraid. Could somebody meet us at the aircraft, too?
-- Of course > result +call
+- Of course > result
 - No, that is enough > result
 :result 5-12 Dispatch (end): All arranged. Thanks for today. I owe you one.
 
@@ -1100,7 +1138,7 @@
 - Stay with the destination > ready +call
 :asis 4-8 First officer: I've worked it out. Fast, flat, and we plant it.
 - Fire crews ready, please > ready +call
-- Tell the cabin to expect a long landing > ready
+- {P} Tell the cabin to expect a long landing > ready
 :soon 0 ATC: Copied. I'll give you a long final. Take all the time you need.
 > down
 :ready 0 ATC: Copied. The fire crews will chase you down the runway.
@@ -1383,8 +1421,8 @@
 - Ask for another route > other
 - How long would we wait for the old one? > wait
 - {g} We need more fuel for that > fuel
-:accept 0 Dispatch (patient): Thanks, captain. The route's yours: open your flight plan in SimBrief, put in a way around {fir}, and tell me when you're done.
-- Open my SimBrief flight plan > accept +open:simbrief
+:accept 0 Dispatch (patient): Review your flight plan, route around {fir} and confirm the change with Dispatch.
+- Review flight plan > accept +open:simbrief
 - The route is changed > changed
 - I cannot change it now, please file it for me > byhand
 :changed 1-3 Dispatch: Got it! I'm passing your new route to everybody along the way.
@@ -1420,7 +1458,7 @@
 - Plan a fuel stop > stop +alt
 - Continue, and decide at the halfway point > enough
 :stop 0 Dispatch (patient): I'll set up a quick stop for you. Fuel only, nobody gets off. Which route are you taking there?
-- Open my SimBrief flight plan > stop +open:simbrief
+- Review flight plan > stop +open:simbrief
 - The route is changed > stopped
 - We ask ATC for vectors > stopped
 :stopped 0 Dispatch (end): Perfect. The fuel truck will be there before you are.
@@ -1437,8 +1475,8 @@
 :catch 1-3 Dispatch: A few bumps in the middle, and two more frequencies. That's all, I promise.
 - Then we take it > take
 - We stay on the old route > keep
-:take 0 Dispatch (patient): Good choice! Put the new route into your flight plan in SimBrief, and tell me when you're done.
-- Open my SimBrief flight plan > take +open:simbrief
+:take 0 Dispatch (patient): Review the flight plan and confirm the revised routing with Dispatch.
+- Review flight plan > take +open:simbrief
 - The route is changed > filed
 - I cannot change it now, please file it for me > filed
 :filed 2-5 Dispatch: Sent. Everybody along the way has got it.
@@ -1451,55 +1489,55 @@
 
 # ================================================================ crew
 [cabincrew] for: ; Purser unwell; Crew member fainted
-~better Cabin crew: She's sitting up and drinking some water. | She already wants to go back to work. We told her to forget it.
-~same Cabin crew: She's still lying down in the crew rest. | No change. One of us is staying with her.
-~worse Cabin crew: She's getting worse, captain, and we're one pair of hands short. | Now there's another one of us feeling dizzy.
+~better Cabin crew: Our colleague is responding well and remains off duty.
+~same Cabin crew: No change. One of us is staying with our colleague.
+~worse Cabin crew: Our colleague's condition is getting worse.
 ~crisis short
 ~settled trained
 :start
 - Ask for a doctor on board > doctor:3, nodoctor
-- Find a passenger to take over a door > helper
-- {A} Land as soon as possible > soon +call +alt
-- {G} Ambulance to the aircraft > ambulance +call
+- Review door coverage with the crew > helper
+- {A} Land as soon as possible > soon +call:ambulance=1 +alt
+- {G} Ambulance to the aircraft > ambulance +call:ambulance=1
 - {A} Let them rest, stop the service > rest
-:medlink 1-3 Medical advice: Lying down, legs up, small sips of water, and no more work today. You can carry on, as long as every door has somebody.
-- Find a passenger to take over a door > helper
+:medlink 1-3 Medical advice: Can the remaining crew cover the doors while your colleague rests?
+- Review door coverage with the crew > helper
 - Continue with one less > rest
-:doctor 0 Cabin crew: There's a doctor with her now. Rest, water, and no more standing today, she says.
-- Find a passenger to take over a door > helper
+:doctor 0 Cabin crew: A doctor is with our colleague now. They recommend relief from duty.
+- Review door coverage with the crew > helper
 - Continue with one less > rest
-:nodoctor 0 Cabin crew: No doctor. But there's a fireman on holiday, and he knows his first aid.
-- Let him help > helper
+:nodoctor 0 Cabin crew: No doctor has responded. A passenger has offered first aid assistance.
+- Accept the offer of assistance > helper
 - {A} Call the company doctor (MedLink) > medlink
-- {A} Land as soon as possible > soon +call +alt
-- {G} Ambulance to the aircraft > ambulance +call
-:helper 1-3 Purser: I've found a flight attendant in row {row}. Other airline, day off. She's already got her sleeves rolled up. | There's a police officer on holiday who'd like to help. She learned the door in two minutes flat.
-- Give them the seat at the door > trained
+- {A} Land as soon as possible > soon +call:ambulance=1 +alt
+- {G} Ambulance to the aircraft > ambulance +call:ambulance=1
+:helper 1-3 Cabin crew: A passenger has offered to help. We're checking their background.
+- Reassign duties among qualified crew > trained
 - Only if it becomes necessary > rest
-:trained 4-8 Purser (better): The seat's taken, and she's been briefed. Every door's got somebody who can open it.
-- {A} Continue, ambulance on arrival > booked +call
-- {G} Ambulance to the aircraft > ambulance +call
+:trained 4-8 Cabin crew (better): The remaining crew have been briefed and have confirmed door coverage.
+- {A} Continue, ambulance on arrival > booked +call:ambulance=1
+- {G} Ambulance to the aircraft > ambulance +call:ambulance=1
 - Continue, nothing more needed > quiet
-:rest 4-9 Cabin crew: {A} We finished the service early. Nobody complained. Well, almost nobody. | {G} She's sitting down with a glass of water, and the rest of us are doing her work.
+:rest 4-9 Cabin crew: Service is suspended. The rest of us have redistributed the duties.
 > quiet:2, short
-:short 3-6 Purser (worse): I can't cover every door any more, captain. That isn't legal, and it isn't safe.
-- Find a passenger to take over a door > trained
-- {A} Land as soon as possible > soon +call +alt
-- {G} Ambulance to the aircraft > ambulance +call
+:short 3-6 Cabin crew (worse): I can't cover every door any more, captain. That isn't legal, and it isn't safe.
+- Review door coverage with the crew > trained
+- {A} Land as soon as possible > soon +call:ambulance=1 +alt
+- {G} Ambulance to the aircraft > ambulance +call:ambulance=1
 :soon 0 ATC: Copied. There'll be medical staff waiting for you.
 > handover
 :booked 0 Operations: The ambulance is booked. And I've got you somebody for the next flight.
 > handover
-:quiet d Purser (better): She's walking again. A bit pale, but she's walking. Do we still need somebody for her?
-- Ambulance, to be safe > handover +call
+:quiet d Cabin crew (better): Our colleague is mobile again. Do we still need assistance?
+- Ambulance, to be safe > handover +call:ambulance=1
 - No, home and to bed > home
-:home 0 Purser (end better): I'll take her home myself.
+:home 0 Cabin crew (end better): I'll arrange for someone to accompany them.
 :ambulance 0 Ambulance crew: We're on our way.
 > handover
-:handover d Ambulance crew: We're here. Can your colleague walk?
-- Yes, with help > end_ok +call
-- No, bring the stretcher > end_ok +call
-:end_ok 0 Ambulance crew (end better): We'll look after her. And that volunteer of yours deserves a medal. Or a drink, at least.
+:handover d Ambulance crew: Will your colleague be able to walk with help?
+- Yes, with help > end_ok +call:ambulance=1
+- No, bring the stretcher > end_ok +call:ambulance=1
+:end_ok 0 Ambulance crew (end better): We'll take over now. Please thank everyone who helped.
 
 [captain] for:
 ~better First officer: There you are, captain. You've got your colour back.
@@ -1511,7 +1549,7 @@
 - You have control > control
 - It is nothing, I carry on > carry:2, worse
 - Ask for a doctor on board > doctor
-- {A} Land as soon as possible > soon +call +alt
+- {A} Land as soon as possible > soon +call:ambulance=1 +alt
 - {G} Return to the stand > stand
 :control 0 First officer: I have control. You just sit back. And tell me if it gets worse, all right?
 - {A} Find somebody to help in the cockpit > helper
@@ -1524,7 +1562,7 @@
 :worse 2-5 First officer (worse): You just got the tower's name wrong, twice. I'm taking over, captain.
 - You have control > control
 :takeover 0 First officer (worse): I have control. No, captain. This isn't a discussion.
-- {A} Agreed. Land as soon as possible > soon +call +alt
+- {A} Agreed. Land as soon as possible > soon +call:ambulance=1 +alt
 - {A} Agreed. Find somebody to help you > helper
 - {G} Agreed. Return to the stand > stand
 :doctor 1-3 Doctor: Low blood sugar and no sleep, if you ask me. Or it's the start of something. Eat this. And no flying.
@@ -1534,7 +1572,7 @@
 - He may sit in the jump seat > flies
 - Better not > flies
 :flies 5-10 First officer (better): {A} It's all quiet. You read, I'll fly. Do you want somebody waiting for you when we get there? | {G} You've got a bit of colour again. But I'd rather ask you down here than up there: how do you feel?
-- {A} Yes, a doctor on arrival > booked +call
+- {A} Yes, a doctor on arrival > booked +call:ambulance=1
 - {A} No, I only need sleep > sleep
 - {goh} Much better, let's go on > goon +risk:r_captain
 - {ip} Much better, thank you > goon
@@ -1545,10 +1583,10 @@
 > booked
 :stand 2-5 Operations: There's a replacement on the way from home. Stay where I can find you, please.
 > booked
-:booked d Ambulance crew: We're here for the captain. Which one of you is it?
-- Me > end_ok +call
-- The one who says that he is fine > end_ok +call
-:end_ok 0 Ambulance crew (end better): Just a few checks, that's all. Your first officer did everything right, by the way.
+:booked d Ambulance crew: We'll arrange an assessment for the captain. Who will direct us?
+- I will > end_ok +call:ambulance=1
+- The first officer will > end_ok +call:ambulance=1
+:end_ok 0 Ambulance crew (end better): We'll coordinate the captain's assessment with the crew.
 
 # ================================================================ another aircraft around us is in trouble. It is only heard of, never seen
 [mayday] for:
@@ -1557,13 +1595,13 @@
 ~worse ATC: They've gone around. It'll take a while longer, I'm afraid. | They've asked for another ten minutes. Something else has stopped working.
 :start
 - Hold, they go first > hold
-- Slow down and stay behind them > slow
+- We can make room. Tell us where you want us. > slow
 - How long will it take? > howlong
 - Look at other airports > look +alt
 - Divert now > divert +alt +course:land
 :howlong 0 ATC: {min} minutes, if everything works out. If it doesn't, I wouldn't want to say. | That depends on them, not on me. Plan {min} minutes, and be happy if it's less.
 - Hold, they go first > hold
-- Slow down and stay behind them > slow
+- We can make room. Tell us where you want us. > slow
 - Divert now > divert +alt +course:land
 :hold 0 ATC: Thank you. Hold where you are, and I'll call you back. How long can you stay up here?
 - As long as you need us to > holding
@@ -1572,9 +1610,9 @@
 :short 0 ATC (worse): Copied. Then I'd rather send you somewhere else than have two emergencies at once.
 - Divert now > divert +alt +course:land
 - Declare minimum fuel, and wait > minimum
-:minimum 2-5 ATC: Minimum fuel, copied. You're number two now, right behind them.
+:minimum 2-5 ATC: Minimum fuel acknowledged. I'll advise you of any further delay.
 > clear:4, shut
-:slow 2-5 ATC: That speed's perfect. I've got a nice gap between the two of you.
+:slow 2-5 ATC: Thank you. I'll issue vectors to keep you clear.
 > clear:3, holding
 :holding 4-9 ATC: I've just heard from the tower.
 > clear:4, longer:2, shut:2
@@ -1585,8 +1623,8 @@
 - Hold until it opens again > second
 - Is there another runway? > other:2, noother
 - Divert now > divert +alt +course:land
-:other 1-3 ATC (end better): Yes, there is. It's shorter, but it's open. Turn when you're ready, and I'll bring you in.
-:noother 1-3 ATC: Not for you, I'm afraid. The other one's too short, or it's too windy for it.
+:other 1-3 ATC (end better): I'll check the available options. Maintain your current clearance until I confirm.
+:noother 1-3 ATC: I can't confirm a suitable alternative at the moment.
 - Hold until it opens again > second
 - Divert now > divert +alt +course:land
 :second 4-9 ATC (end better): They're clear of the runway, and everybody walked off. You're next. Thank you for waiting. | It's open again! You're number one. That crew asked me to say sorry to all of you.
@@ -1703,7 +1741,7 @@
 - Copied, we expect it > copied
 - How long does it take? > howlong
 - Is there a way round it? > round:2, noround
-:howlong 0-1 Dispatch: The NOTAM says all day. In real life it depends on the weather, the digger and the lunch break. | Nobody wants to tell me. I'd keep a bit of time in hand.
+:howlong 0-1 Dispatch: The notice covers today. I'll ask the works supervisor to confirm the exact window.
 - Copied, we expect it > copied
 - {g} We take some extra fuel, just in case > fuel
 :round 0-1 Dispatch (end better): Maybe. Ground control decides that on the day, but they know about it, and now you do too.
@@ -1714,7 +1752,7 @@
 [roadworks] for:
 ~better Ground control: The foreman's looking at his watch. That's a good sign. | They're nearly there, he says.
 ~same Ground control: They're still working. I can see somebody with a shovel, and two who watch him. | No change. They're very thorough.
-~worse Ground control: They've found another crack. I'm sorry. | Now the digger won't start any more. Please be patient with us.
+~worse Ground control: They've found another crack. I'm sorry. | Now the roller won't start any more. Please be patient with us.
 :start
 - We hold our position > hold
 - How long will it take? > howlong
@@ -1725,7 +1763,7 @@
 :other 0-1 Ground control (end better): There is one. Go back to the last corner when I tell you, and I'll take you round it. Leave the barriers where they are, please.
 :noother 0-1 Ground control: Not for an aircraft of your size, I'm afraid. But I've told them that you're looking at them.
 - We hold our position > hold
-- Tell the passengers > told
+- {P} Tell the passengers > told
 :told 0 Purser: I've told them. Everybody on that side is watching the machines now. It's better than the film.
 > hold
 :hold w Ground control (end better): They've packed up, and your taxiway's open again. Thank you for your patience, and carry on as before. | All gone, even the last cone. You can go on now, and thank you for waiting.
@@ -1752,13 +1790,13 @@
 :start
 - We wait > hold
 - How long will it take? > howlong
-- We take another runway > other:2, noother
+- Check for another runway > other:2, noother
 - {o} Return to the stand > back
-:howlong 0-1 Ground control: They said ten minutes, half an hour ago. But I can see them sweeping. | Not much longer. They're only allowed to work until the next arrival.
+:howlong 0-1 Ground control: They estimated ten minutes half an hour ago. I'm checking again.
 - We wait > hold
-- We take another runway > other:2, noother
-:other 0-1 Ground control (end better): You can have another one. It's a bit further to go, but there's nobody digging on it.
-:noother 0-1 Ground control: That one's full at the moment. You'd wait longer over there than here.
+- Check for another runway > other:2, noother
+:other 0-1 Ground control (end better): I'll check the layout and availability. Keep your current clearance until I confirm a change.
+:noother 0-1 Ground control: I can't confirm another runway. Would you prefer to wait?
 - We wait > hold
 - {o} Return to the stand > back
 :hold w Ground control (end better): The cross is off, and the runway's been swept. It's open again, and you're the first one to use it. | They've gone, and the runway's open. It looks better than before.
@@ -1798,7 +1836,7 @@
 - How long will it take? > howlong
 - {g} We stay at the gate until it is over > gate
 - {oh} Return to the stand > back
-- Tell the passengers > told
+- {P} Tell the passengers > told
 :howlong 0 Ground control: {min} minutes, I'd say. The tower says less, the fire chief says more. | Nobody knows. But it won't be five.
 - We hold our position, they go first > wait +call
 - {g} We stay at the gate until it is over > gate
@@ -1914,11 +1952,11 @@
 :notnow 0 Maintenance (end): Copied. We'll be at the gate, with our gloves on.
 
 [x_family] aside: med inj crw pax ; rd ; -
-:open 0 Purser: The family would love somebody to call home for them. Can we do that?
-- Yes, through dispatch > called
-- After landing > wait
-:called 2-5 Dispatch (end better): The daughter's already on her way to the airport. She says thank you.
-:wait 0 Purser (end): I'll tell them. They'll understand.
+:open 0 Purser: Has anyone asked us to contact a relative?
+- Yes, pass their request to dispatch > called
+- No request so far > wait
+:called 2-5 Dispatch (end better): We've received the request and will try the contact provided.
+:wait 0 Purser (end): Understood. I'll let you know if anyone asks.
 
 [x_ground] aside: med inj fir avi tec haz gnd ; goh ; -
 :open 0 Ground control: Do you still need that spot? There's quite a queue behind you.
@@ -2082,14 +2120,14 @@
 [f_patient] after: med inj ; rdip ; 5-15 ; called ; 1 ; News from the hospital ; Dispatch has spoken to the hospital about "{what}".
 :start
 - Tell me > good:3, bad
-- Good news only, please > good:3, politely
+- Only share good news > good, politely
 :good 0 Dispatch (better): Good news! The doctors say your crew did the right things, at the right time. They'll make a full recovery.
 - Pass it on to the crew > crew
 - Send them a card from us > crew
 :bad 0 Dispatch (worse): It's serious, captain. They're in intensive care. But you got them there in time to have a chance.
 - Keep me informed > informed
 - Tell the crew after the flight > informed
-:politely 0 Dispatch (end): Then I'll call you again tomorrow.
+:politely 0 Dispatch (end): Understood. We'll keep the details private.
 :crew 0 Purser (end better): Oh, you've made our day. We really needed that.
 :informed 0 Dispatch (end): I will. Thank you, captain.
 
@@ -2159,7 +2197,7 @@
 :each 2-4 Purser (end better): One of us needs a few days off. I'll sort it out. Thank you for asking, captain.
 :home 1-3 Purser (end): I understand. I'll call each of them tomorrow.
 
-[f_bill] after: unr pax fir ; pr ; 3-10 ; - ; 1 ; Somebody has to pay ; Accounting asks who pays for the damage after "{what}": one seat cover, two blankets and a trolley.
+[f_bill] after: unr pax fir ; pr ; 3-10 ; - ; 1 ; Somebody has to pay ; Accounting asks who pays for the damage after "{what}". The damage report lists {damage}.
 :start
 - The passenger > passenger
 - The company > company
@@ -2329,19 +2367,21 @@
 ~same Ground staff: Still looking for that bag. | No sign of the passenger, either.
 ~worse Ground staff: It's right at the very back. Of course it is.
 :start
-- Take the bag out > out
+- Take the bag out > out +bag
 - Call the passenger once more > call
 - Ask security what they know > security
 :call 2-4 Ground staff: We've called them in three languages.
 > came, gone:2
 :came 0 Ground staff (end better): Found them! Fast asleep, right in front of the gate. They're on their way, and very red in the face.
 :gone 0 Ground staff (worse): Nobody. So the bag has to come out.
-- Take the bag out > out
-- Wait ten more minutes > came, out:2
+- Take the bag out > out +bag
+- Wait ten more minutes > came, hold:2
 :security 2-5 Company security: That ticket was bought this morning, in cash. Take the bag out, please.
-- Take it out > out
+- Take it out > out +bag
 - Police should look at it > police +call
-:out 5-10 Ground staff: There are forty bags on the apron now. It was number forty.
+:hold 0 Ground staff: Still nobody. We can't wait any longer, captain. Shall we take the bag out?
+- Take the bag out > out +bag
+:out k Ground staff: Got it! {bags} bags had to come out first. The others are going back in now. | Found it, after {bags} others. It's always the last one you pick up. We're loading the rest again.
 > done:4, police
 :done 0 Ground staff (end): The bag's out and the paper's changed. Off you go!
 :police 3-6 Police: Our dog's having a walk around it.
@@ -2646,7 +2686,7 @@
 > opened
 :booked 0 Cargo desk: There'll be somebody there, with the right papers.
 > opened
-:opened d Cargo desk: We're at the hold. Shall we take that one out first?
+:opened d Cargo desk: When you're parked, should we unload that shipment first?
 - Yes, before the bags > fine:3, spoiled
 - After the passengers have left > fine:2, spoiled
 :open 4-8 Ground staff: We've opened the hold and had a look.
@@ -2658,7 +2698,7 @@
 :repack 5-10 Ground staff (end): New box. There's more tape than box, but it'll hold. Off you go.
 :left 3-6 Cargo desk (end): It's flying tomorrow, with somebody else. We told the sender. From a safe distance.
 :fine 3-6 Cargo desk (end better): It's all in order. The sender says thank you, and they mean it.
-:spoiled 3-6 Cargo desk (end worse): It didn't survive the trip. The insurance will call you. They always do.
+:spoiled 3-6 Cargo desk (end worse): The shipment was damaged in transit. The insurer will contact you.
 
 # ================================================================ 0.7.0: cargo flights
 
@@ -2692,7 +2732,7 @@
 - {G} Ambulance to the aircraft > amb +call
 :soon 0 ATC: Emergency copied. There'll be an ambulance there when you land.
 > landed
-:landed l Paramedic: We're at the door. Where's the patient?
+:landed l Paramedic: Where should we meet the patient once you're parked?
 - On the bunk behind the cockpit > handed
 - In the courier seat > handed
 :amb 3-6 Paramedic: We're right outside. Can you open the door for us?
@@ -2707,7 +2747,7 @@
 ~crisis cockpit
 :start
 - {A} Masks on, smoke checklist, land as soon as possible > soon +call +alt
-- {A} Masks on, take the air away from the main deck, as the checklist says > depress
+- {A} Masks on. Follow the main-deck smoke checklist. > depress
 - {A} Look through the door viewer first > look:2, cockpit
 - {G} Fire crews to the aircraft > crews +call
 - {G} Stop, and leave by the cockpit escape ropes > evac +evac
@@ -2896,7 +2936,7 @@
 - {goh} Halfway is closed enough, we go > gonow +risk:r_door
 :back 0 ATC: Copied, cleared direct. The fire crews will stand by.
 > arrive
-:arrive l Engineer: I'm at the door. Let me have a look.
+:arrive l Engineer: I'll take a look once you've parked.
 > fine:3, broken
 :eng 3-8 Engineer: Here we are. One of the locks hadn't closed all the way.
 > fine:3, broken
@@ -3029,33 +3069,33 @@
 
 # ================================================================ on final: the one before us is in the way. Settled three miles out
 [goround] for:
-~better Tower: It's moving. Slowly, but it's moving.
-~same Tower: It's still there. I'm sorry.
-~worse Tower: Now there's a second one behind it.
+~better Tower: The situation is improving. Stand by for clearance.
+~same Tower: The runway is still unavailable.
+~worse Tower: The runway remains unavailable. Prepare for a missed approach.
 :start
 - Go around > around
 - Continue, and wait for the clearance > clear:3, late
 - Slow down a little > clear:4, late
-:clear 0.3-0.7 Tower (end better): It's off the runway! Cleared to land, and thank you for your nerves. | There we are, the runway's yours. Cleared to land!
-:late 0.3-0.7 Tower (worse patient): No, that's not going to work. Go around, please. I'm sorry.
+:clear 0.3-0.7 Tower (end better): The runway is clear. Cleared to land. Thank you for your patience.
+:late 0.3-0.7 Tower (worse patient): Go around. I say again, go around. Runway unavailable.
 - Going around > around
-:around 0.8-1.6 Tower (end better): Thank you, that was nicely done. The runway's empty now, I've counted twice. I'll bring you round again. | Thank you! They're off it now, and very embarrassed. You're number one for the next try.
+:around 0.3-0.6 Tower (end better): Thank you. Stand by for further instructions.
 
 # ================================================================ our own aircraft beside the pavement. It begins by itself when that really happens
 [excursion] for:
-~better Fire chief: The brakes are cooling down, and nothing's dripping. | Your passengers are playing cards by now. That's a good sign.
+~better Fire chief: The brakes are cooling down, and nothing's dripping. | The crew have confirmed everyone is accounted for.
 ~same Fire chief: You're not going anywhere, and neither are we. | Nothing new out here. The mud's still winning.
 ~worse Fire chief: The aircraft's sunk in a bit more, on one side. | There's a little fuel under the wing now. We've put foam on it.
 ~settled buses out deep crane
 :start
 - Everybody stays seated, engines off > seated +call
-- Ask the cabin if anybody is hurt > cabin
+- {P} Ask the cabin if anybody is hurt > cabin
 - Do you see any smoke or fire? > smoke
 - Evacuate > evac +evac
 - A bit of power, and we are out again > power
 :smoke 0 Tower: No, nothing. Just a lot of dust, and two hares who are leaving in a hurry.
 - Everybody stays seated, engines off > seated +call
-- Ask the cabin if anybody is hurt > cabin
+- {P} Ask the cabin if anybody is hurt > cabin
 - Evacuate > evac +evac
 :cabin 0-1 Purser: {n} bumps, a lot of spilled coffee, and even more questions. But nobody's badly hurt. Do we get out, or do we stay?
 - Stay seated, help is coming > seated +call
@@ -3066,19 +3106,21 @@
 :seated 0 Tower: Thank you. Nobody else moves out there until I say so, and the fire trucks are nearly with you.
 > chief
 :chief 3-6 Fire chief: We've walked all the way round you. No fire, and no leaks. But your wheels are in it up to the axle.
-- Let the passengers off, by the stairs > buses +call:bus=2,ops=1
+- {P} Let the passengers off, by the stairs > buses +call:bus=2,ops=1
 - Everybody stays on board, pull us out > tug
 - Have the gear looked at first > gear +inspect:wheels
-:gear i Engineer: Mud, grass, and half a runway light. But the gear's straight, I've measured it. Now we can try to pull you out.
+:gear i Engineer: Mud, grass, and half a runway light. The gear looks straight, but we need to check for cracks before we tow you.
 > tug:3, bent
 :bent 0-1 Engineer (worse): Wait, stop! There's a crack, right where you don't want one. Nobody's going to pull at that today.
-- Let the passengers off, by the stairs > buses +call:bus=2,ops=1
+- {F} Secure the aircraft and request a recovery team > recovery +call:ops=1
+- {P} Let the passengers off, by the stairs > buses +call:bus=2,ops=1
+:recovery 1-2 Airport operations (end): The recovery team is on the way. We'll keep the aircraft in place until the damage has been assessed.
 :buses 5-10 Airport operations (end better): They're all on the buses. Somebody's asked if he can keep the mud on his shoes, as a souvenir.
-:tug 6-12 Airport operations: We've put steel plates under your wheels, and there's a very big tug in front of them.
+:tug 6-12 Airport operations: The gear inspection is complete. We've put steel plates under the wheels and attached the tug.
 > out:3, deep
 :out 0 Airport operations (end better): You're on solid ground again! Straight to the stand now, please, and always along the yellow line.
 :deep 0 Airport operations (worse): It doesn't help, the aircraft's too deep in it. We need the crane. And the crane driver's at his daughter's wedding.
-- Let the passengers off, by the stairs > buses +call:bus=2,ops=1
+- {P} Let the passengers off, by the stairs > buses +call:bus=2,ops=1
 - We wait for the crane > crane
 :crane 10-20 Airport operations (end): He came in his best suit, and he had you out in ten minutes. Please thank him, he's missed the cake.
 :evac 3-6 Fire chief (end better): Everybody's out, and we've counted twice. They're standing well away from it, muddy up to the knees, and taking pictures.
@@ -3219,7 +3261,7 @@
 :vectors 0 ATC: Of course. The one you've got is fine, and I'll tell you when to turn.
 > waiting
 :waiting o ATC (end better): You're through it. Have a look, your satellites should all be back.
-:ignore 2-4 First officer (worse): Terrain ahead, it says. At this altitude! The passengers in the first row must have heard that.
+:ignore 2-4 First officer (worse): Terrain warning at this altitude! Let's cross-check our position.
 - Switch off the GPS, and use the radio beacons > beacons
 - Ask ATC where we are > atc
 
@@ -3290,7 +3332,7 @@
 :others 0 Dispatch: I've sent you three with a lot of sunshine.
 - Continue, and land by hand > hand
 - Divert to one of them > divert +course:land
-:hand l Purser (end better): Was that you, captain, or the computer? Whoever it was, they're clapping back here.
+:hand l First officer (end better): We're down. That was a smooth landing, captain.
 :divert 0 Dispatch (end): Understood. I'll tell them that you're coming.
 
 # ================================================================ the landing system of the airport is off, or wrong
@@ -3321,7 +3363,7 @@
 ~same First officer: No connection. The printer's having a quiet day.
 ~worse First officer: Now it's sent the same message eleven times. That was us, apparently.
 :start
-- Go back to talking > voice
+- Switch back to voice communications. > voice
 - Log on again > works:2, stays
 - Ask dispatch if it's only us > company
 :voice 0-1 ATC (end better): A real voice! I'd almost forgotten what you all sound like. Report your position when you've got a moment.
@@ -3436,8 +3478,8 @@
 ~same Ground control: They're still walking, and everybody's watching. | Nothing new. They've just asked one of our people for directions.
 ~worse Ground control: They've turned round, and now they're quicker. | They've seen the police cars. They don't like them.
 :start
-- We have stopped, nobody moves here > thanks +call:police=6,ops=2,tv=1
-- We can see them, we stay where we are > thanks +call:police=6,ops=2,tv=1
+- We have stopped, nobody moves here > thanks +call:police=4,ops=2,tv=1
+- We can see them, we stay where we are > thanks +call:police=4,ops=2,tv=1
 :thanks 0 Ground control: Thank you. The police are on their way, with everything they've got. Stay where you are, please, and be ready to shut down your engines if they come closer. | Good. I'm sending the police, and I'll put a car in front of every aircraft out there. Keep a hand on those engine switches, please.
 > hunt
 :hunt w Police (end better): They're in the car now, and they're fine. They'd missed a flight, and hoped that somebody out here had a seat left. The apron's yours again. | That's them off the apron. They kept saying that the aircraft was still there, so it couldn't be too late. You can move again, and thank you. | We've got them, and nobody's hurt. They were looking for the toilets, they say. You can go on now.
@@ -3505,16 +3547,16 @@
 ~settled home off
 :start
 - Brake set, engines off, somebody has to look at it > look +inspect:story
-- Ask the cabin if everybody is all right > cabin
+- {P} Ask the cabin if everybody is all right > cabin
 :cabin 0-1 Purser: We're all fine back here. One coffee went the wrong way. But they've felt it, and now they're all looking out of the windows.
 - Somebody has to look at it > look +inspect:story
 :look i Engineer (worse): I'm sorry, captain. It's bent, and there's a crack in it as long as my hand. This one isn't flying today.
 - Bring us back to the stand > home +towback
-- Let the passengers get off here > off +call:bus=2,ops=1
+- {P} Let the passengers get off here > off +call:bus=2,ops=1
 - Is there really no way? > sure
 :sure 0 Engineer: Not today, and not tomorrow either. I'd rather you were cross with me down here than up there.
 - Bring us back to the stand > home +towback
-- Let the passengers get off here > off +call:bus=2,ops=1
+- {P} Let the passengers get off here > off +call:bus=2,ops=1
 :home t Dispatch (end): You're back at the stand, and I've cancelled the flight. There's another aircraft, but it's still being cleaned. I'll call you.
 :off 5-10 Dispatch (end): They're all on the buses. The flight's cancelled, and I'm looking for another aircraft. It'll be a long evening for me, too.
 
@@ -3573,6 +3615,99 @@
 :grounded 3-7 Engineer (end worse): The good news is that you're down here. The rest needs a new part, and that's in another country.
 
 # ================================================================ somebody or something that this flight needs is late, at the gate
+[strike_slot] for:
+~better Operations: A cancellation may free a slot.
+~same Operations: The current slot still stands.
+~worse Operations: Tower is reviewing departure capacity.
+:start
+- Accept the revised time > accept
+- Ask about staffing > staff
+- Request an earlier slot > earlier
+- {P} Tell the passengers > tell
+:staff 0 Operations: A third of the controllers are available. The departure rate is reduced.
+- Accept the revised time > accept
+- Ask for an earlier slot > earlier
+:tell 0 Purser: Ladies and gentlemen, a strike by air traffic controllers has delayed our departure by about {min} minutes. We'll keep you updated.
+- Accept the revised time > accept
+- Ask for an earlier slot > earlier
+:earlier 1-2 Operations: We've checked with the coordinator.
+> sooner, no
+:sooner 0 Operations (end better): Another flight cancelled. We can use its earlier slot. Await tower clearance.
+:no 0 Operations: No earlier slot available. Do we keep ours?
+- Keep the slot > accept
+- Request cancellation > cancel
+:accept 0 Operations: We're confirming the revised slot with the tower.
+> go:3, slip
+:slip 0 Operations: They've added another fifteen minutes to our revised time.
+- Accept the later slot > later
+- Request cancellation > cancel
+:later 0 Operations (end): Confirmed. The total delay is now {slipped} minutes. We'll await the departure call.
+:cancel 0 Operations (end): Cancellation requested. We'll coordinate with the station.
+:go 0 Operations (end): The revised slot is confirmed, {min} minutes later than planned. Await a separate departure clearance.
+
+[strike_one] for:
+~better Dispatch: The arrival queue is shortening.
+~same Dispatch: The reduced arrival rate remains in effect.
+~worse Dispatch: The queue is growing.
+:start
+- Request an updated estimate > queue
+- Plan to hold on arrival > hold
+- Unable to accept that delay > fuel
+- Request diversion options > divert +alt +course:land
+:queue 0 Dispatch: {sequence}
+- Plan to hold on arrival > hold
+- Unable to accept that delay > fuel
+- Request diversion options > divert +alt +course:land
+:hold d ATC: Can you still accept the estimated delay?
+- Affirm, awaiting sequencing > landing
+- Unable due to fuel > fuel
+:fuel 0 ATC: State the delay you can accept and advise your fuel status.
+- Unable to hold, request another estimate > estimate
+- Report MINIMUM FUEL > minimum
+- Declare MAYDAY FUEL > emergency +course:land
+- Request diversion options > divert +alt +course:land
+:estimate 0 Dispatch (end): The current estimate is still {min} minutes. Check alternatives before committing to a hold.
+:minimum 0 ATC (end): Minimum fuel acknowledged. No change in sequence. Expect {min} minutes of delay. Advise if unable.
+:emergency 0 ATC (end): MAYDAY FUEL acknowledged. You have priority. Expect further instructions.
+:landing 0 ATC (end): Your place in the sequence is recorded. Stand by for further instructions.
+:divert 0 Dispatch: Which airport should we check?
+- {A} Request the planned alternate > alternate
+- Still comparing options > options
+:alternate 0 Dispatch (end): We'll check the planned alternate before arranging ground handling.
+:options 0 Dispatch (end): Understood. We'll wait for your selection.
+
+[strike_shut] for:
+~better Dispatch: Negotiations are progressing.
+~same Dispatch: No agreement yet.
+~worse Dispatch: Reduced staffing is affecting arrivals.
+:start
+- Compare our arrival estimate with the closure > race
+- Request diversion options > divert +alt +course:land
+- Will they accept emergency flights? > emergency
+- Check negotiations > talks
+:race 0 Dispatch: {arrival_window}
+- Request the latest accepted arrival time > deadline
+- Request diversion options > divert +alt +course:land
+- Check negotiations > talks
+:deadline 0 Dispatch: {deadline}
+- Monitor the restriction and review alternatives > monitor +alt
+- Request diversion options > divert +alt +course:land
+:monitor 0 Dispatch (end): We'll keep the alternatives available. No arrival slot is guaranteed.
+:emergency 0 Dispatch: Emergency and authorised medical flights are exempt. Routine arrivals remain subject to the deadline.
+- Compare our estimate > race
+- Request diversion options > divert +alt +course:land
+:talks 1-2 Dispatch: The airport has issued an update.
+> agreed, shut:3
+:agreed 0 Dispatch (end better): {agreement}
+:shut 0 Dispatch: {deadline}
+- Request diversion options > divert +alt +course:land
+- Keep the alternatives under review > monitor +alt
+:divert 0 Dispatch: Which airport should we check?
+- {A} Request the planned alternate > alternate
+- Still comparing options > options
+:alternate 0 Dispatch (end): We'll check the planned alternate before arranging ground handling.
+:options 0 Dispatch (end): Understood. We'll wait for your selection.
+
 [late] for:
 ~better Operations: Good news, it won't be much longer.
 ~same Operations: Nothing new, captain. We're ringing them every five minutes.
@@ -3807,7 +3942,7 @@
 ~worse Another aircraft: It's getting stronger, and our passengers have started asking.
 ~settled look brakes nothing
 :start
-- {G} Ask the cabin if they can smell it, too > cabin
+- {GP} Ask the cabin if they can smell it, too > cabin
 - {oi} Stop, and have it looked at > look +call +inspect:wheels
 - {gp} Have it looked at, please > look +call +inspect:wheels
 - {G} We keep an eye on it > eye
@@ -3832,7 +3967,7 @@
 ~worse Another aircraft: Now the cabin's asking us about it.
 :start
 - It is not us, we have checked > us
-- Ask the cabin if somebody has taken their shoes off > cabin
+- {P} Ask the cabin if somebody has taken their shoes off > cabin
 - What are you carrying? > cargo
 :us 0-1 Another aircraft: That's what everybody says. We'll keep some distance, no offence.
 > gone
@@ -3916,3 +4051,1805 @@
 :fine 0 Operations (end): It always does. They'll put that sentence into the next training.
 :late 0 Operations (end worse): You'd have been an hour late. Now it's four hours, and a very long report.
 :honest 0 Operations (end better): Thank you, captain. That's the one answer that helps the next crew.
+
+[fuel_advisory] for:
+~better ATC: We've made progress. I'll confirm the details shortly.
+~same ATC: No change since the last report.
+~worse ATC: There's a complication. We need your decision.
+:start
+- How much delay? > estimate
+- Accept the delay > accept
+- Unable to accept a delay > unable
+- Report our own fuel constraint > unable
+:estimate 0 ATC: About five minutes. Your current sequence still stands unless you accept.
+- Accept five minutes > accept
+- Unable > unable
+:accept 0 ATC (end): Thank you. Expect vectors for a five minute delay.
+:unable 0 ATC (end): Understood. Maintain your current sequence. I'll advise the other crew.
+
+[fuel_priority] for:
+~better ATC: We've made progress. I'll confirm the details shortly.
+~same ATC: No change since the last report.
+~worse ATC: There's a complication. We need your decision.
+:start
+- Acknowledge priority and request vectors > vector
+- Request expected delay > delay
+- Unable to fly that vector > unable
+- Report our own fuel limitation > unable
+- Request diversion > divert +alt
+:delay 0 ATC: Expect ten minutes. Advise immediately if unable.
+- Accept vectors > vector
+- Unable due to fuel > unable
+- Request diversion > divert +alt
+:vector 0 ATC: If established on final, go around. Otherwise continue on assigned vectors.
+- Going around > around
+- Following vectors > around
+:around 0 ATC (end): Roger. I'll update your sequence once the emergency aircraft is clear.
+:unable 0 ATC (end): Understood. I'll coordinate separation and an alternative clearance.
+:divert 0 ATC (end): Advise your requested alternate. I'll coordinate with approach.
+
+[runway_recovery] for:
+~better ATC: We've made progress. I'll confirm the details shortly.
+~same ATC: No change since the last report.
+~worse ATC: There's a complication. We need your decision.
+:start
+- Ask for recovery estimate > time
+- Request a diversion > divert +alt
+- {d} Go around and request vectors > time
+:time 0 ATC: Recovery crews are on the runway. Next update in ten minutes. No reopening time confirmed.
+- Request holding instructions > hold
+- Divert > divert +alt
+:hold 0 ATC (end): Expect holding instructions. Advise your fuel limit before accepting further delay.
+:divert 0 ATC (end): I'll coordinate the diversion. Confirm your preferred alternate.
+
+[watch_theft] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Who last saw the watch? > account
+- Document the loss and arrange police interviews > interview +call:police=2
+:account 0 Cabin crew: The owner last saw it before the meal. We've taken separate accounts and recorded the names.
+- Have police meet everyone identified for interview > interview +call:police=2
+:interview 0 Police (end): We'll speak to the owner separately and escort {suspects} for interview. No arrest has been made.
+
+[protected_witness] for:
+~better Security: We've made progress. I'll confirm the details shortly.
+~same Security: No change since the last report.
+~worse Security: There's a complication. We need your decision.
+:start
+- Arrange a discreet escort after everyone else > last +call:police=1
+- Request a remote stand and private transfer > remote +call:police=1
+- Have officers board first > board +call:police=1 +board
+- Ask security to confirm the plan > plan
+:plan 0 Security: The passenger prefers to leave last. Officers can wait out of sight or meet them on board.
+- Wait until the others have left > last +call:police=1
+- Officers board first > board +call:police=1 +board
+:last 0 Security (end): We'll wait for the cabin to empty and escort the passenger privately.
+:remote 0 Security (end): We've requested a remote stand. The escort will wait for confirmation before moving.
+:board 0 Security (end): Officers will meet the witness on board and wait with them until the other passengers leave.
+
+[mini_drone] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Have the operator land and secure it > landed:3, refusal
+- Warn the operator and clear the galley > landed, refusal
+- Check for impact or injury > impact, landed
+- Check for battery damage > battery, landed
+:landed 0 Cabin crew: It's down and secured. No injuries or battery damage reported.
+- Issue a warning and document it > report
+- Request police on arrival > officers +call:police=1
+:refusal 0 Cabin crew (worse): The operator refuses to land it.
+- Request police on arrival > officers +call:police=1
+- Clear the area and repeat the instruction > landed, impact
+:impact 0 Cabin crew (hurt): It struck a crew member. The drone is down and the crew member needs assessment.
+- Request medical help > medic +call:ambulance=1
+- Request medical help and police > medic +call:ambulance=1,police=1
+:battery 0 Cabin crew (worse): The battery is smoking. The crew have started the onboard fire response.
+- Request fire services and diversion options > fire +call:crash=2 +alt
+- Request fire cover on arrival > fire +call:crash=2
+:fire 0 Cabin crew (end alone): Fire services alerted. We'll continue monitoring the battery.
+:medic 0 Cabin crew (end): Medical assistance requested for the injured crew member.
+:officers 0 Cabin crew (end): Police will meet the operator. We've recorded the incident.
+:report 0 Cabin crew (end alone): Warning given. The drone will remain secured.
+
+[stairs_fall] for:
+~better Ground staff: We've made progress. I'll confirm the details shortly.
+~same Ground staff: No change since the last report.
+~worse Ground staff: There's a complication. We need your decision.
+:start
+- Confirm exact location > top, mid, foot, apron
+- Call paramedics and confirm access > top, mid, foot, apron +call:ambulance=1
+:top 0 Ground staff: On the upper platform. The stairs are secured. We'll guide the team up from the base.
+- Direct responders to the upper platform > aid +call:ambulance=1
+:mid 0 Ground staff: Halfway down. The lower steps are clear and a marshal is waiting at the base.
+- Direct responders up the steps > aid +call:ambulance=1
+:foot 0 Ground staff: At the foot of the stairs. Access is clear.
+- Send the team to the foot of the stairs > aid +call:ambulance=1
+:apron 0 Ground staff: On the apron beside the stairs. Vehicles are stopped and access is clear.
+- Direct the team to the apron > aid +call:ambulance=1
+:aid 0 Ground staff (end): The team has the location. Ground transport will start at the foot of the stairs after assessment.
+
+[access_45] for:
+~better Ramp supervisor: We've made progress. I'll confirm the details shortly.
+~same Ramp supervisor: No change since the last report.
+~worse Ramp supervisor: There's a complication. We need your decision.
+:start
+- Confirm location and access > site
+- Request medical assistance > site +call:ambulance=1
+- Contact the ramp supervisor > site
+:site 0 Ramp supervisor: At the jetway by the aircraft door. Operations have stopped. A marshal will guide responders from the apron.
+- Confirm medical transport > transport +call:ambulance=1
+- Ask for assessment before transport > assess +call:ambulance=1
+:assess 1-2 Ramp supervisor: The team has the access instructions. Shall we prepare a ground transfer?
+- Prepare the transfer > transport
+- Await the team's assessment > wait
+:wait 0 Ramp supervisor (end alone): We'll wait for medical clearance before moving anyone.
+:transport 0 Ramp supervisor (end): The team will assess the patient on site and arrange pickup at apron level.
+
+[access_640] for:
+~better Ramp supervisor: We've made progress. I'll confirm the details shortly.
+~same Ramp supervisor: No change since the last report.
+~worse Ramp supervisor: There's a complication. We need your decision.
+:start
+- Confirm location and access > site
+- Request medical assistance > site +call:ambulance=1
+- Contact the ramp supervisor > site
+:site 0 Ramp supervisor: At the upper stair platform. Operations have stopped. A marshal will guide responders from the apron.
+- Confirm medical transport > transport +call:ambulance=1
+- Ask for assessment before transport > assess +call:ambulance=1
+:assess 1-2 Ramp supervisor: The team has the access instructions. Shall we prepare a ground transfer?
+- Prepare the transfer > transport
+- Await the team's assessment > wait
+:wait 0 Ramp supervisor (end alone): We'll wait for medical clearance before moving anyone.
+:transport 0 Ramp supervisor (end): The team will assess the patient on site and arrange pickup at apron level.
+
+[access_669] for:
+~better Ramp supervisor: We've made progress. I'll confirm the details shortly.
+~same Ramp supervisor: No change since the last report.
+~worse Ramp supervisor: There's a complication. We need your decision.
+:start
+- Confirm location and access > site
+- Request medical assistance > site +call:ambulance=1
+- Contact the ramp supervisor > site
+:site 0 Ramp supervisor: At the jetway door. Operations have stopped. A marshal will guide responders from the apron.
+- Request rescue and medical teams > release +call:engine=1,ambulance=1
+- Confirm the equipment is secured and the worker is free > release
+:release 1-2 Ramp supervisor: The equipment is secured. The worker is free and the paramedics have access.
+- Confirm medical transport > transport +call:ambulance=1
+- Ask for assessment before transport > assess +call:ambulance=1
+:assess 1-2 Ramp supervisor: The team has the access instructions. Shall we prepare a ground transfer?
+- Prepare the transfer > transport
+- Await the team's assessment > wait
+:wait 0 Ramp supervisor (end alone): We'll wait for medical clearance before moving anyone.
+:transport 0 Ramp supervisor (end): The team will assess the patient on site and arrange pickup at apron level.
+
+[access_64] for:
+~better Ramp supervisor: We've made progress. I'll confirm the details shortly.
+~same Ramp supervisor: No change since the last report.
+~worse Ramp supervisor: There's a complication. We need your decision.
+:start
+- Confirm location and access > site
+- Request medical assistance > site +call:ambulance=1
+- Contact the ramp supervisor > site
+:site 0 Ramp supervisor: At the apron behind the neighbouring stand. Operations have stopped. A marshal will guide responders from the apron.
+- Confirm medical transport > transport +call:ambulance=1
+- Ask for assessment before transport > assess +call:ambulance=1
+:assess 1-2 Ramp supervisor: The team has the access instructions. Shall we prepare a ground transfer?
+- Prepare the transfer > transport
+- Await the team's assessment > wait
+:wait 0 Ramp supervisor (end alone): We'll wait for medical clearance before moving anyone.
+:transport 0 Ramp supervisor (end): The team will assess the patient on site and arrange pickup at apron level.
+
+[access_453] for:
+~better Ramp supervisor: We've made progress. I'll confirm the details shortly.
+~same Ramp supervisor: No change since the last report.
+~worse Ramp supervisor: There's a complication. We need your decision.
+:start
+- Confirm location and access > site
+- Request medical assistance > site +call:ambulance=1
+- Contact the ramp supervisor > site
+:site 0 Ramp supervisor: At the base of the rear steps. Operations have stopped. A marshal will guide responders from the apron.
+- Confirm medical transport > transport +call:ambulance=1
+- Ask for assessment before transport > assess +call:ambulance=1
+:assess 1-2 Ramp supervisor: The team has the access instructions. Shall we prepare a ground transfer?
+- Prepare the transfer > transport
+- Await the team's assessment > wait
+:wait 0 Ramp supervisor (end alone): We'll wait for medical clearance before moving anyone.
+:transport 0 Ramp supervisor (end): The team will assess the patient on site and arrange pickup at apron level.
+
+[access_670] for:
+~better Ramp supervisor: We've made progress. I'll confirm the details shortly.
+~same Ramp supervisor: No change since the last report.
+~worse Ramp supervisor: There's a complication. We need your decision.
+:start
+- Confirm location and access > site
+- Request medical assistance > site +call:ambulance=1
+- Contact the ramp supervisor > site
+:site 0 Ramp supervisor: At the loading belt under the wing. Operations have stopped. A marshal will guide responders from the apron.
+- Confirm medical transport > transport +call:ambulance=1
+- Ask for assessment before transport > assess +call:ambulance=1
+:assess 1-2 Ramp supervisor: The team has the access instructions. Shall we prepare a ground transfer?
+- Prepare the transfer > transport
+- Await the team's assessment > wait
+:wait 0 Ramp supervisor (end alone): We'll wait for medical clearance before moving anyone.
+:transport 0 Ramp supervisor (end): The team will assess the patient on site and arrange pickup at apron level.
+
+[access_671] for:
+~better Ramp supervisor: We've made progress. I'll confirm the details shortly.
+~same Ramp supervisor: No change since the last report.
+~worse Ramp supervisor: There's a complication. We need your decision.
+:start
+- Confirm location and access > site
+- Request medical assistance > site +call:ambulance=1
+- Contact the ramp supervisor > site
+:site 0 Ramp supervisor: At the apron in front of the aircraft. Operations have stopped. A marshal will guide responders from the apron.
+- Confirm medical transport > transport +call:ambulance=1
+- Ask for assessment before transport > assess +call:ambulance=1
+:assess 1-2 Ramp supervisor: The team has the access instructions. Shall we prepare a ground transfer?
+- Prepare the transfer > transport
+- Await the team's assessment > wait
+:wait 0 Ramp supervisor (end alone): We'll wait for medical clearance before moving anyone.
+:transport 0 Ramp supervisor (end): The team will assess the patient on site and arrange pickup at apron level.
+
+[access_672] for:
+~better Ramp supervisor: We've made progress. I'll confirm the details shortly.
+~same Ramp supervisor: No change since the last report.
+~worse Ramp supervisor: There's a complication. We need your decision.
+:start
+- Confirm location and access > site
+- Request medical assistance > site +call:ambulance=1
+- Contact the ramp supervisor > site
+:site 0 Ramp supervisor: At the last step. Operations have stopped. A marshal will guide responders from the apron.
+- Confirm medical transport > transport +call:ambulance=1
+- Ask for assessment before transport > assess +call:ambulance=1
+:assess 1-2 Ramp supervisor: The team has the access instructions. Shall we prepare a ground transfer?
+- Prepare the transfer > transport
+- Await the team's assessment > wait
+:wait 0 Ramp supervisor (end alone): We'll wait for medical clearance before moving anyone.
+:transport 0 Ramp supervisor (end): The team will assess the patient on site and arrange pickup at apron level.
+
+[access_1141] for:
+~better Ramp supervisor: We've made progress. I'll confirm the details shortly.
+~same Ramp supervisor: No change since the last report.
+~worse Ramp supervisor: There's a complication. We need your decision.
+:start
+- Confirm location and access > site
+- Request medical assistance > site +call:ambulance=1
+- Contact the ramp supervisor > site
+:site 0 Ramp supervisor: At the base of the main deck loader. Operations have stopped. A marshal will guide responders from the apron.
+- Confirm medical transport > transport +call:ambulance=1
+- Ask for assessment before transport > assess +call:ambulance=1
+:assess 1-2 Ramp supervisor: The team has the access instructions. Shall we prepare a ground transfer?
+- Prepare the transfer > transport
+- Await the team's assessment > wait
+:wait 0 Ramp supervisor (end alone): We'll wait for medical clearance before moving anyone.
+:transport 0 Ramp supervisor (end): The team will assess the patient on site and arrange pickup at apron level.
+
+[access_1142] for:
+~better Ramp supervisor: We've made progress. I'll confirm the details shortly.
+~same Ramp supervisor: No change since the last report.
+~worse Ramp supervisor: There's a complication. We need your decision.
+:start
+- Confirm location and access > site
+- Request medical assistance > site +call:ambulance=1
+- Contact the ramp supervisor > site
+:site 0 Ramp supervisor: At the pallet loader beside the aircraft. Operations have stopped. A marshal will guide responders from the apron.
+- Request rescue and medical teams > release +call:engine=1,ambulance=1
+- Confirm the equipment is secured and the worker is free > release
+:release 1-2 Ramp supervisor: The equipment is secured. The worker is free and the paramedics have access.
+- Confirm medical transport > transport +call:ambulance=1
+- Ask for assessment before transport > assess +call:ambulance=1
+:assess 1-2 Ramp supervisor: The team has the access instructions. Shall we prepare a ground transfer?
+- Prepare the transfer > transport
+- Await the team's assessment > wait
+:wait 0 Ramp supervisor (end alone): We'll wait for medical clearance before moving anyone.
+:transport 0 Ramp supervisor (end): The team will assess the patient on site and arrange pickup at apron level.
+
+[access_63] for:
+~better Ramp supervisor: We've made progress. I'll confirm the details shortly.
+~same Ramp supervisor: No change since the last report.
+~worse Ramp supervisor: There's a complication. We need your decision.
+:start
+- Confirm location and access > site
+- Request medical assistance > site +call:ambulance=1
+- Contact the ramp supervisor > site
+:site 0 Ramp supervisor: At the cargo door beside the container. Operations have stopped. A marshal will guide responders from the apron.
+- Request rescue and medical teams > release +call:engine=1,ambulance=1
+- Confirm the equipment is secured and the worker is free > release
+:release 1-2 Ramp supervisor: The equipment is secured. The worker is free and the paramedics have access.
+- Confirm medical transport > transport +call:ambulance=1
+- Ask for assessment before transport > assess +call:ambulance=1
+:assess 1-2 Ramp supervisor: The team has the access instructions. Shall we prepare a ground transfer?
+- Prepare the transfer > transport
+- Await the team's assessment > wait
+:wait 0 Ramp supervisor (end alone): We'll wait for medical clearance before moving anyone.
+:transport 0 Ramp supervisor (end): The team will assess the patient on site and arrange pickup at apron level.
+
+[two_patients] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Check the first patient > first
+- Check the patient in the galley > second
+- Arrange transport for both > both +call:ambulance=2
+:first 0 Cabin crew: The first patient is responding again. The galley team is still assessing the second.
+- Ask about the second > second
+- Arrange transport for both > both +call:ambulance=2
+:second 0 Cabin crew: The second patient is still down in the galley. A crew member is staying with each patient.
+- Request two ambulance teams > both +call:ambulance=2
+- Divert and request two teams > both +call:ambulance=2 +alt
+:both 0 Cabin crew (end): We've labelled the two records separately for the ambulance crews.
+
+[resuscitation] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Request immediate diversion and medical assistance > urgent +alt +call:ambulance=1
+- Get an update from the team > pulse, ongoing
+- Call the company doctor (MedLink) > ml_divert +alt +call:ambulance=1
+- Request medical assistance on arrival > urgent +call:ambulance=1
+:ml_divert 0 Medical advice (end): Request priority and the nearest suitable landing. The emergency team has been alerted.
+:pulse 0 Cabin crew (better): The team confirms a pulse has returned. They're monitoring the patient closely.
+- Continue monitoring and arrange medical handover > urgent +call:ambulance=1
+- Divert for medical care > urgent +call:ambulance=1 +alt
+:ongoing 0 Cabin crew: Resuscitation is still in progress.
+- Request urgent medical response > urgent +call:ambulance=1
+- Divert for medical care > urgent +call:ambulance=1 +alt
+:urgent 0 Cabin crew (end): The medical team has been alerted. We'll keep them informed of any change.
+
+[doctor_present] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Ask the doctor already helping for an update > assessment
+- Request an ambulance > aid +call:ambulance=1
+- {A} Divert and request an ambulance > aid +alt +call:ambulance=1
+:assessment 0 Cabin crew: The doctor is still with the patient and recommends a medical handover.
+- Request a medical team > aid +call:ambulance=1
+- {A} Request diversion options > aid +alt +call:ambulance=1
+:aid 0 Cabin crew (end): The doctor will stay with the patient until the handover.
+
+[meal_patients] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- How many people are affected? > count
+- Arrange transport for everyone > allpatients +call:ambulance=4
+- Request an assessment first > count
+:count 0 Cabin crew: We have {n} affected passengers. How many shall we prepare for transport?
+- Everyone affected > allpatients +call:ambulance=4
+- The two most urgent patients > pair +call:ambulance=2
+- One priority patient > single +call:ambulance=1
+:allpatients 0 Cabin crew (end): We'll prepare all {n} patients for handover in groups of up to four.
+:pair 0 Cabin crew (end): We'll prepare two for transport and monitor anyone else affected.
+:single 0 Cabin crew (end): One for transport. The others will remain under observation.
+
+[pilot_fatigue] for:
+~better First officer: We've made progress. I'll confirm the details shortly.
+~same First officer: No change since the last report.
+~worse First officer: There's a complication. We need your decision.
+:start
+- Request qualified relief > relief
+- {G} Ask for a replacement captain > replace
+- {A} Reassign duties and reassess > reassess
+- {A} Request a return > return +course:land
+- {A} Request diversion options > divert +alt
+:relief 0 First officer: I'll check for an authorised relief pilot and advise operations.
+- Request replacement at the next stop > replace
+- {A} Request diversion options > divert +alt
+:reassess 0 First officer: I'll take the flying duties. Are you fit to continue?
+- Continue with duties redistributed > ready
+- Request diversion options > divert +alt
+:ready 0 First officer (end): I'll remain at the controls and we'll review this again before approach.
+:replace 0 Dispatch (end): Replacement requested. We'll confirm the revised crew roster.
+:return 0 First officer (end): I'll request a return and let operations know we need a replacement.
+:divert 0 First officer (end): I'll ask dispatch for suitable alternates and relief arrangements.
+
+[pilot_glasses] for:
+~better First officer: We've made progress. I'll confirm the details shortly.
+~same First officer: No change since the last report.
+~worse First officer: There's a complication. We need your decision.
+:start
+- Check the spare glasses > spare, failed
+- Redistribute duties and verify chart readability > failed
+- Request a replacement at the next stop > change
+:spare 0 First officer: With the spare pair I can read every chart detail again.
+- Confirm chart cross-check > ready
+- Arrange a replacement anyway > change
+:failed 0 First officer: I still can't read the chart. Please handle the chart checks.
+- Request diversion options > change +alt
+- Arrange relief at the next stop > change
+:ready 0 First officer (end): Chart cross-check complete. Both pilots can read the procedure.
+:change 0 Dispatch (end): We'll arrange relief. The affected pilot remains off chart duties.
+
+[standby_crew] for:
+~better Operations: We've made progress. I'll confirm the details shortly.
+~same Operations: No change since the last report.
+~worse Operations: There's a complication. We need your decision.
+:start
+- Call a standby crew member > delay
+- Check another base > other
+- Cancel the flight > cancel
+:delay 0 Operations: Standby estimates {delay} minutes. We remain below minimum crew until the replacement signs on.
+- Wait and verify sign-on > ready, late
+- Check alternatives > other
+- Cancel > cancel
+:other 0 Operations: A qualified replacement from another flight can join us in {delay} minutes.
+- Wait for replacement confirmation > ready, late
+- Cancel > cancel
+:late 2-4 Operations: The replacement hasn't arrived. Departure remains on hold.
+- Wait for confirmed sign-on > ready
+- Cancel > cancel
+:ready 2-5 Operations (end): Replacement signed on. The purser confirms minimum crew is restored.
+:cancel 0 Operations (end): Flight cancelled. We'll arrange rebooking.
+
+[pilot_meals] for:
+~better Purser: We've made progress. I'll confirm the details shortly.
+~same Purser: No change since the last report.
+~worse Purser: There's a complication. We need your decision.
+:start
+- Neither of us > neither
+- One of us > one
+- Both of us > both
+:neither 0 Purser (end alone): Understood. We'll keep the affected passengers under observation and report any change.
+:one 0 Purser: I'll check the affected pilot and keep the other meal separate.
+- Monitor for symptoms > watch
+- Arrange medical assessment for one pilot > single +call:ambulance=1
+:both 0 Purser: I'll check both pilots and alert operations to the staffing risk.
+- Monitor both for symptoms > watch
+- Request two medical teams and diversion options > pair +call:ambulance=2 +alt
+:watch 0 Purser (end alone): We'll record the meal times and report symptoms immediately.
+:single 0 Purser (end): One pilot listed for assessment.
+:pair 0 Purser (end): Both pilots listed for assessment.
+
+[crew_patients] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Check the first crew member > first
+- Check the second crew member > second
+- Confirm timing and available staffing > staffing
+- Arrange transport for all affected crew > team +call:ambulance=3
+:first 0 Cabin crew: The first crew member is responsive but off duty. A colleague is staying with them.
+- Check the second crew member > second
+- Review staffing > staffing
+:second 0 Cabin crew: The second is being assessed separately and is also off duty.
+- Check anyone else and review coverage > staffing
+- Request medical help for everyone affected > team +call:ambulance=3
+:staffing 0 Cabin crew: {crewstatus} We're recording onset times and checking coverage. The cause is unconfirmed.
+- Medical help for everyone affected > team +call:ambulance=3
+- Transport one priority patient > single +call:ambulance=1
+- Transport two priority patients > pair +call:ambulance=2
+:team 0 Cabin crew (end): All {n} affected crew members have been listed for assessment.
+:single 0 Cabin crew (end): One priority patient for transfer. We'll monitor the others.
+:pair 0 Cabin crew (end): Two priority patients for transfer. We'll check anyone else separately.
+
+[loose_oxygen] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Confirm the cylinder is secure > secure, damage
+- Check for damage and notify maintenance > damage +call:engineer=1
+:secure 0 Cabin crew: Cylinder secured in a spare approved holder. No damage visible. The broken bracket is out of use.
+- Log the bracket defect > logged
+- Request maintenance inspection > logged +call:engineer=1
+:damage 0 Cabin crew: The cylinder is secured. There is a dent near the valve and we can't rule out a leak.
+- Request fire cover and maintenance > service +call:crash=1,engineer=1
+- Divert and request emergency assistance > service +alt +call:crash=1,engineer=1
+:logged 0 Cabin crew (end): Defect recorded for maintenance. The cylinder remains secure.
+:service 0 Cabin crew (end): Responders have the location and damage report. The crew are monitoring the area.
+
+[restraint_failure] for:
+~better Purser: We've made progress. I'll confirm the details shortly.
+~same Purser: No change since the last report.
+~worse Purser: There's a complication. We need your decision.
+:start
+- Check the bitten crew member > bitten
+- Request police and medical assistance > help +call:police=1,ambulance=1
+:bitten 0 Purser: The wound needs assessment. The passenger is still partly free and we've cleared the row.
+- Request officers and a medical team > help +call:police=1,ambulance=1
+- Divert and request both teams > help +alt +call:police=1,ambulance=1
+:help 0 Purser (end): Officers are requested for the passenger and medics for the injured colleague.
+
+[apron_spill] for:
+~better Ramp supervisor: We've made progress. I'll confirm the details shortly.
+~same Ramp supervisor: No change since the last report.
+~worse Ramp supervisor: There's a complication. We need your decision.
+:start
+- Stop traffic and request spill response > check +call:crash=1,hazmat=1
+- Confirm whether the spill has ignited > check, ignition
+:check 0 Ramp supervisor: Fuel is on the apron beside the aircraft. No ignition reported.
+- Request containment and inspection > safe +call:hazmat=1,engineer=1
+- Maintain fire cover during cleanup > safe +call:crash=1,hazmat=1
+:ignition 0 Ramp supervisor (worse): The spilled fuel beside the truck has ignited.
+- Request fire and rescue > fire +call:crash=2,engine=1
+:safe 0 Ramp supervisor (end): Area cordoned off. Movement remains suspended pending cleanup.
+:fire 0 Ramp supervisor (end): Fire crews have the truck location and access route.
+
+[case_crew_member_recognised_an_old_enemy] for:
+~better Purser: We've made progress. I'll confirm the details shortly.
+~same Purser: No change since the last report.
+~worse Purser: There's a complication. We need your decision.
+:start
+- Reassign the service area > reply0
+- Ask for a private conversation > reply1
+:reply0 0 Purser (end alone): Another colleague will serve that row.
+:reply1 0 Purser (end alone): They've agreed to keep the matter private.
+
+[case_crew_quarrel] for:
+~better Purser: We've made progress. I'll confirm the details shortly.
+~same Purser: No change since the last report.
+~worse Purser: There's a complication. We need your decision.
+:start
+- Separate their duties > reply0
+- Speak to them together > reply1
+:reply0 0 Purser (end alone): They'll work opposite ends of the cabin.
+:reply1 0 Purser (end alone): They've agreed to resume normal coordination.
+
+[case_uniform_mishap] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Check for a spare uniform > reply0
+- Reassign public duties > reply1
+:reply0 0 Cabin crew (end alone): A spare has been found.
+:reply1 0 Cabin crew (end alone): A colleague will handle the announcements and service.
+
+[case_crew_have_lost_the_corkscrew] for:
+~better Purser: We've made progress. I'll confirm the details shortly.
+~same Purser: No change since the last report.
+~worse Purser: There's a complication. We need your decision.
+:start
+- Offer other drinks > reply0
+- Check the other galley > reply1
+:reply0 0 Purser (end alone): We've explained the change and offered alternatives.
+:reply1 0 Purser (end alone): There's a spare in the forward galley.
+
+[case_inspector_requests_a_cockpit_observation_flight] for:
+~better Operations: We've made progress. I'll confirm the details shortly.
+~same Operations: No change since the last report.
+~worse Operations: There's a complication. We need your decision.
+:start
+- Verify credentials and approval > reply0
+- Decline the observation flight > reply1
+:reply0 0 Operations (end alone): Credentials and authorisation confirmed. The decision remains yours.
+:reply1 0 Operations (end alone): We'll notify the inspector and arrange another date.
+
+[case_crew_member_wants_to_resign] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Relieve them of PA duties > reply0
+- Arrange a private debrief > reply1
+:reply0 0 Cabin crew (end alone): A colleague has taken over announcements.
+:reply1 0 Cabin crew (end alone): The purser will meet them after the flight.
+
+[case_first_officer_has_the_hiccups] for:
+~better First officer: We've made progress. I'll confirm the details shortly.
+~same First officer: No change since the last report.
+~worse First officer: There's a complication. We need your decision.
+:start
+- Transfer radio duties > reply0
+- Check again shortly > reply1
+:reply0 0 First officer (end alone): You have the radios. I'll handle the checks.
+:reply1 0 First officer (end alone): I'll let you know when I can make a full call.
+
+[case_crew_over_their_hours] for:
+~better Dispatch: We've made progress. I'll confirm the details shortly.
+~same Dispatch: No change since the last report.
+~worse Dispatch: There's a complication. We need your decision.
+:start
+- Arrange relief at an intermediate stop > reply0
+- Recheck duty limits > reply1
+:reply0 0 Dispatch (end alone): We'll send a proposed stop and replacement roster.
+:reply1 0 Dispatch (end alone): We're reviewing the roster before confirming the next sector.
+
+[case_crew_rest_is_too_short] for:
+~better Dispatch: We've made progress. I'll confirm the details shortly.
+~same Dispatch: No change since the last report.
+~worse Dispatch: There's a complication. We need your decision.
+:start
+- Request a later report time > reply0
+- Request replacement crew > reply1
+:reply0 0 Dispatch (end alone): The next report time will be revised.
+:reply1 0 Dispatch (end alone): We'll reassign the next sector.
+
+[case_cabin_not_ready] for:
+~better Purser: We've made progress. I'll confirm the details shortly.
+~same Purser: No change since the last report.
+~worse Purser: There's a complication. We need your decision.
+:start
+- Confirm any injuries > reply0
+- Report the damaged seat > reply1 +call:engineer=1
+- Confirm cabin readiness > reply2
+:reply0 0 Purser (end alone): The crew member reports no injury. The broken seat still prevents a ready call.
+:reply1 0 Purser (end alone): Maintenance has the defect. The cabin remains unready.
+:reply2 0 Purser (end alone): No approved replacement seat has been assigned. We are not ready.
+
+[case_refuses_to_leave] for:
+~better Ground staff: We've made progress. I'll confirm the details shortly.
+~same Ground staff: No change since the last report.
+~worse Ground staff: There's a complication. We need your decision.
+:start
+- Delay departure > reply0
+- Send the station manager > reply1
+- Request officers > reply2 +call:police=1
+:reply0 0 Ground staff (end alone): Boarding is on hold.
+:reply1 0 Ground staff (end alone): The manager will speak to the passenger.
+:reply2 0 Ground staff (end): Officers will meet the passenger at the door.
+
+[case_passenger_refuses_to_disembark] for:
+~better Purser: We've made progress. I'll confirm the details shortly.
+~same Purser: No change since the last report.
+~worse Purser: There's a complication. We need your decision.
+:start
+- Contact the station manager > reply0
+- Request officers at the door > reply1 +call:police=1
+:reply0 0 Purser (end alone): The manager will discuss accommodation with the passenger.
+:reply1 0 Purser (end): Police will meet the passenger at the agreed exit.
+
+[case_changed_their_mind] for:
+~better Ground staff: We've made progress. I'll confirm the details shortly.
+~same Ground staff: No change since the last report.
+~worse Ground staff: There's a complication. We need your decision.
+:start
+- Arrange voluntary disembarkation > reply0 +bag
+- Confirm both bag tags > reply1
+- Request police assistance if a threat has arisen > reply2 +call:police=1
+:reply0 0 Ground staff: One passenger is leaving voluntarily. The loaders are looking for both bags now.
+> bothbags
+:bothbags k Ground staff (end alone): Both bags are out, after {bags} others. The rest is going back in, and the paperwork is changed.
+:reply1 0 Ground staff (end alone): Both tags match the withdrawing passenger. Loading is paused.
+:reply2 0 Ground staff (end): Officers will speak with the passenger. The two bags remain with handling.
+
+[case_phone_message_from_a_passenger] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Record the message and protect the reporter > reply0
+- Request a security review > reply1 +call:police=1
+:reply0 0 Cabin crew (end alone): The passenger is a witness. We've passed the message to security.
+:reply1 0 Cabin crew (end): Officers will review the message with the crew.
+
+[case_unknown_powder_in_an_envelope] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Request a hazardous materials team > reply0 +call:hazmat=1
+- Request medical assessment > reply1 +call:ambulance=1
+:reply0 0 Cabin crew (end alone): The team has the envelope location. The passenger is a witness.
+:reply1 0 Cabin crew (end): The passenger will be assessed for possible exposure.
+
+[case_passenger_too_nervous] for:
+~better Ground staff: We've made progress. I'll confirm the details shortly.
+~same Ground staff: No change since the last report.
+~worse Ground staff: There's a complication. We need your decision.
+:start
+- Ask if they need assistance > reply0
+- Check travel documents privately > reply1
+:reply0 0 Ground staff (end alone): They are anxious about flying and have asked for reassurance.
+:reply1 0 Ground staff (end alone): The documents match. No further action requested.
+
+[case_passenger_takes_many_photos] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Explain the photography policy > reply0
+- Ask about the photographs > reply1
+:reply0 0 Cabin crew (end alone): The passenger has put the camera away.
+:reply1 0 Cabin crew (end alone): They've shown the crew their aircraft detail shots. No concern reported.
+
+[case_locked_briefcase] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Arrange assistance with the case > reply0
+- Ask about the spare key > reply1
+:reply0 0 Cabin crew (end alone): A colleague will help them move without blocking the aisle.
+:reply1 0 Cabin crew (end alone): A family member has a spare and will meet them on arrival.
+
+[case_apu_fire_bottle_did_not_help] for:
+~better First officer: We've made progress. I'll confirm the details shortly.
+~same First officer: No change since the last report.
+~worse First officer: There's a complication. We need your decision.
+:start
+- Confirm status after the bottle discharge > reply0
+- Request immediate fire cover > reply1 +call:crash=2
+:reply0 0 First officer (end alone): The APU is shut down. The warning persists after discharge.
+:reply1 0 First officer (end alone): Fire crews advised that the bottle has already discharged and the warning persists.
+
+[case_extra_box_in_the_hold] for:
+~better Load control: We've made progress. I'll confirm the details shortly.
+~same Load control: No change since the last report.
+~worse Load control: There's a complication. We need your decision.
+:start
+- Trace the extra box > reply0
+- Compare the box with the manifest > reply1
+:reply0 0 Load control (end alone): The box belongs to another consignment. It has been removed.
+:reply1 0 Load control (end alone): No match. We'll keep it off the aircraft until identified.
+
+[case_knife_found_in_the_galley] for:
+~better Ground staff: We've made progress. I'll confirm the details shortly.
+~same Ground staff: No change since the last report.
+~worse Ground staff: There's a complication. We need your decision.
+:start
+- Confirm the location and finder > reply0
+- Check catering ownership > reply1
+- Request police review > reply2 +call:police=1
+:reply0 0 Ground staff (end alone): The cleaner found the knife in the aft galley.
+:reply1 0 Ground staff (end alone): Catering can't identify it. Security will need to review the find.
+:reply2 0 Ground staff (end): Police will meet the cleaner and collect the item.
+
+[case_chemical_smell_from_a_bag] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Check the passengers > reply0
+- Request medical and hazardous materials assistance > reply1 +call:hazmat=1,ambulance=2
+:reply0 0 Cabin crew (end alone): The affected passengers are still coughing. The bag is still leaking.
+:reply1 0 Cabin crew (end): Both teams have the location and the report of symptoms.
+
+[case_stowaway_in_the_wheel_well] for:
+~better Ground staff: We've made progress. I'll confirm the details shortly.
+~same Ground staff: No change since the last report.
+~worse Ground staff: There's a complication. We need your decision.
+:start
+- Request gear bay inspection > reply0 +call:engineer=1,ambulance=1
+- Request police and medical assistance > reply1 +call:police=1,ambulance=1
+:reply0 0 Ground staff (end): The inspection confirms a person in the bay. They are responsive and awaiting medical assessment.
+:reply1 0 Ground staff (end): The ground team checked the bay and found a conscious person. Movement remains suspended.
+
+[case_space_debris_advisory] for:
+~better Dispatch: We've made progress. I'll confirm the details shortly.
+~same Dispatch: No change since the last report.
+~worse Dispatch: There's a complication. We need your decision.
+:start
+- Request a route clear of the advisory > reply0
+- Check the time window > reply1
+:reply0 0 Dispatch (end alone): We'll send a route outside the predicted re-entry area.
+:reply1 0 Dispatch (end alone): The current estimate overlaps your route. We'll monitor the next update.
+
+[case_nobody_to_load_the_bags] for:
+~better Operations: We've made progress. I'll confirm the details shortly.
+~same Operations: No change since the last report.
+~worse Operations: There's a complication. We need your decision.
+:start
+- Wait for loading staff > reply0
+- Consider travelling without checked bags > reply1
+:reply0 0 Operations (end alone): We'll hold departure and request a new slot.
+:reply1 0 Operations (end alone): We'll check passenger arrangements and issue revised figures before departure.
+
+[case_unusual_passenger_list] for:
+~better Operations: We've made progress. I'll confirm the details shortly.
+~same Operations: No change since the last report.
+~worse Operations: There's a complication. We need your decision.
+:start
+- Compare booking references > reply0
+- Verify identities against the manifest > reply1
+:reply0 0 Operations (end alone): One traveller has duplicate reservations. We've released the unused seats.
+:reply1 0 Operations (end alone): The passengers share a name but have distinct documents.
+
+[case_crew_member_lost_a_lens] for:
+~better First officer: We've made progress. I'll confirm the details shortly.
+~same First officer: No change since the last report.
+~worse First officer: There's a complication. We need your decision.
+:start
+- Check behind the console > reply0
+- Confirm you can read the instruments > reply1
+:reply0 0 First officer (end alone): The lens is behind the trim. I'll use my spare glasses.
+:reply1 0 First officer (end alone): I can read the displays with my spare glasses.
+
+[case_seat_taken_twice] for:
+~better Purser: We've made progress. I'll confirm the details shortly.
+~same Purser: No change since the last report.
+~worse Purser: There's a complication. We need your decision.
+:start
+- Check both boarding passes > reply0
+- Find a vacant passenger seat > reply1
+:reply0 0 Purser (end alone): The second passenger has an outdated seat assignment. We've found the correct seat.
+:reply1 0 Purser (end alone): Both passengers now have assigned seats. The crew seat is clear.
+
+[case_strange_ticking] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Check ownership > reply0
+- Refer the unidentified sound to security > reply1 +call:police=1
+:reply0 0 Cabin crew (end alone): The owner has identified the ticking item as a metronome.
+:reply1 0 Cabin crew (end): Security has the bin location. The item remains unidentified.
+
+[case_celebrity_on_board] for:
+~better Purser: We've made progress. I'll confirm the details shortly.
+~same Purser: No change since the last report.
+~worse Purser: There's a complication. We need your decision.
+:start
+- Clear the aisle > reply0
+- Ask the singer to defer autographs > reply1
+:reply0 0 Purser (end alone): The fans are seated again. The aisle is clear.
+:reply1 0 Purser (end alone): They've agreed to wait until arrival and the crowd has dispersed.
+
+[case_too_many_bags] for:
+~better Ground staff: We've made progress. I'll confirm the details shortly.
+~same Ground staff: No change since the last report.
+~worse Ground staff: There's a complication. We need your decision.
+:start
+- Gate-check the excess bags > reply0
+- Request more loading time > reply1
+:reply0 0 Ground staff (end alone): Bags tagged and removed. The aisle is clear.
+:reply1 0 Ground staff (end alone): Departure is on hold until the aisle is clear.
+
+[case_plaster_from_the_first_aid_kit] for:
+~better Purser: We've made progress. I'll confirm the details shortly.
+~same Purser: No change since the last report.
+~worse Purser: There's a complication. We need your decision.
+:start
+- Authorise use and log the kit > reply0
+- Check whether more help is needed > reply1
+:reply0 0 Purser (end alone): The cut is covered and kit use is logged.
+:reply1 0 Purser (end alone): The passenger says it's a minor cut and has accepted assistance.
+
+[case_overheated_phone] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Confirm the phone is cooling > reply0
+- Request fire cover > reply1 +call:crash=1
+:reply0 0 Cabin crew (end alone): The temperature is falling. No smoke or swelling reported.
+:reply1 0 Cabin crew (end alone): The fire team has been advised of the overheating phone.
+
+[case_steam_from_the_oven] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Verify the source > reply0
+- Take the oven out of service > reply1
+:reply0 0 Cabin crew (end alone): Steam confirmed. No overheating or smoke detected.
+:reply1 0 Cabin crew (end alone): The oven is off and the defect has been recorded.
+
+[case_mercury_thermometer_broke] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Isolate the row and arrange cleanup > reply0 +call:hazmat=1
+- Confirm passengers are clear > reply1
+:reply0 0 Cabin crew (end alone): Row isolated. Specialist cleanup requested on arrival.
+:reply1 0 Cabin crew (end alone): Everyone has moved away. The row is blocked and cleanup has been arranged.
+
+[case_child_travelling_alone_missing] for:
+~better Purser: We've made progress. I'll confirm the details shortly.
+~same Purser: No change since the last report.
+~worse Purser: There's a complication. We need your decision.
+:start
+- Check the lavatories > reply0
+- Search the cabin by section > reply1
+:reply0 0 Purser (end alone): We've located the child outside the aft lavatory. A crew member is with them.
+:reply1 0 Purser (end alone): The child was sitting with a friend. Identity checked and escort restored.
+
+[case_nobody_collects_the_child] for:
+~better Ground staff: We've made progress. I'll confirm the details shortly.
+~same Ground staff: No change since the last report.
+~worse Ground staff: There's a complication. We need your decision.
+:start
+- Verify the authorised collector > reply0
+- Arrange a supervised airline handover > reply1
+:reply0 0 Ground staff (end alone): The collector has arrived. Identity verified and handover signed.
+:reply1 0 Ground staff (end alone): The airline escort has signed for the child and will remain with them.
+
+[case_child_locked_in_the_toilet] for:
+~better Purser: We've made progress. I'll confirm the details shortly.
+~same Purser: No change since the last report.
+~worse Purser: There's a complication. We need your decision.
+:start
+- Ask the crew to assist > reply0
+- Confirm the child is safe > reply1
+:reply0 0 Purser (end alone): The crew released the latch. The child is outside with a parent.
+:reply1 0 Purser (end alone): The door is open and the child is safely back in their seat.
+
+[case_number_of_passengers_is_wrong] for:
+~better Load control: We've made progress. I'll confirm the details shortly.
+~same Load control: No change since the last report.
+~worse Load control: There's a complication. We need your decision.
+:start
+- Recount the cabin > reply0
+- Compare the boarding records > reply1
+:reply0 0 Load control (end alone): The recount is one higher and now matches the manifest.
+:reply1 0 Load control (end alone): A no-show was still listed. The corrected manifest now matches the cabin.
+
+[case_dangerous_goods_mistake] for:
+~better Cargo desk: We've made progress. I'll confirm the details shortly.
+~same Cargo desk: No change since the last report.
+~worse Cargo desk: There's a complication. We need your decision.
+:start
+- Request the battery paperwork > reply0
+- Verify the consignment > reply1
+:reply0 0 Cargo desk (end alone): The sender has located the missing declarations and will transmit them.
+:reply1 0 Cargo desk (end alone): The box count matches. Documentation remains outstanding.
+
+[case_racing_car_came_loose] for:
+~better Cargo desk: We've made progress. I'll confirm the details shortly.
+~same Cargo desk: No change since the last report.
+~worse Cargo desk: There's a complication. We need your decision.
+:start
+- Ask about restraint integrity > reply0
+- Verify tracker movement > reply1
+:reply0 0 Cargo desk (end alone): The sender cannot confirm the restraints. We've requested an inspection on arrival.
+:reply1 0 Cargo desk (end alone): The sender confirms the shift. Load control has the new position.
+
+[case_coffin_without_papers] for:
+~better Cargo desk: We've made progress. I'll confirm the details shortly.
+~same Cargo desk: No change since the last report.
+~worse Cargo desk: There's a complication. We need your decision.
+:start
+- Request corrected paperwork > reply0
+- Offload pending identification > reply1
+:reply0 0 Cargo desk (end alone): The sender is transmitting documents with the correct identity.
+:reply1 0 Cargo desk (end alone): The shipment is off the aircraft pending verification.
+
+[case_dogs_howling_in_the_hold] for:
+~better Loadmaster: We've made progress. I'll confirm the details shortly.
+~same Loadmaster: No change since the last report.
+~worse Loadmaster: There's a complication. We need your decision.
+:start
+- Check the lower hold temperature > reply0
+- Request veterinary assistance > reply1
+:reply0 0 Loadmaster (end alone): The lower hold temperature is falling. The dogs are quieter.
+:reply1 0 Loadmaster (end alone): A vet will meet the dogs at the lower hold on arrival.
+
+[case_chicks_too_warm] for:
+~better Loadmaster: We've made progress. I'll confirm the details shortly.
+~same Loadmaster: No change since the last report.
+~worse Loadmaster: There's a complication. We need your decision.
+:start
+- Check main deck temperature > reply0
+- Consult the shipper > reply1
+:reply0 0 Loadmaster (end alone): The main deck is back within the shipper's range for the chicks.
+:reply1 0 Loadmaster (end alone): The shipper has confirmed the temperature range for the chicks.
+
+[case_nervous_giraffe] for:
+~better Keeper: We've made progress. I'll confirm the details shortly.
+~same Keeper: No change since the last report.
+~worse Keeper: There's a complication. We need your decision.
+:start
+- Allow more time > reply0
+- Request a veterinary check > reply1
+:reply0 0 Keeper (end alone): The giraffe is calmer and standing steadily inside its crate.
+:reply1 0 Keeper (end alone): The giraffe has a cut on one leg. I'll stay with it until the vet arrives.
+
+[case_late_express_parcels] for:
+~better Cargo desk: We've made progress. I'll confirm the details shortly.
+~same Cargo desk: No change since the last report.
+~worse Cargo desk: There's a complication. We need your decision.
+:start
+- Wait for the pallets > reply0
+- Send them later > reply1
+:reply0 0 Cargo desk (end alone): The express pallets have reached the aircraft. Load control is revising the figures.
+:reply1 0 Cargo desk (end alone): The pallets will travel on the next service.
+
+[case_wrong_destination_label] for:
+~better Cargo desk: We've made progress. I'll confirm the details shortly.
+~same Cargo desk: No change since the last report.
+~worse Cargo desk: There's a complication. We need your decision.
+:start
+- Verify and correct the label > reply0
+- Remove pending verification > reply1
+:reply0 0 Cargo desk (end alone): The handling team has corrected the label and checked the destination.
+:reply1 0 Cargo desk (end alone): The pallet is off the aircraft until the destination is verified.
+
+[case_lost_wedding_dress] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Check the wardrobe and garment bags > reply0
+- Check the other overhead bins > reply1
+:reply0 0 Cabin crew (end alone): The dress was inside another garment bag in the wardrobe.
+:reply1 0 Cabin crew (end alone): We found the dress in a garment bag further back.
+
+[case_lost_boarding_passes] for:
+~better Ground staff: We've made progress. I'll confirm the details shortly.
+~same Ground staff: No change since the last report.
+~worse Ground staff: There's a complication. We need your decision.
+:start
+- Reconcile all boarding passes > reply0
+- Check the door area > reply1
+:reply0 0 Ground staff (end alone): All {n} passes are accounted for and the names match.
+:reply1 0 Ground staff (end alone): One pass is still missing. We'll verify that passenger against the manifest.
+
+[case_moment_of_silence] for:
+~better Purser: We've made progress. I'll confirm the details shortly.
+~same Purser: No change since the last report.
+~worse Purser: There's a complication. We need your decision.
+:start
+- Make the announcement > reply0
+- Wait until after service > reply1
+:reply0 0 Purser (end alone): The announcement is complete. The cabin is observing a minute of silence.
+:reply1 0 Purser (end alone): I'll explain privately that we need to wait for service to finish.
+
+[case_last_look_at_the_house] for:
+~better Purser: We've made progress. I'll confirm the details shortly.
+~same Purser: No change since the last report.
+~worse Purser: There's a complication. We need your decision.
+:start
+- Explain that the route is fixed > reply0
+- Offer a view if the route allows > reply1
+:reply0 0 Purser (end alone): They understand. Now several other passengers are asking if we'll pass their homes too.
+:reply1 0 Purser (end alone): I'll let them know if the village comes into view.
+
+[case_aircraft_inspection] for:
+~better Operations: We've made progress. I'll confirm the details shortly.
+~same Operations: No change since the last report.
+~worse Operations: There's a complication. We need your decision.
+:start
+- Meet the inspectors now > reply0
+- Arrange a time after shutdown duties > reply1
+:reply0 0 Operations (end alone): The inspectors have accepted. They'll meet you at the aircraft.
+:reply1 0 Operations (end alone): They've agreed to wait until your checks are complete.
+
+[case_passenger_left_a_bag_of_money] for:
+~better Station manager: We've made progress. I'll confirm the details shortly.
+~same Station manager: No change since the last report.
+~worse Station manager: There's a complication. We need your decision.
+:start
+- Report the find and arrange handover > reply0
+- Ask police to collect it > reply1 +call:police=1
+:reply0 0 Station manager (end alone): I've logged the bag and notified police. We'll sign for it together.
+:reply1 0 Station manager (end): Officers will collect the sealed bag from the cleaning supervisor.
+
+[case_company_jet_needs_help] for:
+~better Dispatch: We've made progress. I'll confirm the details shortly.
+~same Dispatch: No change since the last report.
+~worse Dispatch: There's a complication. We need your decision.
+:start
+- Relayed > reply0
+- Unable to reach them > reply1
+:reply0 0 Dispatch (end alone): Thank you. We'll await their position report.
+:reply1 0 Dispatch (end alone): We'll try another relay for their position report.
+
+[case_lottery_in_the_control_centre] for:
+~better Dispatch: We've made progress. I'll confirm the details shortly.
+~same Dispatch: No change since the last report.
+~worse Dispatch: There's a complication. We need your decision.
+:start
+- Seven > reply0
+- Use our flight number > reply1
+- You choose > reply2
+:reply0 0 Dispatch (end alone): Seven goes on the ticket.
+:reply1 0 Dispatch (end alone): We'll use the last digits.
+:reply2 0 Dispatch (end alone): The night shift picks twelve.
+
+[case_clearance_for_somebody_else] for:
+~better First officer: We've made progress. I'll confirm the details shortly.
+~same First officer: No change since the last report.
+~worse First officer: There's a complication. We need your decision.
+:start
+- Query the addressee > reply0
+- Request the clearance for our flight > reply1
+:reply0 0 First officer (end alone): ATC confirms the message was intended for the other flight.
+:reply1 0 First officer (end alone): ATC will resend our clearance. No change until verified.
+
+[case_crossword_from_dispatch] for:
+~better Dispatch: We've made progress. I'll confirm the details shortly.
+~same Dispatch: No change since the last report.
+~worse Dispatch: There's a complication. We need your decision.
+:start
+- Try DELAYED > reply0
+- Ask for a crossing letter > reply1
+- Pass > reply2
+:reply0 0 Dispatch (end alone): Seven letters. That fits the crossings.
+:reply1 0 Dispatch (end alone): The second letter is E.
+:reply2 0 Dispatch (end alone): We'll ask the next crew.
+
+[case_new_company_song] for:
+~better Dispatch: We've made progress. I'll confirm the details shortly.
+~same Dispatch: No change since the last report.
+~worse Dispatch: There's a complication. We need your decision.
+:start
+- The chorus is memorable > reply0
+- The introduction is too long > reply1
+- We haven't heard it yet > reply2
+:reply0 0 Dispatch (end alone): We'll pass the compliment on.
+:reply1 0 Dispatch (end alone): We'll suggest a shorter introduction.
+:reply2 0 Dispatch (end alone): We'll send you a copy later.
+
+[case_lost_umbrella] for:
+~better Dispatch: We've made progress. I'll confirm the details shortly.
+~same Dispatch: No change since the last report.
+~worse Dispatch: There's a complication. We need your decision.
+:start
+- We'll check > reply0
+- It's aboard > reply1
+- It's missing > reply2
+:reply0 0 Dispatch (end alone): Please let lost property know what you find.
+:reply1 0 Dispatch (end alone): We'll arrange collection.
+:reply2 0 Dispatch (end alone): We'll check the other aircraft.
+
+[case_catering_sent_the_wrong_meals] for:
+~better Catering: We've made progress. I'll confirm the details shortly.
+~same Catering: No change since the last report.
+~worse Catering: There's a complication. We need your decision.
+:start
+- Request replacement meals > reply0
+- Ask for a delay estimate > reply1
+- Accept the meals on board > reply2
+:reply0 0 Catering (end alone): We'll send the correct trolleys.
+:reply1 0 Catering (end alone): Allow another twenty minutes for replacements.
+:reply2 0 Catering (end alone): We'll record the substitution.
+
+[case_runaway_baggage_cart] for:
+~better Ground staff: We've made progress. I'll confirm the details shortly.
+~same Ground staff: No change since the last report.
+~worse Ground staff: There's a complication. We need your decision.
+:start
+- Check the nose gear > reply0 +inspect +call:engineer=1
+- Confirm the cart is clear > reply1
+:reply0 0 Ground staff (end alone): The cart is clear. Engineering will check the nose gear before release.
+:reply1 0 Ground staff (end alone): The cart is secured away from the aircraft. We're awaiting the nose gear check.
+
+[case_cat_on_the_tractor] for:
+~better Tug driver: We've made progress. I'll confirm the details shortly.
+~same Tug driver: No change since the last report.
+~worse Tug driver: There's a complication. We need your decision.
+:start
+- Confirm the tractor is clear > reply0
+- Call the cat Captain > reply1
+:reply0 0 Tug driver (end alone): The cat is off the tractor and the area is clear.
+:reply1 0 Tug driver (end alone): Captain has disembarked and the tractor is clear.
+
+[case_passenger_list_was_wrong] for:
+~better Operations: We've made progress. I'll confirm the details shortly.
+~same Operations: No change since the last report.
+~worse Operations: There's a complication. We need your decision.
+:start
+- Compare the two manifests > reply0
+- Recount and transmit the corrected list > reply1
+:reply0 0 Operations (end alone): The passenger counts agree. We've sent the corrected names.
+:reply1 0 Operations (end alone): The recount matches the final boarding list. Authorities have the replacement manifest.
+
+[case_lost_contact_with_another_flight] for:
+~better Operations: We've made progress. I'll confirm the details shortly.
+~same Operations: No change since the last report.
+~worse Operations: There's a complication. We need your decision.
+:start
+- Contact established > reply0
+- No response > reply1
+:reply0 0 Operations (end alone): Thank you. We'll take over communications.
+:reply1 0 Operations (end alone): We'll try another frequency and coordinate with ATC.
+
+[case_passengers_are_complaining] for:
+~better Station manager: We've made progress. I'll confirm the details shortly.
+~same Station manager: No change since the last report.
+~worse Station manager: There's a complication. We need your decision.
+:start
+- Send my report > reply0
+- Ask for details > reply1
+- Speak to me at the gate > reply2
+:reply0 0 Station manager (end alone): Report received. I'll add it to the file.
+:reply1 0 Station manager (end alone): The complaints concern seating and service. I'll forward the individual reports.
+:reply2 0 Station manager (end alone): I'll meet you there after shutdown.
+
+[case_aircraft_goes_to_the_hangar] for:
+~better Maintenance: We've made progress. I'll confirm the details shortly.
+~same Maintenance: No change since the last report.
+~worse Maintenance: There's a complication. We need your decision.
+:start
+- We can meet the revised time > reply0
+- We need more time > reply1
+:reply0 0 Maintenance (end alone): Cabin confirmed empty. We've accepted the aircraft for maintenance.
+:reply1 0 Maintenance (end alone): We'll delay the tow and wait for your handover call.
+
+[fuel_stop] for:
+~better Dispatch: We've made progress. I'll confirm the details shortly.
+~same Dispatch: No change since the last report.
+~worse Dispatch: There's a complication. We need your decision.
+:start
+- Request revised calculation > revised
+- Request a candidate fuel stop > revised
+:revised 0 Dispatch: Revised figures sent. We propose {alt} for refuelling, subject to your checks.
+- Accept the proposed stop > stop +alt
+- Request another option > another +alt
+:stop 0 Dispatch (end): We'll arrange refuelling at the proposed stop and notify destination operations.
+:another 0 Dispatch (end): We'll send another candidate and an updated fuel calculation.
+
+[sandwich_score] for:
+~better Operations: We've made progress. I'll confirm the details shortly.
+~same Operations: No change since the last report.
+~worse Operations: There's a complication. We need your decision.
+:start
+- 1 out of five > report
+- 2 out of five > report
+- 3 out of five > thanks
+- 4 out of five > thanks
+- 5 out of five > thanks
+:report 0 Operations: A score below three needs a report. What was wrong?
+- Quality > thanks
+- Selection > thanks
+:thanks 0 Operations (end): Feedback recorded. Thank you.
+
+[case_multiple_engine_surges] for:
+~better First officer: We've made progress. I'll confirm the details shortly.
+~same First officer: No change since the last report.
+~worse First officer: There's a complication. We need your decision.
+:start
+- Check engine {eng} first > reply0
+- Request diversion options > reply1 +alt
+:reply0 0 First officer (end alone): Engine {eng} is stable again. We'll cross-check the remaining engines.
+:reply1 0 First officer (end alone): All engines have recovered for now. I'll monitor them while we review alternates.
+
+[wrong_flight] for:
+~better Cabin crew: We've made progress. I'll confirm the details shortly.
+~same Cabin crew: No change since the last report.
+~worse Cabin crew: There's a complication. We need your decision.
+:start
+- Verify the boarding pass against the manifest > verify
+- {A} Ask dispatch to arrange onward travel > onward
+- {G} Ask the gate agent to check the booking > ground
+:verify 0 Cabin crew: The name is on our manifest, but the ticket shows a different destination.
+- {G} Arrange a gate handover > ground
+- {A} Coordinate rebooking at destination > onward
+:ground 0 Ground staff (end alone): The agent will meet the passenger and reconcile the boarding record and bags.
+:onward 0 Dispatch (end alone): A station agent will meet the passenger at destination and arrange onward travel.
+
+[case_laser_from_the_ground] for:
+~better ATC: We've made progress. I'll confirm the details shortly.
+~same ATC: No change since the last report.
+~worse ATC: There's a complication. We need your decision.
+:start
+- Report the laser position to ATC > reply0
+- Request medical assistance for visual symptoms > reply1 +call:ambulance=1
+:reply0 0 ATC (end alone): We'll relay the location to police and warn other traffic.
+:reply1 0 ATC (end): We'll arrange a medical assessment for the affected pilot.
+
+[missiles] for:
+~better ATC: It's getting quieter, but the area stays closed. Please keep away from it.
+~same ATC: The whole area is still closed. Nobody goes in.
+~worse ATC: It isn't over yet. Everybody stays out of there.
+:start
+- {A} Is our destination still open? > destination
+- {A} Request diversion options > divert +alt +course:land
+- {A} Request vectors away from the area > vectors
+- {A} Is our route affected? > safe
+- {A} Request a turn back > back
+- {g} Remain at the stand > gate
+- {oh} Confirm departure restrictions > hold
+- {i} Request taxi instructions > taxi
+- {p} Check disembarkation arrangements > parked
+- {G} Ask about the restricted area > local
+:vectors 0 ATC (end): {turnout} From there I'll take you around it.
+:safe 0 ATC: Affirm. The restriction affects your planned route. Remain clear of the area.
+- Request a revised track > vectors
+- Turn away and wait > stay
+:stay 0 ATC (end): {turnout} Remain clear and stand by for further instructions.
+:back 0 ATC (end): Return requested. {turnout} I'll coordinate your return with the previous sector.
+:local 0 ATC (end): {shut}
+:gate 0 ATC (end): Remain at the stand pending an update from Ground.
+:taxi 0 Ground control (end): Hold position. We'll coordinate a route to your stand.
+:parked 0 Ground control (end): Stay on stand. The station manager will confirm whether disembarkation can begin.
+:hold 0 Ground control (end): Departures here are suspended. Hold position until further instructions.
+:destination 0.1-0.2 ATC: {closure}
+- Request holding outside the restriction > waiting
+- Request diversion options > divert +alt +course:land
+:waiting 0 ATC (end): {turnout} Expect holding instructions outside the restricted area. No reopening time is available. {offer}
+:divert 0 ATC (end): {turnout} {offer} Advise your intentions.
+
+[missiletest] for:
+~better ATC: We're awaiting splashdown confirmation.
+~same ATC: The offshore restriction remains in force.
+~worse ATC: Tracking data is being checked.
+:start
+- {A} Request vectors away from the area > vectors
+- {A} Is our route affected? > safe
+- {A} Request a turn back > back
+- {g} Remain at the stand > gate
+- {oh} Confirm departure restrictions > hold
+- {i} Request taxi instructions > taxi
+- {p} Check disembarkation arrangements > parked
+- {G} Ask about the restricted area > local
+:vectors 0 ATC (end): Stand by for vectors away from the restriction. Expect further routing once it is lifted.
+:safe 0 ATC: We're checking your route against the restricted area.
+- Request a revised track > vectors
+- Monitor this frequency > stay
+:stay 0 ATC (end): Roger. We'll advise of changes to the restriction.
+:back 0 ATC (end): Return requested. I'll coordinate with the previous sector.
+:local 0 ATC (end): {shut}
+:gate 0 ATC (end): Remain at the stand pending an update from Ground.
+:taxi 0 Ground control (end): Hold position. We'll coordinate a route to your stand.
+:parked 0 Ground control (end): Stay on stand. The station manager will confirm whether disembarkation can begin.
+:hold 0 Ground control (end): The offshore restriction affects some routes. Stand by while we check your departure.
+
+[crosswait] for:
+~better Tower: We're monitoring the crossing.
+~same Tower: Hold position. Await further instructions.
+~worse Tower: The crossing is still restricted. Hold position.
+:start
+- Holding position > clear
+- We see them > clear
+- What happened? > who
+:who 0 Tower: {crossing_report} Hold position.
+- Holding position > clear
+:clear 0.4-0.7 Tower (end better): Crossing traffic clear. Hold position and stand by for a new clearance.
+
+[dronehit] for:
+~better First officer: The readings have stabilised. I'll keep monitoring them.
+~same First officer: We're checking the indications at the reported impact point.
+~worse First officer: We need an updated damage assessment.
+:start
+- Check the engines and instruments > damage
+- {P} Ask the cabin for observations > windows
+- Request priority and emergency cover > soon +call:crash=1,engineer=1 +alt
+- Continue, and have it inspected after landing > booked +call:engineer=2
+- Report the drone to ATC > report
+:report 0 ATC: Drone strike copied. {traffic} Police have been notified.
+- Request priority > soon +call:crash=1,engineer=1
+- Check the damage first > damage
+- No priority needed. Arrange inspection after landing > booked +call:engineer=2
+:damage 0 First officer: Instrument cross-check complete.
+> light:3, bad
+:light 0 First officer (better): {stable}
+- Arrange inspection after landing > booked +call:engineer=2
+- Request priority > soon +call:crash=1,engineer=1
+:bad 0 First officer (worse): {serious}
+- Request priority and emergency cover > soon +call:crash=1,engineer=1 +alt
+- Recheck the trend > trend
+:trend 0 First officer: {trend_report}
+- Request priority > soon +call:crash=1,engineer=1
+- Arrange an inspection > booked +call:engineer=2
+:windows 0 Cabin crew: {view}
+- Check the instruments > damage
+- Request inspection after landing > booked +call:engineer=2
+- Request priority > soon +call:crash=1,engineer=1
+:soon 0 ATC: Priority confirmed. Fire crews and maintenance have been alerted.
+> down
+:booked 0 Maintenance: We'll meet you at the aircraft. Please preserve any debris for examination.
+> down
+:down l Engineer: Once you're parked and shut down, let us know where to start.
+- Inspect the whole aircraft > checked +inspect:all
+- Only the reported impact point > checked +inspect
+:checked i Engineer: {evidence}
+- Request the damage assessment > okay:3, grounded
+- Request police collection of the fragment > police +call:police=1
+:police 0 Engineer: The fragment is secured for collection. We've requested police attendance.
+- What is the aircraft status? > okay:3, grounded
+:okay 0 Engineer (end better): {release}
+:grounded 0 Engineer (end worse): {grounding} The aircraft remains grounded pending further inspection.
+
+[beached] for:
+~better Tower: The rescue boats have arrived.
+~same Tower: The ship remains aground.
+~worse Tower: The ship is listing. Rescue crews are standing by.
+:start
+- Continue the approach > continue
+- How tall is the ship? > tall
+- Any injuries on board? > people
+- Check for another runway > other
+- Go around > around
+:tall 0 Tower: About 160 feet to the funnel. The ship is below the approach path.
+- Continue > continue
+- Check for another runway > other
+:people 0 Tower: No injuries reported. Rescue crews are helping people ashore.
+- Continue > continue
+- {P} Tell the passengers about the ship > look
+- Go around > around
+:look 0 Purser: Ladies and gentlemen, you may see a large ship aground near the coast as we approach. Rescue crews are helping people ashore. We'll pass well above the ship.
+- Continue > continue
+- Check for another runway > other
+- Go around > around
+:other 0 Tower: I'll check for another runway. If you go around, expect further instructions.
+- Continue > continue
+- Go around > around
+:continue 0 Tower (end better): {landing}
+:around 0 Tower (end): Roger, going around. Stand by for further instructions.
+
+[drones] for:
+~better Ground control: One drone has left the area.
+~same Ground control: We're monitoring the remaining drones.
+~worse Ground control: The airport remains closed to movements.
+:start
+- Holding position > clear
+- How many are still overhead? > many
+- Have police located the operator? > whose
+:many 0 Ground control: {drone_count}
+- Holding position > clear
+:whose 0 Ground control: Police are checking a report from the perimeter fence.
+- Holding position > clear
+:clear 0.7-1.5 Ground control (end better): All drones are down. Police are speaking to a possible operator. Ground movements may resume.
+
+[balloon] for:
+~better ATC: Other traffic has acknowledged the warning.
+~same ATC: We're monitoring the balloon's drift.
+~worse ATC: Another crew has reported the balloon.
+:start
+- {A} Report it to ATC > report
+- {A} Request a heading change to avoid the balloon > away
+- {G} Monitor the balloon > watch
+- {G} Is anybody hurt? > hurt
+- Where did it come from? > from
+:from 0 ATC: The festival organisers report a broken tether. The basket was empty.
+- {A} Warn other traffic > report
+- {G} Monitor the balloon > watch
+:report 0 ATC (end): Thank you. We're warning nearby traffic.
+:away 0 ATC (end): Approved. Report when clear.
+:hurt 0 Ground control (end): No injuries reported by the ground team. The basket was empty.
+:watch 0 Ground control (end): Report any change in its position relative to the runway.
+
+[falling] for:
+~better First officer: The trail is fading.
+~same First officer: The trail is still visible.
+~worse First officer: Several crews are calling about the sighting.
+:start
+- Report the sighting > report
+- Did anybody else see it? > others
+- {P} Make a neutral announcement > tell
+- Make a wish > wish
+:others 0 First officer: Several crews are asking about it on the frequency.
+- Pass our observation to ATC > report
+- Resume normal duties > work
+:report 0.1-0.2 ATC: Can you estimate the direction?
+- Ahead of us > logged
+- To our left > logged
+- To our right > logged
+- Unable to estimate > unknown
+:logged 0 ATC (end): Direction copied. No aircraft have reported a problem. We're checking other reports.
+:unknown 0 ATC (end): Sighting noted. We'll compare it with other reports.
+:wish 0 First officer (end): Already did. It has to do with the coffee.
+:work 0 First officer (end): Right. Back to the checks.
+:tell 0 Purser (end): Ladies and gentlemen, some of you may have seen a bright light in the sky. We don't yet know what it was. Our flight is continuing as planned.
+
+[launch] for:
+~better ATC: The countdown is on schedule.
+~same ATC: The launch team is monitoring the countdown.
+~worse ATC: Launch control is checking a warning light.
+:start
+- Thanks, we'll have a look > look
+- Confirm our position relative to the launch area > clear
+- {A} Request a wider track > away
+- {AgP} Notify the passengers > tell
+:look 0 ATC (end): Enjoy the view. We'll call lift-off.
+:clear 0 ATC: Your present position is outside the launch corridor. Monitor the restriction.
+- Understood > look
+- {A} Request a wider track > away
+:away 0 ATC (end): Wider track approved. Expect further routing after the launch.
+:tell 0 Purser (end): Ladies and gentlemen, a rocket launch is scheduled nearby. If the countdown goes ahead, you may see the rocket climb after lift-off.
+
+[case_drone_near_the_approach] for:
+~better ATC: We've made progress. I'll confirm the details shortly.
+~same ATC: No change since the last report.
+~worse ATC: There's a complication. We need your decision.
+:start
+- Request a go-around > reply0
+- Ask for the latest drone position > reply1
+:reply0 0 ATC (end alone): Go around. I'll give you vectors away from the drone report.
+:reply1 0 ATC (end alone): No new sighting. The approach remains under review.
+
+[case_volcanic_ash_reported] for:
+~better ATC: We've made progress. I'll confirm the details shortly.
+~same ATC: No change since the last report.
+~worse ATC: There's a complication. We need your decision.
+:start
+- Request a route clear of reported ash > reply0
+- Ask for updated ash boundaries > reply1
+:reply0 0 ATC (end alone): We'll coordinate a route outside the reported cloud.
+:reply1 0 ATC (end alone): The latest report still places ash across your route. Expect revised routing.
+
+[case_solar_storm] for:
+~better ATC: We've made progress. I'll confirm the details shortly.
+~same ATC: No change since the last report.
+~worse ATC: There's a complication. We need your decision.
+:start
+- Request a position check > reply0
+- Request an alternative frequency > reply1
+:reply0 0 ATC (end alone): I'll cross-check your track and report any discrepancy.
+:reply1 0 ATC (end alone): I'll coordinate another communication channel.
+
+[case_another_aircraft_with_fumes] for:
+~better First officer: We've made progress. I'll confirm the details shortly.
+~same First officer: No change since the last report.
+~worse First officer: There's a complication. We need your decision.
+:start
+- Check our aircraft for fumes > reply0
+- Report the shared de-icing equipment > reply1
+:reply0 0 First officer (end alone): Our crew report no similar smell so far.
+:reply1 0 First officer (end alone): We've passed the equipment details to operations for investigation.
+
+[case_parachutists_below] for:
+~better ATC: We've made progress. I'll confirm the details shortly.
+~same ATC: No change since the last report.
+~worse ATC: There's a complication. We need your decision.
+:start
+- Request vectors around the drop area > reply0
+- Ask whether the area is clear > reply1
+:reply0 0 ATC (end alone): I'll coordinate a route clear of the parachutists.
+:reply1 0 ATC (end alone): The last group is still descending. I'll advise when clear.
+
+[case_satellite_coming_down] for:
+~better ATC: We've made progress. I'll confirm the details shortly.
+~same ATC: No change since the last report.
+~worse ATC: There's a complication. We need your decision.
+:start
+- Check the expected re-entry window > reply0
+- Request a route outside the advisory > reply1
+:reply0 0 ATC (end alone): The current estimate overlaps your route. We'll keep you advised.
+:reply1 0 ATC (end alone): I'll coordinate a route around the predicted debris area.
+
+[case_near_miss_with_a_drone] for:
+~better ATC: We've made progress. I'll confirm the details shortly.
+~same ATC: No change since the last report.
+~worse ATC: There's a complication. We need your decision.
+:start
+- Report the near miss > reply0
+- Request inspection for possible contact > reply1 +call:engineer=1 +inspect
+:reply0 0 ATC (end alone): The report is logged. We'll alert nearby aircraft.
+:reply1 0 ATC (end alone): The engineer has the window location and will inspect for contact after landing.
+
+[case_missile_test_announced] for:
+~better ATC: We've made progress. I'll confirm the details shortly.
+~same ATC: No change since the last report.
+~worse ATC: There's a complication. We need your decision.
+:start
+- Confirm activation time > reply0
+- Request a route clear of the test area > reply1
+:reply0 0 ATC (end alone): The range is expected to activate in one hour. We'll monitor the restriction.
+:reply1 0 ATC (end alone): We'll coordinate an amended route outside the area.
+
+[case_smoke_from_a_forest_fire] for:
+~better ATC: We've made progress. I'll confirm the details shortly.
+~same ATC: No change since the last report.
+~worse ATC: There's a complication. We need your decision.
+:start
+- Request a level clear of smoke > reply0
+- Request a route away from the fire > reply1
+:reply0 0 ATC (end alone): I'll check reports from other levels and coordinate a change.
+:reply1 0 ATC (end alone): I'll coordinate vectors around the smoke plume.
+
+[case_unknown_aircraft_close_by] for:
+~better ATC: We've made progress. I'll confirm the details shortly.
+~same ATC: No change since the last report.
+~worse ATC: There's a complication. We need your decision.
+:start
+- Ask ATC to identify the traffic > reply0
+- Request additional separation > reply1
+:reply0 0 ATC (end alone): We're checking the track with the neighbouring sector.
+:reply1 0 ATC (end alone): We'll coordinate a heading change and monitor the other aircraft.
+
+[impact] for:
+~better First officer: The trail is fading. No confirmed impact yet.
+~same First officer: We're waiting for ground reports.
+~worse First officer: There are several reports of a bright flash near the ground.
+:start
+- Report possible ground impact > location
+- Pass the estimated location > location
+- Any reports from the ground? > unknown, confirmed
+:location 0.1-0.2 ATC: Where did you lose sight of it?
+- Ahead of us > logged
+- On the left > logged
+- On the right > logged
+- Position uncertain > unknown
+:logged 0 ATC: Approximate direction copied. We'll check with ground units.
+- Request an update > unknown, confirmed
+:unknown 0-1 ATC (end): No confirmed impact or damage. We'll continue checking.
+:confirmed 1-2 ATC (end): A ground patrol has located a small impact site. No injuries reported.
+
+[drone_stop] for:
+~better Ground control: Police have located a possible operator.
+~same Ground control: The runway remains closed.
+~worse Ground control: The search has been extended.
+:start
+- Wait at the stand > check
+- Ask for the next update > check
+- Review crew duty time > duty
+- {P} Let passengers off while we wait > off
+:off 0 Ground staff: We'll arrange supervised disembarkation. We'll need time to board again once the restriction is lifted.
+- Check airport status > check
+:duty 0 Operations: Can the crew cover another {min} minutes?
+- Yes, wait for an update > check
+- Request relief > relief
+:relief 0 Operations (end): We'll check replacement availability. Your departure remains on hold.
+:check 2-4 Ground control: Police are checking the runway area. Departures remain suspended.
+- Wait for the all-clear > clear, delay
+- Ask operations for relief > relief
+:delay 1-2 Ground control: Allow another {min} minutes. We'll call earlier if the restriction is lifted.
+- Wait for confirmation > early
+- Request relief > relief
+:early 2-5 Ground control: The search finished earlier than expected.
+> clear
+:clear 0 Ground control (end better): Police confirm the drone is down and the runway has been checked. Departures may resume. Report when ready for a slot.
+
+[drone_marks] for:
+~better Engineer: The inspection team has photographed the damage.
+~same Engineer: The fragment and scrape are still under investigation.
+~worse Engineer: Further checks may be necessary.
+:start
+- Inspect the flap and fuselage > check +call:engineer=1 +inspect:flaps,fuselage
+- Document both locations and recover the fragment > evidence
+- Request a complete inspection > check +call:engineer=1 +inspect:all
+:evidence 0 Engineer: We've photographed the scrape and secured the fragment for identification. The time of impact is unknown.
+- Check the flap and fuselage > check +call:engineer=1 +inspect:flaps,fuselage
+- Inspect the whole aircraft > check +call:engineer=1 +inspect:all
+:check i Engineer: The fragment is secured. We've checked the flap and the scraped fuselage panel.
+- Confirm the findings > good, repair
+:good 0 Engineer (end better): The flap passed its movement check. The fuselage scrape is superficial. Maintenance has signed off the inspection.
+:repair 0 Engineer (end worse): The fuselage scrape is superficial, but the flap mechanism is damaged. We'll need a repair before release.
+
+[solo_tower] for:
+~better Ground control: Relief is on the way.
+~same Ground control: One controller is still covering the three positions.
+~worse Ground control: The departure queue is growing.
+:start
+- Roger, we'll keep calls brief > brief
+- Confirm our departure sequence > sequence
+- Should we hold here? > wait
+:brief 0 Ground control (end): Thank you. Monitor this frequency for your next instruction.
+:sequence 0 Ground control: Expect a delay of {min} minutes. We'll call you in sequence.
+- Acknowledge the delay > brief
+- Confirm holding position > wait
+:wait 0 Ground control (end): Hold position. I'll call you when you can move.
+
+[strike_route] for:
+~better Dispatch: Negotiations are progressing.
+~same Dispatch: The restriction is unchanged.
+~worse Dispatch: Alternative routes are getting busy.
+:start
+- Request a proposed reroute > proposed
+- We'll revise the flight plan ourselves > review
+- Ask about the restriction > status
+- Check fuel implications > fuel
+:proposed 0 Dispatch: We propose bypassing the affected sector. Allow about {min} extra minutes. Please check the revised routing and fuel.
+- Accept the proposal and review the plan > review
+- Request another option > another
+- Check the restriction > status
+:another 0 Dispatch (end): We'll look for another route and send it for review. Your clearance is unchanged.
+:review 0 Dispatch (patient): Check the revised route and fuel requirements. Let us know when you've finished.
+- Review flight plan > review +open:simbrief
+- Revised route confirmed > filed
+- Request assistance from Dispatch > another
+:status 0 Dispatch: {sector}
+- Request a proposed reroute > proposed
+- Ask about fuel > fuel
+:fuel 0 Dispatch: We'll send a revised fuel calculation for the detour. Please check it before accepting.
+- Request the revised route > proposed
+- Review flight plan details > review
+:filed 0 Dispatch (end): Route confirmation received. Request a revised clearance from ATC before changing course.
+
+# ================================================================ the edge lights of the runway fail at night, see companion/darkness.py
+[balloon_field] for:
+~better Tower: We're tracking the balloons.
+~same Tower: We're monitoring the balloons and the runway.
+~worse Tower: The balloons are still drifting. Monitor this frequency.
+:start
+- Roger, holding position > watch
+- Is the runway affected? > runway
+- Has anyone been injured? > hurt
+- Where did they come from? > from
+:from 0 Ground control: The festival organisers say several balloons broke free. All the baskets were empty.
+- Is the runway affected? > runway
+- Roger, holding position > watch
+:hurt 0 Ground control: No injuries reported on the ground. All the baskets were empty.
+- Is the runway affected? > runway
+- Roger, holding position > watch
+:runway 0 Ground control: Tower is assessing their flight path. Stand by for an update.
+> monitor
+:watch 0 Ground control: Roger. Tower is monitoring the balloons. Stand by.
+> monitor
+:monitor 2-3 Tower (end): Continue to monitor this frequency for runway updates.
+
+[balloon_pass] for:
+~better ATC: Other traffic has acknowledged the balloon warning.
+~same ATC: We're monitoring the balloons.
+~worse ATC: Another crew has reported the balloons.
+:start
+- Report the balloons to ATC > report
+- Request a deviation to the left > left
+- Request a deviation to the right > right
+- Where did they come from? > from
+:from 0 ATC: Several balloons broke free at a festival. The organisers confirm all the baskets were empty.
+- Warn nearby traffic > warn
+- Request a deviation to the left > left
+- Request a deviation to the right > right
+:report 0 ATC: The festival organisers confirm all the baskets were empty. We're warning nearby traffic.
+- Roger, we have them in sight > warn
+- Request a deviation to the left > left
+- Request a deviation to the right > right
+:warn 0 ATC (end): Traffic advisory issued. Maintain a visual lookout.
+:left 0 ATC (patient): Left deviation approved, up to ten degrees. Report clear of the balloons.
+- Clear of the balloons > resume
+- Still avoiding the balloons > wait
+:right 0 ATC (patient): Right deviation approved, up to ten degrees. Report clear of the balloons.
+- Clear of the balloons > resume
+- Still avoiding the balloons > wait
+:wait 0 ATC (patient): Roger. Advise when clear.
+- Clear of the balloons > resume
+:resume 0 ATC (end): Roger. Resume your planned route.
+
+[ramp_contact] for:
+~better Ramp crew: The area is secure.
+~same Ramp crew: The equipment is stationary. We're keeping the area clear.
+~worse Ramp crew: The ramp supervisor is checking the scene.
+~settled marked legal patch grounded insist
+:start
+- Keep the equipment in place and request an inspection > look +call:engineer=1,ops=1
+- Is anybody hurt? > hurt
+- How bad does it look? > more
+:hurt 0 Ramp crew: No injuries reported, Captain. The ramp team is checking the area.
+- Request an inspection > look +call:engineer=1,ops=1
+- How bad does it look? > more
+:more 0 Ramp crew: We can't assess the damage from here. We'll need an engineer.
+- Request an inspection > look +call:engineer=1,ops=1
+- Can we dispatch without a check? > insist
+:insist 0 Maintenance: We need to inspect the point of contact first.
+- Send the engineers > look +call:engineer=1,ops=1
+:look 0 Airport operations: Keep the parking brake set and the engines off. We'll photograph the scene before moving any equipment.
+> secure
+:secure 0.3-0.6 Airport operations: {equipment_clear}
+- Inspect the contact point > inspect +inspect
+- Inspect the whole aircraft > inspect +inspect:all
+:inspect i Engineer: {checked_part}
+> marked:4, skin:3, deep:2
+:marked 0 Engineer: {minor_contact}
+- {g} Confirm release for departure > legal
+- {p} Record it for the next crew > legal
+- Check the rest of the aircraft > rest +inspect:all
+:rest i Engineer: No additional damage found.
+- {g} Confirm release for departure > legal
+- {p} Record it for the next crew > legal
+:skin 0 Engineer: {limited_contact}
+- Complete the approved temporary repair > patch
+- Arrange a full repair > grounded
+:deep 0 Engineer (worse): {major_contact}
+- When can we expect a repair? > grounded
+- Has the incident been reported? > report
+:report 0 Ramp crew: The ramp supervisor has the details and will follow up with the team.
+- When can we expect a repair? > grounded
+:legal 0.2-0.4 Engineer (end better): {release_contact}
+:patch 3-6 Engineer (end better): The temporary repair is complete. Maintenance has recorded the limits and the follow-up inspection in the aircraft log.
+:grounded 1-3 Maintenance (end worse): {contact_repair}
+
+[darkwait] for:
+~better Tower: Airfield maintenance has located the fault. Hold position.
+~same Tower: The lighting check is still in progress. Hold position.
+~worse Tower: Repairs are taking longer than expected. Hold position.
+:start
+- Holding position > clear
+- Remaining lights in sight. Is departure available? > no
+- What happened? > why
+:no 0 Tower: Negative. Hold position until the lighting check is complete.
+- Holding position > clear
+:why 0 Tower: Airfield maintenance is investigating a partial edge-light failure.
+- Holding position > clear
+:clear 0.5-1.1 Tower (end better): Runway edge lights restored. Stand by for a new clearance.
+
+[darkfinal] for:
+~better Tower: Airfield maintenance is on site.
+~same Tower: A partial edge-light outage has been reported.
+~worse Tower: Maintenance has no confirmed repair time.
+:start
+- Continue approach, remaining lights in sight > on
+- Go around > around
+- How much of the runway is affected? > long
+:long 0 Tower: {light_extent}
+- Continue approach > on
+- Go around > around
+:on 0 Tower: Roger, continuing approach. Stand by for clearance.
+> assess
+:assess 0.15-0.25 Tower (end): Monitor this frequency for landing clearance.
+:around 0 Tower: Roger, going around. Stand by for further instructions.
+> climb
+:climb 1-2 Tower (end): Report your flight status to Tower.

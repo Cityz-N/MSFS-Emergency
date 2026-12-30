@@ -102,19 +102,24 @@ def tick(e,m):
         t=e.clock-m["kit_time"]
         m["kit"].state=ease((t-2.8)/1.2)
         p,d=m["medic"],m["doctor"]
-        if 2<t<6 and not p.way:
+        pack=e.clock-m.get("pack_at",math.inf)
+        if pack>=0 and not p.way:
+            p.face=geo.heading(p.obj.pos,m["kit"].pos)
+            m["kit"].state=1-ease((pack-.65)/1.35)
+            response.act(p,"prepare",.33+.34*ease(pack/2.8))
+        elif 2<t<6 and not p.way:
             p.face=geo.heading(p.obj.pos,m["kit"].pos)
             response.act(p,"prepare",.35+.25*ease((t-2)/4))
         elif t>=6:
             o=m["patient"].obj
             p.face=geo.heading(p.obj.pos,geo.step(o.pos,o.hdg,-.35))
-            if 7<t<10 and not d.way:
+            if 7<t<10 and not d.way and not p.way:
                 response.act(d,"point",(t-7)/3)
     if "chair_move" in m:
         p,start,board=m["chair_move"]
         elapsed=e.clock-start
         alpha=ease((elapsed-1.3)/2.5)
-        p.field_action=70+.4*(alpha if board else 1-alpha)
+        p.field_action=int(p.roll*100)*100+70+.4*(alpha if board else 1-alpha)
         if elapsed>=3.9:
             del m["chair_move"]
             if not board:
@@ -139,8 +144,32 @@ def tick(e,m):
             p.directed=crew.directed=False
             e.med_loaded(m,p,False)
             e.after(1.,lambda:e.med_loaded(m,crew,False))
+    if "securing" in m:
+        start,bed,p,d,depart=m["securing"]
+        t=e.clock-start
+        if t>=2.7:
+            del m["securing"]
+            bed.face=p.face=d.face=None
+            depart()
+        else:
+            bed.field_action=50+.4*ease(t/2.5)
+            response.act(p,"prepare",t/2.7)
+            response.act(d,"lift",.9-.17*math.sin(math.pi*t/2.7))
     if "transfer" in m:
         start,a,b,p,d,bed,finish=m["transfer"]
+        # A clinician finishing the rise clears its facing target.
+        # Wait for both walks AND the turn before starting the shared clock.
+        ready=True
+        for actor,goal in ((p,geo.heading(b,a)),(d,geo.heading(a,b)),(bed,bed.face)):
+            if actor.way or getattr(actor,"care",None) is not None:
+                ready=False
+            elif goal is not None:
+                actor.face=goal
+                if abs(geo.turn(actor.obj.hdg,goal))>4:
+                    ready=False
+        if not ready:
+            m["transfer"]=(e.clock,a,b,p,d,bed,finish)
+            return
         t=e.clock-start
         patient=m["patient"]
         patient.stand=1 if t>2 else patient.stand
@@ -151,16 +180,24 @@ def tick(e,m):
         for actor,sign in ((p,1),(d,-1)):
             if t>=1.4 and not actor.way:
                 actor.obj.pos=geo.lerp(a,b,u+sign*.49)
-                response.act(actor,"lift",min(.99,(t-1.4)/3.45))
+                phase=.5*ease((t-1.4)/1.6)+.5*ease((t-3)/1.4)-.10*ease((t-6.3)/.65)
+                response.act(actor,"lift",phase)
         if t>=7.0:
             del m["transfer"]
-            bed.face=None
-            p.face=d.face=None
             finish()
     for bed,(start,stretcher) in list(m.get("loading",{}).items()):
         t=e.clock-start
         if t>=1.3:
-            bed.field_action=40+.4*ease((t-1.3)/3.3)
+            progress = ease((t-1.3)/3.3)
+            bed.field_action = 40 + .4 * progress
+            van = m["amb"]
+            if "bed" in van.spec:
+                # The shared ES_LOAD clip advances the carriage 1.8 m. Ease
+                # the remaining distance with the pusher, never past the sill.
+                forward, right = van.spec["bed"]
+                outside = -van.spec["len"]/2 - .95
+                travel = (forward - 1.8 - outside) * ease((progress-.25)/.75)
+                bed.obj.pos = geo.to_world(van.pos, van.hdg, outside+travel, right)
         if t>4.7:
             del m["loading"][bed]
             bed.face=None

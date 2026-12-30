@@ -17,6 +17,7 @@ import math
 import re
 
 import geo
+import vehicle_access as access
 import response
 from people import Person
 
@@ -32,7 +33,7 @@ AGENT = "MX Ops Agent"
 FIT, PEOPLE = 4, 10                     # how many come in one vehicle; and at most, of each of the two
 MANY = ((22, 2, 1), (36, 3, 2), (52, 4, 3), (999, 4, 4))            # aircraft up to so many metres long: engineers, and people of airport ops
 WORDS = (("brakes", r"brake"), ("wheels", r"wheel|gear|tyre|tire|chock|landing(?! light)|hydraulic|steer"), ("flaps", r"flap|slat|aileron|spoiler"), ("lights", r"\blights\b|lamp|strobe|beacon"),
-         ("doors", r"\bdoor|\bseal\b|slide|window|ladder|truck|scratch|\bdent\b|pressur"), ("engine", r"\bengines?\b|blade|cowling|\boil\b"), ("tail", r"\btail|rudder|elevator|\bapu\b|auxiliary"), ("wing", r"wing|fuel|tank|\bice\b"),
+         ("fuselage", r"fuselage"), ("doors", r"\bdoor|\bseal\b|slide|window|ladder|truck|scratch|\bdent\b|pressur"), ("engine", r"\bengines?\b|blade|cowling|\boil\b"), ("tail", r"\btail|rudder|elevator|\bapu\b|auxiliary"), ("wing", r"wing|fuel|tank|\bice\b"),
          ("nose", r"\bnose\b(?! (wheel|gear))|\bprobe|speed|\btubes\b|radar|lightning|\bhail"), ("belly", r"hydraulic (leak|fluid)|belly|under the floor|panel|underneath"),
          ("cockpit", r"warning|screen|computer|battery|radio|message|controller|cockpit|\bfans\b|sunshade"))
 
@@ -176,7 +177,9 @@ class Survey:
             if "flaps" in what:
                 r = s * (w + (half - w) * 0.30)
                 add(f"Flaps, {word(s)} wing", self.edge(r, 1.0) - 0.4, r, (self.edge(r, 0.6), r), UP)
-            if "wing" in what:
+            if "fuselage" in what:
+                add(f"Fuselage, {word(s)}", c.wing_le + 2.5, s * (w + 1.5), (c.wing_le + 2.5, s * w), UP)
+            if "wing" in what and ("left" not in what or s < 0) and ("right" not in what or s > 0):
                 r = s * (w + (half - w) * 0.45)
                 add(f"{word(s).capitalize()} wing", self.edge(r, 0.5), r, (self.edge(r, 0.0), r + s), UP)
                 for part, share in (("inner", 0.25), ("outer", 0.78)):          # from ahead of the wing, up at its front edge
@@ -193,6 +196,32 @@ class Survey:
             add("Nose", c.nose - 2.6, -(w * 0.75 + 0.6), (c.nose - 2.2, 0.0), UP)
         if "lights" in what:
             add("Lights at the nose", c.nose - 1.6, w * 0.65 + 0.6, (c.nose - 2.0, 0.0), UP)
+        if "cargo_frame" in what:
+            import doorset
+            holds = doorset.holds(c)
+            if holds:
+                _, f, r, *_ = holds[0]
+                side = -1 if r < 0 else 1
+                add("Cargo door frame", f, side * (max(w, abs(r)) + 1.3), (f, r), UP)
+            else:
+                f = c.nose - 0.70 * (c.nose - c.tail)
+                add("Lower fuselage near the cargo opening", f, w + 1.4, (f, w), UP)
+        if "sill" in what:
+            f, r, *_ = c.rear_door() if "rear" in what else c.front_door()
+            add("Panel below the door sill", f, (-1 if r < 0 else 1) * (max(w, abs(r)) + 1.3), (f, r), UP)
+        if "nosegear" in what:
+            if c.nose_gear is None:
+                add("Forward lower fuselage", c.nose - 2, w + 1.5, (c.nose - 2, 0), UP)
+            else:
+                f = c.nose_gear
+                add("Nose gear and attachments", f, self.nose_leg()[1] + REACH, (f, 0), DOWN)
+        if "cowling" in what:
+            number = next((int(n) for n in what if n.isdigit()), 0)
+            for i, (f, r, h) in enumerate(c.engines, 1):
+                if i == number or not 1 <= number <= len(c.engines):
+                    add(f"Engine {i} cowling", f, r + (-1 if r < 0 else 1) * (c.fire_size("eng") * 0.6 + 0.8), (f, r), UP)
+            if not c.engines:
+                add("Engine installation", c.wing_le, w + 1.5, (c.wing_le, w), UP)
         if "doors" in what:
             for name, (f, r, *_) in (("Front door", c.front_door()), ("Rear door", c.rear_door()), ("Front right door", c.front_door(1))):
                 s = -1 if r < 0 else 1
@@ -470,7 +499,8 @@ class Survey:
         """Somebody goes back to the vehicle, and gets in."""
         e = self.e
         p.stand, p.face = 0.0, None
-        p.go(self.way(u, p, self.door(u, i), None, False) or [], lambda: (e.get_out(u, False), e.after(1.0, lambda: self.get_in(u, p))))
+        p.go(self.way(u,p,self.door(u,i),None,False) or [self.door(u,i)],
+             lambda:access.enter(u,p,lambda:self.get_in(u,p)))
 
     def release(self, u):
         """This vehicle is not needed any more, the others go on."""
@@ -632,7 +662,7 @@ class Survey:
                 continue
             if job[1]:                                      # stands there and looks
                 job[2] -= dt
-                self.report(p, job[2])
+                self.inspect_pair(p,job[1],job[2])
                 if job[2] > 0:
                     continue
                 self.seen += 1
@@ -700,6 +730,8 @@ class Survey:
             return
         for x in [x for x in self.rounds.values() if x[0].obj.dead]:
             self.hand_over(x[0])
+        for x in [x for x in self.at.values() if x[0].obj.dead and x[1]]:              # got in just when there was more to do: what he was to look at is for the others (else they waited for him for ever)
+            self.hand_over(x[0])
         for kind, rows, n in (("engineer", self.vans, self.men), ("ops", self.cars, self.ops)):
             if rows and len(rows) * FIT < n:
                 busy = e.teams()
@@ -723,6 +755,7 @@ class Survey:
             for i in range(len(here), n):
                 p = Person(AGENT if ops else ("MX Engineer", "MX Engineer 2")[i % 2], self.door(u, i), u.hdg, speed=1.45 if ops else 1.5)
                 p.wait = 0.8 + 1.3 * (i - len(here) if here else i if ops else max(0, i - 2))
+                access.exit_vehicle(u,p)
                 new.append((u, p))
             if ops and n > len(here):
                 e.get_out(u, False)
@@ -788,6 +821,34 @@ class Survey:
             for u in self.cars:
                 u.label = "Talking about it" if not u.moving else u.label
             self.gather(car, [x[0] for x in self.rounds.values()])
+
+    def inspect_pair(self,p,q,left):
+        # Keep the existing inspection duration and the assigned component.
+        look=self.e.w(*q[2])
+        p.face=geo.heading(p.obj.pos,look)
+        if left>5.2:
+            arc=10 if q[3]==IN else 7 if q[3]==DOWN else 3
+            if q[0].lower().startswith("brakes") and left<7:
+                arc=0
+            p.face=(p.face+arc*math.sin((left-5.2)*1.8)*min(1.,left-5.2))%360
+        # A nearby colleague can illuminate the same part while one records it.
+        for other,part,remaining,_ in self.at.values():
+            if (other is p or not part or other.way or other.obj.dead or other.wait>0
+                    or geo.dist(other.obj.pos,p.obj.pos)>3.5):
+                continue
+            if left>5.2 and 0<remaining<=5.2 and geo.dist(p.obj.pos,self.e.w(*part[2]))<4:
+                p.face=geo.heading(p.obj.pos,self.e.w(*part[2]))
+                p.stand=part[3]
+                if remaining<.85:
+                    p.face=geo.heading(p.obj.pos,other.obj.pos)
+                return
+            if 0<left<.85 and remaining>5.2 and geo.dist(other.obj.pos,look)<4:
+                p.face=geo.heading(p.obj.pos,other.obj.pos)
+                response.act(p,"point",1-left/.85)
+                return
+        if left>5.2:
+            p.stand=q[3]
+        self.report(p,left)
 
     @staticmethod
     def report(p, left):

@@ -29,6 +29,7 @@ class Obj:
         self.climb = 0.0            # metres per second up, for one that flies by itself
         self.vel = None             # metres per second to the east and north: the simulator moves it by itself, and we only steer. None: put where it is to be, in every picture
         self.under = False          # an aircraft rolls over the place: not seen until it has gone by, see others.py
+        self.veil = False           # ours stands for it, see far.py: this one waits deep below, so that nobody sees two (user, 2026-12-29)
         self.ahead, self.flip = 0.0, False      # the simulator's own tug: its model's origin is that far ahead of its middle; it also drives with its other end first
 
 
@@ -163,6 +164,7 @@ class Stretcher(Person):
         super().__init__("MX Medics", at, hdg, speed=speed)
         self.low, self.up, self.trail = self.obj.h, 0.0, [(*self.obj.pos, self.obj.h)]
         self.cruise=speed
+        self.roll,self.brake=0.,1.
 
     def turn_round(self):
         """In the cabin it is level all around: what was behind it is ahead of it now."""
@@ -195,6 +197,7 @@ class Stretcher(Person):
             bend=abs(geo.turn(o.hdg,geo.heading(o.pos,self.way[0][:2])))
             target=self.cruise*max(.52,1-bend/150)
             self.speed+=min(dt*.8,max(-dt*1.6,target-self.speed))
+        origin=o.pos
         before=o.hdg
         o.h = self.low
         super().tick(dt)
@@ -210,6 +213,13 @@ class Stretcher(Person):
         k = math.tan(math.radians(self.up))
         o.h = feet + far * k
         o.h += max(0.0, self.behind(self.WHEEL) - (o.h - self.WHEEL * k)) / 2          # over the edge of the platform
+        if self.load in (3,6):
+            # Chairs use only level routes. Reuse the slope field for a
+            # hundred axle angles and four positions of the parking brake.
+            self.roll=(self.roll+geo.dist(origin,o.pos)/(.285*math.tau))%1
+            self.brake=max(0.,min(1.,self.brake+dt*(-5 if self.way else 3)))
+            o.state+=100*(int(self.roll*100)+100*round(3*self.brake))
+            return
         o.state += 100 * (round(self.up * 5) % 400)
         # One full slope period leaves its 0..399 code and the lower gait digits intact.
         turn=geo.turn(before,o.hdg)

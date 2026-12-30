@@ -8,9 +8,24 @@ A free mod for MSFS 2020 and 2024 that adds emergencies and unexpected events to
 
 **This mod is free and must stay free.** You may share it, but nobody may sell it or any part of it, include it in something paid, or put it behind a paywall. If you paid for it, please ask for your money back and tell me.
 
+## New in 4.5.0
+
+![What is new](docs/images/02-Whats-New-in-4.5.0.jpg)
+
+- **Place almost anything on the map:** fire, smoke, fuel, vehicles, stairs, roadworks, closed runways, people and aircraft. Placed aircraft taxi and take off
+- **Help comes by itself:** for trouble on the ground, crews set off before you answer. Evacuating is still your call
+- **A tug that drives you there:** pick a gate on the map, see the pushback path, or steer yourself
+- **The pilot really talks,** and the radio sounds like the real one, with callsigns, airspace closures and better diversions
+- **Many new events:** roadworks, runway lights that fail, lasers, drones, rocket launches, meteors, balloons, crossing traffic, areas of conflict, NOTAMs from SimBrief
+- **A new look:** a transparent pop-up with your own colours and sizes, a new chime, and a pause button
+- **More on the ground:** local vehicles for Europe and Asia, evacuation without slides, medical transfers by stretcher or wheelchair, bag search in the hold
+- **Fixed:** the program could crash and all sound could stop after calling a tug
+
+The full list is in the changelog. The license changed too: still free to use and share, but never to be sold.
+
 ## Features
 
-- 1334 stories: medical, technical, security, weather, cabin, cargo and more
+- 1375 stories: medical, technical, security, weather, cabin, cargo and more
 - Events match your phase of flight, and passenger or cargo operation
 - Random events at the rate you choose, or planned by you for one or more parts of the flight. Any event can be cancelled
 - Choose how serious they may be: minor, urgent, emergency, or any mix
@@ -24,8 +39,11 @@ A free mod for MSFS 2020 and 2024 that adds emergencies and unexpected events to
 - Other aircraft around you: pick one on the map by its callsign, and send vehicles and crews to it
 - Runway inspections: airport ops drive along the runway and pick up what lies there
 - Roadworks on taxiways and runways, with an excavator, a roller, a truck and workers
+- A laser from the ground on night approaches, rocket launches from 17 real launch sites, meteors and a falling satellite
+- Drone sightings and collisions, a runaway hot air balloon, and aircraft on crossing runways
 - Stuck after an evacuation? Request a tug and steer it with four arrows
 - Water salutes: two jets meet over your way, mist drifts down and the taxiway gets wet
+- Place things yourself on the map: closed runways, roadworks, fire, smoke, vehicles, stairs, and aircraft that taxi and take off
 - Crews, passengers and rescuers talk to each other, and you hear each of them from where they stand
 - Floating slides, rescue boats and helicopters if you come down on the water or away from an airport
 - Optional SimBrief import
@@ -37,20 +55,21 @@ The mod doesn't cause failures in the aircraft: how you fly the situation is up 
 
 ## Pictures
 
-![An evacuation in the simulator](docs/images/MSFS-Emergency-In-Sim-Evacuation.jpg)
-
 | | |
 |---|---|
-| ![In the simulator](docs/images/MSFS-Emergency-In-Sim.jpg) | ![Evacuation at night](docs/images/18-Night-Evacuation.jpg) |
-| ![Hear your crew](docs/images/02-Offline-Voices.jpg) | ![Plan an event](docs/images/03-Event-Planning.jpg) |
-| ![Smoke in the cabin](docs/images/05-Cabin-Smoke.jpg) | ![Cargo flight](docs/images/04-Cargo-Flight.jpg) |
-| ![Vehicles and crews](docs/images/06-Vehicle-Setup.jpg) | ![Waiting at the runway or the gate](docs/images/07-Runway-and-Gate.jpg) |
-| ![Planning the arrival](docs/images/08-Arrival-Planning.jpg) | ![Hot brakes](docs/images/10-Hot-Brakes.jpg) |
-| ![Taking passengers off](docs/images/11-PAX.jpg) | ![Medical call](docs/images/12-Medical-Call.jpg) |
-| ![Police response](docs/images/14-Police-Response.jpg) | ![Requesting a tug](docs/images/13-Request-Tug.jpg) |
-| ![On the water](docs/images/19-Ditching.jpg) | ![Map and settings](docs/images/15-Map-and-Settings.jpg) |
+| ![Plan an event](docs/images/03-Event-Planning.jpg) | ![Hear your crew](docs/images/04-Hear-Your-Crew.jpg) |
+| ![Vehicles and crews](docs/images/05-Vehicles-and-Crews.jpg) | ![Emergency services](docs/images/06-Emergency-Services.jpg) |
+| ![Waiting at the runway or the gate](docs/images/07-Runway-and-Gate.jpg) | ![Airport map and settings](docs/images/08-Airport-Map-and-Settings.jpg) |
+| ![Pushback and towing](docs/images/09-Pushback-and-Towing.jpg) | ![Nearby aircraft](docs/images/10-Nearby-Aircraft.jpg) |
+| ![Taking passengers off](docs/images/11-Passengers.jpg) | ![Medical assistance](docs/images/12-Medical-Assistance.jpg) |
+| ![Police response](docs/images/13-Police-Response.jpg) | ![Runway evacuation](docs/images/14-Runway-Evacuation.jpg) |
+| ![Evacuation at night](docs/images/15-Night-Evacuation.jpg) | ![Smoke in the cabin](docs/images/16-Cabin-Smoke.jpg) |
+| ![Hot brakes](docs/images/17-Hot-Brakes.jpg) | ![Cargo flights](docs/images/18-Cargo-Flights.jpg) |
+| ![Ditching](docs/images/19-Ditching.jpg) | ![Rescue at sea](docs/images/20-Rescue-at-Sea.jpg) |
 
-![All tabs of the panel](docs/images/20-All-Tabs.jpg)
+![In the simulator](docs/images/MSFS-Emergency-In-Sim.jpg)
+
+![All tabs of the panel](docs/images/21-All-Tabs.jpg)
 
 Some pictures are illustrations of a scenario; the panels are the real ones.
 
@@ -76,7 +95,7 @@ Hear your crew and the services speak, each with their own voice. Press **Downlo
 
 1. Download the zip from the [Releases](../../releases) page and extract it into your Community folder. Use the `21-9-wide` or `32-9-wide` zip for an ultrawide screen.
 2. Run `msfs-emergency\MSFS Emergency companion\MSFS Emergency.exe`.
-3. Start MSFS and click MSFS Emergency in the toolbar. A small round icon appears on the left of the screen: click it to open the panel, or drag it anywhere. It fades while nothing is going on, and lights up under the mouse.
+3. Start MSFS and click MSFS Emergency in the toolbar. A small white star-shaped icon appears on the left of the screen: click it to open the panel, or drag it anywhere. It fades while nothing is going on, and lights up under the mouse.
 
 Panel not opening in the simulator, or a second screen to use? Right-click the icon next to the clock and choose **Open the panel in the browser**: the same panel, as a page on your PC. If it doesn't open in the simulator, click its icon there, then press **Copy report** in **Settings > Troubleshoot**, and send me the report: it says how far the panel got.
 
@@ -158,7 +177,18 @@ You can cancel an event at any time, or report it as unrealistic and say what is
 - **Back to the gate:** after a pushback, the tug brings you back by itself to exactly where you stood, on every flight. "Bring me back to ..." in the Dispatch tab
 - **Aircraft in your way:** in some events another aircraft is really there: nose to nose on the taxiway, with its tail still in your way, slid into the grass, or on the runway in front of you. A tug pushes it away, or you have yourself pulled back. Only you see it. If a real aircraft is already in that place, the event is left out
 - **Roadworks:** on your taxiway, beside it, on a closed runway with a lit cross, or still on the runway during your approach. They pack up and drive off when the work is done. You hear about planned works long before, at the gate or on the way
+- **Drones:** reported over the airport or your runway, or they really hit your aircraft: with a damage report, and an inspection after landing
+- **Controllers on strike:** fewer controllers and new departure times, only one runway open at your destination, or a whole airspace that closes. You wait, slow down, go around it or divert
+- **Beached cruise ship:** where your approach leads over the sea, a cruise ship has run aground right under it. You pass well above it
+- **Runaway hot air balloons:** one or a whole group, with nobody on board, drift past you, across your approach or over the airport, where a police helicopter keeps watch
+- **Runway lights that fail:** at night, a part of the edge lights on your runway goes out while you wait there or in front of you on the approach, and comes back later
+- **Crossing runways:** another aircraft takes off or lands on the runway that crosses yours, while you are on approach or waiting to take off. Only at airports where runways really cross, such as KJFK, KSFO, KORD, LSZH or EHAM
+- **Laser:** at night on the approach, somebody far out in the dark points a green laser at you. The beam sweeps around your aircraft and dazzles you for moments
+- **Rocket launches:** a rocket takes off from a real launch site when you are 9 to 70 nm away (from 3 nm on the ground), up to nearly 70,000 ft. Its smoke stays in the sky for minutes. 17 sites: Kennedy, Cape Canaveral, Kourou, Vandenberg, Starbase, Wallops, Baikonur, Plesetsk, Vostochny, Jiuquan, Xichang, Taiyuan, Wenchang, Tanegashima, Sriharikota, Mahia and Naro
+- **Meteors and a satellite:** ahead of you, something comes into sight at about 67,000 ft. A meteor slowly burns up, or it reaches the sea or the ground, or a satellite breaks into glowing pieces between 40,000 and 20,000 ft
+- **Areas of conflict:** over the Gulf, Israel, Ukraine, Cuba and the southern Red Sea, interceptors destroy every missile high up, some of them from warships, and the airspace and airports there close. Over the Sea of Japan, a test missile falls into the open sea. Only when you pick it, or switch it on under Behaviours
 - **Real NOTAMs** (needs SimBrief, Settings > Behaviours): dispatch tells you what is closed on the ground at your departure airport and destination. If a NOTAM names a stand, taxiway or runway clearly, and your simulator knows it by that name, barriers, works or a lit cross stand there. They move away if you are sent through. Generate a new plan before each flight, and online, always follow the controller
+- **Help comes by itself:** when something happens on the ground, whoever is needed sets off at once, without waiting for your answer. You still decide how it goes on. Switch it off in Settings > Behaviours
 - **Surprise encounters** (Settings > Behaviours, off by default): you see an aircraft on your taxiway or runway, a passenger on the apron, or escort jets before anybody tells you about them. On the runway you are told once you wait there, and on the approach 5 nm out
 - **Other aircraft:** the Map tab shows the aircraft within 10 nm with their callsigns. Pick up to three, then send vehicles, take passengers off, start a fire or evacuate them, as for your own. For one that moves you only get what can wait at a fixed place or follow it; if it leaves, its vehicles disappear. Doors open if its model has any, otherwise their place is worked out from its size. Yours and theirs share the same 32 vehicles, and the crews and passengers too: what one no longer needs goes to the others. A free vehicle nearby comes over before a new one sets out, and a fire comes before an evacuation. Helicopters come to them during an evacuation as well. Only you see it
 - **Fire:** flames and smoke on an engine, a wing, the brakes, the APU or the ground. Events start them, or you do; fire trucks put them out, and firefighters on foot help with hoses and extinguishers. With more fires than trucks, up to four from each truck take care of the others. An engine, a wing or the APU takes longer than hot brakes. If a fire is not where it should be on your aircraft, move it in the panel; it is remembered
@@ -173,9 +203,11 @@ You can cancel an event at any time, or report it as unrealistic and say what is
 - **Tug:** the simulator's own pushback tug takes the nose wheel and moves the aircraft where you steer it, forward or backward, with four arrows in the panel, or in the pop-up when you right-click the icon. It turns the nose wheel by 1° at a time up to 15°, then by 5°. Small aircraft get the small pusher that one person handles. It needs an airport
 - **Smoke on board:** light or thick, at the front, middle or rear. When it is thick, everybody has to get off, away from the smoke. Smoke in the cargo hold comes out of the open cargo door, and firefighters put it out there
 - **Evacuation:** slides at the safe doors, with passengers who slide down and take a safe way to a meeting point. Crew members at the doors send them down, and at the bottom crew and passengers help the others up. The cabin crew and pilots leave last. At an airport, more vehicles come by themselves, and buses fetch everybody once the danger is over. If an engine cannot be shut down, they leave by the doors away from the engines. A door whose slide would not reach the ground stays closed, and small aircraft have no slides. Also works after a landing on the belly or with one gear missing
+- **Evacuation without slides:** "Ev. no slides" sends everybody out by what is connected to the aircraft: the jetway, or stairs (also those of GSX). With nothing connected they jump, but only from low doors: small aircraft, or an airliner on its belly
 - **On the water:** slides open at the doors above the water. Once everybody is out, they come off and float as rafts, with passengers in life vests on them, on the wings and in the water. Up to three rescue boats wait nearby, take everybody aboard and stay until nobody is left, while one or two helicopters circle with their searchlights on you
 - **Away from an airport:** six fire engines, six ambulances, police, a command car and a hazmat truck come across the fields. Airport vehicles stay at their airport. One or two helicopters circle with a searchlight, and one or two others lower a paramedic with a stretcher and winch injured people up
 - **Water:** cool the brakes or engines, or give a water salute. Its two jets run into each other over your way and break up into mist, and the ground stays wet for some minutes
+- **Place on the map:** in the Map tab, choose what you want and tap where it should be. Each thing in the list has a slider to turn it and a button for the right help. Parked vehicles are the first to come when one of their kind is needed. Aircraft can taxi, take off and stop
 - **Your way stays free:** nothing stands in front of the aircraft unless the parking brake is set and the engines are off
 - **Passengers:** taken off by the door you choose, or by the usual one: the rear stairs, or for police the front doors or the jetway. In handcuffs if they were violent. At least two paramedics go in, with a doctor if it is serious. Whoever has fainted, or worse, is carried on a stretcher. Several crews can work at once, each at its own door. In the cabin they wait in the aisle near that door, and the same people sit in the vehicle that takes them away
 - **Crews:** firefighters, police, paramedics, doctors, engineers and hazmat specialists, in different outfits. They open the doors, get out, walk around, use the stairs and enter the cabin. At night they carry torches and wear helmet lamps; engineers use their torches by day too

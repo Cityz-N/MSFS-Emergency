@@ -8,6 +8,7 @@ import random
 from types import SimpleNamespace
 
 import geo
+import vehicle_access as access
 from people import Person
 
 SOON, LATE = 60.0, 120.0        # seconds after the order
@@ -118,6 +119,7 @@ class News:
             m = Person(title, door, u.hdg, speed=1.5)
             m.wait, m.face, m.home = 1.0 + 0.9 * i, face, (p, face)
             m.go([p])
+            access.exit_vehicle(u,m,side)
             men.append(m)
         u.crew += men
         e.people += men

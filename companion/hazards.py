@@ -414,12 +414,30 @@ class Fires:
             if key in (None, f.key):
                 f.again = self.e.clock + 90.0
 
+    def send(self, key):
+        """The pilot wants firefighters at this very fire, whoever is here or not (user, 2026-12-30)."""
+        e, f = self.e, self.all.get(key)
+        if not f or f.out is not None:
+            return e.note("Nothing burns there any more", "warn")
+        if not e.ac["ground"] or not e.airport:
+            return e.note("Only on the ground", "warn")
+        if key == "cabin":
+            return e.medical_start(0, "walk", "board")
+        f.again, f.first = 0.0, True
+        trucks = [u for u in e.around if u.spec.get("fire")]
+        name = f.name[:1].lower() + f.name[1:] if not f.name.startswith("APU") else f.name
+        if [u for u in trucks if not u.moving and not u.hidden] and e.stopped:
+            return self.into_hold() if key == "hold" else e.hose(key, True)
+        if not trucks:
+            e.more({"where": "now", "units": {"crash": 2}})
+        e.note(f"Firefighters are on their way: {name}" + ("" if e.stopped else ". They start once you have stopped"))
+
     def attack(self):
         """Fire trucks that are here and free go to work by themselves."""
         e = self.e
         if not e.stopped or e.salute or not e.mission or e.mission["phase"] == "leaving":
             return
-        for f in sorted(self.all.values(), key=lambda f: (f.key in e.hoses) + len(e.lines.team(f.key))):          # first where nobody is yet
+        for f in sorted(self.all.values(), key=lambda f: (f.key in e.hoses) + len(e.lines.team(f.key)) - getattr(f, "first", False)):          # first where nobody is yet
             if f.out is None and not f.at and not f.fades and f.kind != "inside" and f.level > 0.25 and e.clock > f.again and f.covered is None \
                     and not (f.kind == "smoke" and f.key.startswith("brake")):            # brakes that only smoke cool down by themselves
                 f.again = e.clock + 6.0
@@ -754,5 +772,5 @@ class Fires:
         return out
 
     def snapshot(self):
-        return {k: {"name": f.name, "level": round(f.level, 2), "wet": f.wet, "out": f.out is not None, "kind": f.kind, "foam": self.foams(k), "mine": f.event is None,
+        return {k: {"name": f.name, "level": round(f.level, 2), "wet": f.wet, "out": f.out is not None, "kind": f.kind, "foam": self.foams(k), "mine": f.event is None, "called": bool(getattr(f, "first", False) and f.out is None and any(u.spec.get("fire") for u in self.e.around)),
                     **({"thick": f.want >= HEAVY, "part": f.part} if f.kind == "inside" else {})} for k, f in self.all.items()}

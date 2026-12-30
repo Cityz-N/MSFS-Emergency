@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{a0ca8fc4-32ca-59c6-a2ef-0356f1f42e04}">
+	<LODS>
+		<LOD minSize="0" ModelFile="ninth.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+	</Behaviors>
+</ModelInfo>

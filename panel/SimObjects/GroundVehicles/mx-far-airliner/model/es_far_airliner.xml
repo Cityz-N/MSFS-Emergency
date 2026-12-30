@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{2ea94370-f998-5ab9-964f-888baadb9694}">
+	<LODS>
+		<LOD minSize="0" ModelFile="es_far_airliner_LOD0.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_FAR_BODY" Node="ES_FAR_BODY"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_FAR_LAMPS" Node="ES_FAR_LAMPS"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_FAR_RED" Node="ES_FAR_RED"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

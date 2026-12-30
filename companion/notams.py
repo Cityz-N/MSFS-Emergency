@@ -11,6 +11,7 @@ import re
 import time
 
 import geo
+import roadworks
 from people import Obj
 
 log = logging.getLogger("notams")
@@ -312,7 +313,7 @@ class Closed:
         e = self.e
         if not e.ac["ground"]:
             return s["runway"] and e.ac.get("agl", 1e9) < 500 and s["strip"] and abs(s["strip"].local(e.pos)[1]) < 80.0
-        return any(e.craft.clearance(e.l(o.pos)) < LEAVE for o in s["objects"] if geo.dist(o.pos, e.pos) < 120.0)
+        return any(e.craft.clearance(e.l(o.pos)) < LEAVE for o in s["objects"] if geo.dist(o.pos, e.pos) < 120.0 and not o.title.endswith("Works X"))
 
     def look(self, at):
         """Which of them are in force, and near enough."""
@@ -398,6 +399,8 @@ class Closed:
 
     def runway(self, ways, works, mid, r):
         out = [self.put("MX Works Cross", q.threshold, q.heading, 45.0, 0.0, 180.0) for q in ways]
+        if ways:
+            out += [self.put("MX Works X", ways[0].threshold, ways[0].heading, a, 0.0) for a in roadworks.marks(self.e, ways[0], [(ways[0].length / 2, 60.0)] if works else [])]
         return out + (self.digging(mid, r.heading) if works else [])
 
     # ------------------------------------------------ for the others
@@ -406,7 +409,7 @@ class Closed:
 
     def discs(self):
         """What our own vehicles have to drive around. A row of barriers is no wall for them: they go past its end."""
-        return [(o.pos, 9.0 if o.title.endswith(("Dirt", "Heap")) else 4.0 if o.title.endswith(("Cross", "Excavator")) else 1.6) for o in self.objects() if not o.title.endswith(("Cone", "Worker"))]
+        return [(o.pos, 9.0 if o.title.endswith(("Dirt", "Heap")) else 6.0 if o.title.endswith("Cross") else 4.0 if o.title.endswith("Excavator") else 1.6) for o in self.objects() if not o.title.endswith(("Cone", "Worker", "Works X"))]
 
     def clear_all(self):
         """Everything away, and it stays away at this airport."""

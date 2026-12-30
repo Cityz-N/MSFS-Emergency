@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{f98c40f9-e294-53b7-90d8-6027adaf14a9}">
+	<LODS>
+		<LOD minSize="9" ModelFile="es_high_loader_LOD0.gltf"></LOD>
+		<LOD minSize="0.4" ModelFile="es_high_loader_LOD1.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_HL_LIFT_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_HL_LIFT</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0 max 100 min</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_HL_LAMP" Node="ES_HL_LAMP"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:SIMULATION TIME, second) 1.4 * 1 % 0.35 &lt; if{ 45 } els{ 0.1 }</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_HL_ROLL_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_HL_ROLL</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_DELTA>1</ANIM_DELTA><ANIM_WRAP>1</ANIM_WRAP><ANIM_CODE>(A:VELOCITY BODY Z,meters per second) (A:ANIMATION DELTA TIME, seconds) * 53.05 *</ANIM_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

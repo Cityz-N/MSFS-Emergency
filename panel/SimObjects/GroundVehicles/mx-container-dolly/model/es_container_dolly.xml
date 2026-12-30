@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{c02c3d02-5526-56d4-9a4e-378f2df840a1}">
+	<LODS>
+		<LOD minSize="9" ModelFile="es_container_dolly_LOD0.gltf"></LOD>
+		<LOD minSize="0.4" ModelFile="es_container_dolly_LOD1.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_CD_ROLL_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_CD_ROLL</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_DELTA>1</ANIM_DELTA><ANIM_WRAP>1</ANIM_WRAP><ANIM_CODE>(A:VELOCITY BODY Z,meters per second) (A:ANIMATION DELTA TIME, seconds) * 83.77 *</ANIM_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

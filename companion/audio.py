@@ -50,19 +50,29 @@ class Voice:
         fmt = WAVEFORMAT(1, 1, rate, rate * 2, 2, 16, 0)
         self.open(mixer, name, fmt, rate)
         start = random.randrange(len(raw) // 2) if loop else 0       # two trucks with the same recording are never in step
-        self.play(BUFFER(0x40, len(raw), C.cast(mixer.memory[name], VP), start, 0, 0, 0, 255 if loop else 0, None), len(raw) / 2 / rate)
+        self.data = mixer.memory[name]
+        self.play(BUFFER(0x40, len(raw), C.cast(self.data, VP), start, 0, 0, 0, 255 if loop else 0, None), len(raw) / 2 / rate)
 
     def open(self, mixer, name, fmt, rate):
-        self.obj, self.mixer, self.name, self.rate = VP(), mixer, name, rate
+        self.obj, self.mixer, self.name, self.rate, self.data = VP(), mixer, name, rate, getattr(self, "raw", None)
         hr = method(mixer.engine, 5, VP, VP, U32, F, VP, VP, VP)(C.byref(self.obj), C.byref(fmt), 8, 2.0, None, None, None)
         if hr < 0:
             raise OSError(f"voice {hr & 0xFFFFFFFF:08x}")
 
+        mixer.active.add(self)
+
     def play(self, buf, seconds):
+        try:
+            self.submit(buf, seconds)
+        except Exception:
+            self.stop()
+            raise
+
+    def submit(self, buf, seconds):
         self.buf = buf
         self.set(0.0)
-        method(self.obj, 21, VP, VP)(C.byref(self.buf), None)
-        method(self.obj, 19, U32, U32)(0, 0)
+        if method(self.obj, 21, VP, VP)(C.byref(self.buf), None) < 0 or method(self.obj, 19, U32, U32)(0, 0) < 0:
+            raise OSError("could not start audio voice")
         self.until = time.monotonic() + seconds + 0.3
 
     def set(self, volume, pan=0.0, pitch=1.0, cutoff=7000.0):
@@ -78,8 +88,13 @@ class Voice:
         method(self.obj, 8, VP, U32)(C.byref(f), 0)
 
     def stop(self):
-        table = C.cast(self.obj, C.POINTER(C.POINTER(VP)))[0]
-        C.WINFUNCTYPE(None, VP)(table[18])(self.obj)
+        """It is gone after that, once and for all. What it played stays in the memory for some seconds more: Windows mixes in a thread of its own."""
+        if self.obj:
+            table = C.cast(self.obj, C.POINTER(C.POINTER(VP)))[0]
+            obj, self.obj = self.obj, None
+            C.WINFUNCTYPE(None, VP)(table[18])(obj)
+            self.mixer.active.discard(self)
+            self.mixer.bury(self.data)
 
 
 class Clip(Voice):
@@ -95,10 +110,18 @@ class Clip(Voice):
 
 class Mixer:
     def __init__(self):
-        C.windll.ole32.CoInitializeEx(None, 0)
-        dll = C.WinDLL("xaudio2_9.dll")
         self.engine, self.master, self.voices, self.shots = VP(), VP(), {}, []
-        self.voices_said, self.talk = None, {}
+        self.voices_said, self.talk, self.graves = None, {}, []
+        self.active = set()
+        self.com = C.windll.ole32.CoInitializeEx(None, 0) >= 0
+        try:
+            self.init_device()
+        except Exception:
+            self.close()
+            raise
+
+    def init_device(self):
+        dll = C.WinDLL("xaudio2_9.dll")
         if dll.XAudio2Create(C.byref(self.engine), 0, 1) < 0:
             raise OSError("XAudio2")
         self.sounds, self.memory = {}, {}
@@ -112,19 +135,47 @@ class Mixer:
             raise OSError("no sound device")
         self.channels = 2
 
+    def bury(self, data):
+        now = time.monotonic()
+        self.graves = [(t, d) for t, d in self.graves if now - t < 5.0] + [(now, data)]
+
+    def close(self):
+        """On the audio thread, release sources before their mastering voice."""
+        if self.engine:
+            try:
+                table = C.cast(self.engine, C.POINTER(C.POINTER(VP)))[0]
+                C.WINFUNCTYPE(None, VP)(table[9])(self.engine)
+                for voice in list(self.active):
+                    voice.stop()
+                if self.master:
+                    master = C.cast(self.master, C.POINTER(C.POINTER(VP)))[0]
+                    C.WINFUNCTYPE(None, VP)(master[18])(self.master)
+                    self.master = None
+            finally:
+                method(self.engine, 2)()  # IUnknown::Release
+                self.engine = None
+        self.graves.clear()
+        self.shots.clear()
+        self.voices.clear()
+        self.talk.clear()
+        self.voices_said = None
+        if self.com:
+            C.windll.ole32.CoUninitialize()
+            self.com = False
+
     def play(self, name, volume):
         """Once, in the middle: chimes and messages."""
         self.shots = [v for v in self.shots if time.monotonic() < v.until or v.stop()]
         if name in self.sounds and volume > 0:
             v = Voice(self, name, False)
-            v.set(volume)
             self.shots.append(v)
+            v.set(volume)
 
     def speak(self, raw, rate, volume):
         """One voice at a time; an empty one ends it."""
         if self.voices_said:
-            self.voices_said.stop()
-            self.voices_said = None
+            v, self.voices_said = self.voices_said, None
+            v.stop()
         if raw and volume > 0:
             self.sounds["~"], self.memory["~"] = (raw, rate), C.create_string_buffer(raw, len(raw))
             v = self.voices_said = Voice(self, "~", False)
@@ -139,8 +190,8 @@ class Mixer:
                 v.last = p
                 v.set(*p)
             elif v and time.monotonic() > v.until:
-                v.stop()
                 self.talk[k] = None
+                v.stop()
             elif v:
                 v.last = [a + (b - a) * 0.25 for a, b in zip(v.last, p)]
                 v.set(*v.last)
@@ -154,6 +205,7 @@ class Mixer:
         for k, (name, *p) in want.items():
             v = self.voices.get(k)
             if v and v.name != name:
+                del self.voices[k]                      # first out of the list: if there is no new one, nobody may touch the old one again
                 v.stop()
                 v = None
             if not v and name in self.sounds:
@@ -169,8 +221,8 @@ class Mixer:
             v = self.voices[k]
             v.vol *= 0.6
             if v.vol < 0.004:
-                v.stop()
                 del self.voices[k]
+                v.stop()
             else:
                 v.set(v.vol, *v.last[1:])
 
@@ -205,51 +257,88 @@ class Player(threading.Thread):
     def __init__(self, engine, director, lock):
         super().__init__(daemon=True, name="audio")
         self.e, self.d, self.lock = engine, director, lock
+        self.stopping = threading.Event()
         self.error = None
         self.speech = None          # (samples, rate, volume) of a message to be spoken now: voices.py
 
+    def shutdown(self):
+        self.stopping.set()
+        if self.is_alive():
+            self.join(3)
+
     def run(self):
+        self.mixer = None
         try:
-            mixer = Mixer()
-        except (OSError, AttributeError) as ex:
-            self.error = str(ex)
-            log.warning("no sound: %s", ex)
-            return
-        clock, moved, broken = None, 0.0, 0
-        while broken < 5:
-            time.sleep(0.05)
-            with self.lock:
-                now, got, talk, shot = time.monotonic(), {}, {}, self.d.sound
-                self.d.sound = None
-                said, self.speech = self.speech, None
-                if self.e.clock != clock:
-                    clock, moved = self.e.clock, now
-                vol, spoken, siren = (self.e.config[k] / 100 for k in ("volume", "talk", "siren"))
-                if now - moved < 0.4 and (vol > 0 or spoken > 0 or siren > 0) and self.e.ac:           # silent while the sim is paused or gone
-                    inside = self.e.ac.get("cam", 2) == 2
-                    x, y, z, turned, seen = self.e.ear()
-                    a, sp = math.radians(self.e.hdg), self.e.gs
-                    own = (math.sin(a) * sp, math.cos(a) * sp)
-                    for key, name, kind, p, speed, pitch, *gain in self.e.sounds():
-                        f, r = geo.to_local((x, y), turned, p)
-                        dx, dy = x - p[0], y - p[1]
-                        d = max(8.0, math.hypot(dx, dy))
-                        # from the speeds, not from positions: those move once per frame and made the pitch wobble
-                        close = ((speed[0] - own[0]) * dx + (speed[1] - own[1]) * dy) / d
-                        v = heard(kind, f, r, max(-40.0, min(40.0, close)), inside, z, seen)
-                        got[key] = (name, kind, v[0] * (gain[0] if gain else 1.0), v[1], v[2] * pitch, v[3])
-                    for who, t in (self.e.others.talkers() if self.e.others else [(self.e.chatter, t) for t in self.e.chatter.now]) if spoken > 0 else ():
-                        p, h = who.spot(t)
-                        v = heard(t.kind, *geo.to_local((x, y), turned, p), 0.0, inside, h - z, seen)
-                        talk[t.id] = (t.clip, v[0] * spoken, v[1], 1.0, v[3])
+            self.loop()
+        finally:
+            if self.mixer:
+                self.mixer.close()
+
+    def loop(self):
+        self.clock, self.moved, broken, told, again = None, 0.0, 0, set(), 0.0
+        while not self.stopping.wait(0.05):
+            if self.mixer is None:
+                self.renew()
+                if self.mixer is None:
+                    self.stopping.wait(15)
+                    continue
             try:
-                if said:
-                    mixer.speak(*said)
-                if shot:
-                    mixer.play(shot, vol * 0.7)
-                mixer.update(balance(got, vol, spoken, siren, sum(x[1] for x in talk.values())))
-                mixer.chat(talk, self.e.chatter.clips)
-            except OSError as ex:
+                self.once()
+                broken = 0
+            except OSError as ex:                       # Windows refuses: the headphones were pulled out, or the like
                 broken += 1
                 self.error = str(ex)
-        log.warning("sound stopped: %s", self.error)
+                if broken >= 20 and time.monotonic() > again:
+                    again, broken = time.monotonic() + 15.0, 0
+                    self.renew()
+            except Exception as ex:                     # a mistake of ours: once in the log, and on with the next moment
+                self.error = f"{type(ex).__name__}: {ex}"
+                if self.error not in told and len(told) < 20:
+                    told.add(self.error)
+                    log.exception("sound")
+
+    def renew(self):
+        try:
+            new = Mixer()
+        except (OSError, AttributeError) as ex:
+            self.error = str(ex)
+            return
+        if self.mixer:
+            self.mixer.close()
+        self.mixer, self.error = new, None
+        log.info("sound: started again")
+
+    def once(self):
+        mixer = self.mixer
+        mixer.shots = [v for v in mixer.shots if time.monotonic() < v.until or v.stop()]
+        mixer.graves = [(t, d) for t, d in mixer.graves if time.monotonic() - t < 5]
+        with self.lock:
+            now, got, talk, shot = time.monotonic(), {}, {}, self.d.sound
+            self.d.sound = None
+            said, self.speech = self.speech, None
+            if self.e.clock != self.clock:
+                self.clock, self.moved = self.e.clock, now
+            vol, spoken, siren = (self.e.config[k] / 100 for k in ("volume", "talk", "siren"))
+            if now - self.moved < 0.4 and (vol > 0 or spoken > 0 or siren > 0) and self.e.ac:           # silent while the sim is paused or gone
+                inside = self.e.ac.get("cam", 2) == 2
+                x, y, z, turned, seen = self.e.ear()
+                a, sp = math.radians(self.e.hdg), self.e.gs
+                own = (math.sin(a) * sp, math.cos(a) * sp)
+                for key, name, kind, p, speed, pitch, *gain in self.e.sounds():
+                    f, r = geo.to_local((x, y), turned, p)
+                    dx, dy = x - p[0], y - p[1]
+                    d = max(8.0, math.hypot(dx, dy))
+                    # from the speeds, not from positions: those move once per frame and made the pitch wobble
+                    close = ((speed[0] - own[0]) * dx + (speed[1] - own[1]) * dy) / d
+                    v = heard(kind, f, r, max(-40.0, min(40.0, close)), inside, z, seen)
+                    got[key] = (name, kind, v[0] * (gain[0] if gain else 1.0), v[1], v[2] * pitch, v[3])
+                for who, t in (self.e.others.talkers() if self.e.others else [(self.e.chatter, t) for t in self.e.chatter.now]) if spoken > 0 else ():
+                    p, h = who.spot(t)
+                    v = heard(t.kind, *geo.to_local((x, y), turned, p), 0.0, inside, h - z, seen)
+                    talk[t.id] = (t.clip, v[0] * spoken, v[1], 1.0, v[3])
+        if said:
+            mixer.speak(*said)
+        if shot:
+            mixer.play(shot, vol * 0.7)
+        mixer.update(balance(got, vol, spoken, siren, sum(x[1] for x in talk.values())))
+        mixer.chat(talk, self.e.chatter.clips)

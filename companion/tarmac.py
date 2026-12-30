@@ -9,6 +9,7 @@ import logging
 import math
 
 import geo
+import vehicle_access as access
 import apron_pickup
 from airport import PARKING, PATH, ROAD, TAXI, VEHICLE
 from people import Obj, Person
@@ -16,10 +17,12 @@ from people import Obj, Person
 log = logging.getLogger("tarmac")
 FAR, NEAR, SAFE = 48.0, 15.0, 30.0      # metres to an aircraft with running engines, to the pilot's without, and to all the others from the middle of their wing tip on
 TELL = 75.0                             # that close to the pilot's aircraft the tower says that the engines have to stop
-CALM, RUN, HURRY = 1.3, 3.0, 2.0        # metres per second: he walks, he runs, and the officers
+CALM, RUN, HURRY = 1.3, 3.0, 3.4        # metres per second: he walks, he runs, and the officers, who run as well (user, 2026-12-28)
+FASTER = 1.45                           # than usual: the police cars, for the same reason
+LATER = 22.0                            # seconds after the police: the television, from somewhere else (user, 2026-12-29)
 CATCH = 17.0                            # so close have two cars to be before he stops
 HUNTERS = 3                             # so many of the police cars go after him, the others stand in front of the aircraft
-READY = 125.0                           # seconds that the police takes at most until the others are protected; until then he is only followed
+READY = 45.0                            # seconds that the police takes at most until the others are protected; until then he is only followed
 LONG, LAST = 170.0, 330.0               # seconds since the police set out: then he gives up; and then it is over in any case
 ROADS = (TAXI, PATH, VEHICLE, ROAD, 0)
 KINDS = {"walker", "runner", "strolling"}                # any of them, one who runs, one who takes his time
@@ -35,8 +38,9 @@ class Tarmac:
         self.phase, self.time, self.why = None, 0.0, ""     # asked, seen, hunted, stopped, held, led, gone, no
         self.runs, self.kind, self.case, self.show, self.text = False, None, None, "walker", ""
         self.at_, self.was, self.pause, self.shift = None, None, 0.0, 0.0          # the node he is at, the one before, seconds he stands still, metres beside the line
+        self.wish, self.by_hand = None, None                # placed by hand: where, and by which thing
         self.scene, self.cars, self.guards, self.officers, self.event = None, [], [], [], None
-        self.pickup = None
+        self.pickup, self.around = None, {}
         self.held_up = None                                 # his way, while he lets a car pass
         self.since, self.told, self.news, self.fled, self.look, self.taker = 0.0, set(), [], 0, 0.0, None
 
@@ -91,15 +95,24 @@ class Tarmac:
         ap = self.e.airport
         return [v for v, _, k, _ in ap.adj[i] if k in ROADS + (PARKING,) and self.free(ap.nodes[v])]
 
+    def place(self, p):
+        """By hand, on the map: one who runs, near there. Something to know him by, or None."""
+        if not self.call("runner"):
+            return None
+        self.wish, self.by_hand = p, object()
+        return self.by_hand
+
     def begin(self):
         """Somewhere on the apron, in sight of the cockpit if there is such a place."""
         e, ap = self.e, self.e.airport
         spots = [(d, i) for d, i in self.nodes(60.0, 260.0) if len(self.steps(i)) >= 1]
+        if self.wish:
+            spots = [(geo.dist(ap.nodes[i], self.wish), i) for d, i in ap.near(self.wish, 90.0) if any(k in ROADS for _, _, k, _ in ap.adj[i]) and self.free(ap.nodes[i], 6.0) and self.steps(i)]
         if not spots:
             self.phase, self.why = "no", "room"
             return
         cost = lambda q: abs(q[0] - 115.0) * 0.5 + max(0.0, abs(geo.turn(e.hdg, geo.heading(e.pos, ap.nodes[q[1]]))) - 60.0) * 0.9 + e.rng.uniform(0, 25)
-        i = min(spots, key=cost)[1]
+        i = min(spots, key=(lambda q: q[0]) if self.wish else cost)[1]
         folk = [k for k in e.cast.folk if k.get("run")] or e.cast.folk
         variants = [k["motion"] for k in e.gsx if k.get("motion", {}).get("bands") and k["motion"].get("bound_board")]
         seated = [k for k in variants if k.get("sits") and k["sits"][4]<=1.48]
@@ -125,15 +138,36 @@ class Tarmac:
         self.event, self.phase = event, "hunted" if self.phase == "seen" else self.phase
         self.scene = self.scene or {"at": self.now.obj.pos, "what": "the passenger on the apron", "fire": False}
         e.mission = e.mission or {"where": "spot", "phase": "ready", "want": {}, "label": "Passenger on the apron", "event": event, "least": False}
-        new = e.ensure_units(want, False, event, False, self.scene)
+        tv = want.get("tv", 0)
+        new = e.ensure_units({k: n for k, n in want.items() if k != "tv"}, False, event, False, self.scene)
+        for u in new:
+            u.start, u.brisk = u.pos, u.kind == "police"                    # these cars can do 130 km/h
+        if tv and not any(u.kind == "tv" for u in self.guards):
+            e.after(LATER, lambda: self.television(tv, event))
         police = [u for u in new if u.kind == "police"]
-        self.cars += police[:HUNTERS]
-        self.guards += police[HUNTERS:] + [u for u in new if u.kind != "police"]
+        police.sort(key=lambda u: geo.dist(u.pos, self.e.pos))
+        first = 0 if self.guards or len(police) < 2 else 1             # the nearest one puts itself between the pilot and him
+        self.guards += police[:first]
+        self.cars += police[first:first + HUNTERS]
+        self.guards += police[first + HUNTERS:] + [u for u in new if u.kind != "police"]
         self.since = 0.0
         self.post()
         for u in self.cars:
             self.chase(u)
         return bool(new)
+
+    def television(self, n, event):
+        """They have heard of it on the radio, and do not come from where the police comes from."""
+        e = self.e
+        if self.phase not in ("hunted", "stopped", "held", "led") or not self.scene or not e.airport:
+            return
+        first = next((u.start for u in self.cars + self.guards if getattr(u, "start", None)), None)
+        for u in e.ensure_units({"tv": n}, False, event, False, self.scene):
+            other = first and e.base(geo.step(e.pos, geo.heading(first, e.pos), 300.0))[0]
+            if other and geo.dist(other, first) > 120.0 and geo.dist(other, e.pos) > 150.0:
+                u.put(other, geo.heading(other, e.pos))
+            self.guards.append(u)
+        self.post()
 
     def places(self):
         """Where the other cars stand: between him and the aircraft nearby, the pilot's first: [(point, heading)]."""
@@ -170,13 +204,13 @@ class Tarmac:
                 p, h = spots.pop(0)
                 what = "Protecting an aircraft"
             else:
-                far = 55.0 if u.kind == "tv" else 32.0
-                p = next((q for d in (0, 12, 24, 40) for a in range(0, 360, 30) for q in [geo.step(at, a, far + d)] if e.airport.near(q, 45) and self.clear(q, used)), None)
+                far = 110.0 if u.kind == "tv" else 32.0
+                p = next((q for d in (0, 12, 24, 40, -15, -30) if far + d > 25.0 for a in range(0, 360, 30) for q in [geo.step(at, a, far + d)] if e.airport.near(q, 45) and self.clear(q, used)), None)
                 if not p:
                     continue
                 h, what = geo.heading(p, at), "Watching from a distance" if u.kind == "tv" else "Keeping the way clear"
             used.append(p)
-            e.send(u, p, h, "On the way: passenger on the apron", lambda u=u, what=what: self.stand(u, what), lead=6, give=180.0)
+            e.send(u, p, h, "On the way: passenger on the apron", lambda u=u, what=what: self.stand(u, what), lead=6, vmax=u.spec["vmax"] * FASTER if u.kind == "police" else None, give=180.0)
             u.goal = p
 
     def stand(self, u, what):
@@ -195,7 +229,7 @@ class Tarmac:
             if self.clear(q, [x.goal for x in self.cars if x is not u and x.goal]):
                 break
         u.asked = e.clock
-        e.send(u, q, geo.heading(q, p.pos), "After the passenger", None, lead=3.0, give=180.0)
+        e.send(u, q, geo.heading(q, p.pos), "After the passenger", None, lead=3.0, vmax=u.spec["vmax"] * (FASTER if geo.dist(u.pos, p.pos) > 80.0 else 0.6), give=180.0)
         u.goal = q
 
     # ------------------------------------------------ every frame
@@ -235,7 +269,11 @@ class Tarmac:
         way = p.way or (self.held_up and self.held_up[0])
         to = geo.step(at, geo.heading(at, way[0][:2]), 1.8) if way else at
         for u in self.e.everybody():
-            if u.hidden or u.v < 0.8 or geo.dist(u.pos, at) > 26:
+            if u.hidden or geo.dist(u.pos, at) > 42:
+                continue
+            if u.v < 0.8:
+                if self.phase != "led":
+                    self.round(u, at, to)
                 continue
             half, (a, b), (c, d) = u.spec["len"] / 2, geo.to_local(u.pos, u.hdg, at), geo.to_local(u.pos, u.hdg, to)
             if -half - 1.0 < c < half + 1.5 + 1.6 * u.v and abs(d) < 2.6 and not (abs(b) < 1.5 and a > half):
@@ -246,6 +284,19 @@ class Tarmac:
             if not p.way and self.phase != "stopped":
                 p.way, p.done = self.held_up
             self.held_up = None
+
+    def round(self, u, at, to):
+        """A car that stands in his way: he goes around it, not through it."""
+        p, half = self.now, u.spec["len"] / 2 + 1.1
+        (a, b), (c, d) = geo.to_local(u.pos, u.hdg, at), geo.to_local(u.pos, u.hdg, to)
+        if not p.way or abs(c) > half or abs(d) > 1.7 or self.time < self.around.get(u, -9.0) + (5.0 if abs(b) > 1.5 else 1.5):
+            return
+        self.around[u] = self.time
+        side, end = math.copysign(2.5, b), math.copysign(half + 0.4, a)
+        goal = geo.to_local(u.pos, u.hdg, p.way[0][:2])
+        by = [(end, side)] if abs(a) > half - 0.6 else [(a, side)] if abs(b) < 1.6 else []
+        by += [(-end, side)] if goal[0] * end < 0 or not by else []
+        p.way[:0] = [(*geo.to_world(u.pos, u.hdg, *q), 0.0) for q in by]
 
     def drag(self):
         """The suitcase rolls behind him, or lies where he fell."""
@@ -327,6 +378,15 @@ class Tarmac:
     def run_hunted(self, dt):
         e, p = self.e, self.now
         self.stroll(dt)
+        for u in self.cars + self.guards:                           # never into him: he may turn round
+            a, b = geo.to_local(u.pos, u.hdg, p.obj.pos)
+            if u.v > 0.5 and 0.0 < a < u.spec["len"] / 2 + 3.0 + u.v * u.v / 14.0 and abs(b) < 2.8:
+                u.v = max(0.0, u.v - 11.0 * dt)
+            if abs(a) < u.spec["len"] / 2 + 0.5 and abs(b) < 1.7:             # he is right at it: it waits until he has gone round
+                u.v = min(u.v, 0.5)
+        for u in self.cars + self.guards:                           # fast only as long as he is far away
+            if u.kind == "police" and u.moving and u.vmax > u.spec["vmax"] * 0.6 and geo.dist(u.pos, p.obj.pos) < 60.0:
+                u.vmax = u.spec["vmax"] * 0.6
         self.look -= dt
         if self.look <= 0:
             self.look = 1.0
@@ -339,7 +399,7 @@ class Tarmac:
                     break
         close = [u for u in self.cars if not u.hidden and geo.dist(u.pos, p.obj.pos) < CATCH + 4]
         cops = [u for u in self.guards if u.kind == "police"]
-        safe = self.since > READY or sum(u.label == "Protecting an aircraft" for u in cops) >= max(1, len(cops) - 1)            # first the aircraft are protected, then he is caught
+        safe = self.since > READY or any(u.label == "Protecting an aircraft" for u in cops[:1])            # first the aircraft are protected, then he is caught
         if safe and len(close) >= min(2, max(1, len(self.cars))) or self.since > LONG and close or self.since > LAST:
             if self.runs and self.fled < 2 and self.since < LONG and e.rng.random() < 0.55:         # once more between the cars, and away
                 self.fled += 1
@@ -367,9 +427,10 @@ class Tarmac:
             u.label = "Taking hold of the passenger"
             e.get_out(u)
             side = 1 if geo.to_local(u.pos, u.hdg, p.obj.pos)[1] > 0 else -1
-            door = geo.to_world(u.pos, u.hdg, u.spec["len"] * 0.45 * 0.5, 1.9 * side)
+            door = u.cab_point(side)
             m = Person(e.somebody("MX Policeman"), door, u.hdg, speed=HURRY)
             m.wait = 1.0 + 0.4 * len(self.officers)
+            access.exit_vehicle(u,m,side)
             # The second officer stands clear of the paired animation.
             spot = geo.step(p.obj.pos, geo.heading(p.obj.pos, door), 1.90 if self.officers else .74)
             m.face = geo.heading(spot, p.obj.pos)
@@ -410,6 +471,9 @@ class Tarmac:
                 return
         elif self.time < 5.:
             return
+        elif self.now.kind.get("bands") and not getattr(self.now, "cuffs", None):          # in handcuffs as well, whoever is calm (user, 2026-12-29)
+            self.now.cuffs = Obj("MX Handcuffs", self.now.obj.pos, self.now.obj.hdg)
+            self.now.cuffs.on = self.now.obj
         self.phase, self.time = "led", 0.
         self.pickup = apron_pickup.Pickup(self.now, m, u)
 

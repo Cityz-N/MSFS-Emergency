@@ -9,8 +9,11 @@
 		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
 		<Component ID="ES_Rotor"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Rotor</ANIM_NAME><ANIM_LENGTH>12</ANIM_LENGTH><ANIM_DELTA>1</ANIM_DELTA><ANIM_WRAP>1</ANIM_WRAP><ANIM_CODE>(A:ANIMATION DELTA TIME,seconds) 30 *</ANIM_CODE></UseTemplate></Component>
 		<Component ID="ES_NAV" Node="ES_NAV"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>20</EMISSIVE_CODE></UseTemplate></Component>
-		<Component ID="ES_Winch"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Winch</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 60 % 2 * 0 max 100 min</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_Winch_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Winch</ANIM_NAME><ANIM_LENGTH>260</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 60 / flr 3 &gt;= if{ (A:WAGON FRONT LINK ORIENTATION, number) 60 % 2 * 0 max 100 min 1.6 * 100 + } els{ (A:WAGON FRONT LINK ORIENTATION, number) 60 % 2 * 0 max 100 min }</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_CONNECT_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_CONNECT</ANIM_NAME><ANIM_LENGTH>160</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 60 % 2 * 0 max 100 min 1.6 *</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_CONNECT" Node="ES_CONNECT"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 60 / flr 3 &gt;=</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_WINCHED_MEDIC" Node="ES_WINCHED_MEDIC"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 60 / flr 3 &lt;</VISIBILITY_CODE></UseTemplate></Component>
 		<Component ID="ES_LOAD" Node="ES_LOAD"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 60 / flr 0.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
-		<Component ID="ES_WINCHED" Node="ES_WINCHED"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 60 / flr 1.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_WINCHED" Node="ES_WINCHED"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 60 / flr 2 == (A:WAGON FRONT LINK ORIENTATION, number) 60 / flr 4 == or</VISIBILITY_CODE></UseTemplate></Component>
 	</Behaviors>
 </ModelInfo>

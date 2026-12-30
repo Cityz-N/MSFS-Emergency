@@ -18,7 +18,7 @@ from functools import lru_cache
 from passengers import add, dot, inv, mul, norm4, onto, rot, unit
 
 FOLDER = "mx-motion"
-REVISION = 4
+REVISION = 6
 IDENTITY = (0.,0.,0.,1.)
 ZERO = (0.,0.,0.)
 SIDES = "LR"
@@ -155,7 +155,7 @@ class Rig:
                 return i
         return i
 
-    def pose(self,src,stairs):
+    def pose(self,src,stairs,grip=False):
         # World-space reference deltas are converted into local rotations below.
         delta = {self.j[k]:src[k] for k in ("hips","spine","chest","head")}
         offset = scaled(src["root"],self.ratio)
@@ -224,7 +224,7 @@ class Rig:
             delta.setdefault(i,q)
             positions[i]=add(pivot,rot(q,between(self.pivot,self.rest[i][1])))
         self.band = None
-        if src.get("bound"):
+        if src.get("bound") or grip:
             def world(i):
                 if i in positions:
                     return positions[i]
@@ -234,6 +234,13 @@ class Rig:
                     ancestor = self.parents.get(ancestor)
                 return add(world(parent),rot(delta.get(ancestor,IDENTITY),
                                               between(self.rest[parent][1],self.rest[i][1])))
+            if grip:
+                # Model-space forearm targets at 70% of elbow-to-wrist reach.
+                def marker(side):
+                    a,b=(world(self.j[j+side]) for j in ("fore","hand"))
+                    return [round(x+.7*(y-x),5) for x,y in zip(a,b)]
+                self.grips.append([len(self.grips)/(self.end-self.start),marker("L"),marker("R")])
+        if src.get("bound"):
             shoulders = {s:world(self.j["arm"+s]) for s in SIDES}
             lengths = {s:(self.base["arm"+s][1],self.base["fore"+s][1]) for s in SIDES}
             directions,self.band = restraint(shoulders,lengths,src["chest"])
@@ -264,9 +271,11 @@ class Rig:
         data=library()
         stairs={f for k in (*STAIRS,"bound_down","bound_steep") for f in range(data["clips"][k][0],data["clips"][k][1]+1)}
         self.bands = {}
+        self.grips=[]
+        self.start,self.end=data["clips"]["steady"]
         curves={}
         for f,source in enumerate(data["frames"]):
-            for key,v in self.pose(source,f in stairs).items():
+            for key,v in self.pose(source,f in stairs,self.start<=f<=self.end).items():
                 line=curves.setdefault(key,[])
                 if len(v)==4 and line and sum(a*b for a,b in zip(line[-1],v))<0:
                     v=tuple(-x for x in v)
@@ -392,7 +401,7 @@ def build_one(src,base,model,texture,write,guid):
     (moves/"animation.bin").write_bytes(buf)
     write(base/("texture."+texture)/"texture.CFG",
           f"[fltsim]\nfallback.1=..\\..\\{src.name}\\texture.{texture}\nfallback.2=..\\..\\{src.name}\\texture\n")
-    return dict(model=model,rig=rig.kind,texture=texture,source=signature(src,model),bands=rig.bands,
+    return dict(model=model,rig=rig.kind,texture=texture,source=signature(src,model),bands=rig.bands,grips=rig.grips,
                 files={p.relative_to(base).as_posix():filehash(p) for p in
                        (body/"motion.xml",body/"model.CFG",moves/"animation.gltf",moves/"animation.bin",
                         base/("texture."+texture)/"texture.CFG")})
@@ -439,7 +448,7 @@ def known(src,out):
         return {}
     try:
         index=json.loads((base/"motion.json").read_text(encoding="utf-8"))
-        if index["revision"] not in (1,2,3,REVISION) or filehash(base/"sim.cfg")!=index["config"]:
+        if index["revision"] not in (1,2,3,4,5,REVISION) or filehash(base/"sim.cfg")!=index["config"]:
             return {}
         rows=index["rows"]
         if not isinstance(rows,dict):
@@ -449,6 +458,7 @@ def known(src,out):
     ready=Bindings()
     ready.revision=index["revision"]
     ready.bands={}
+    ready.grips={}
     for title,row in rows.items():
         try:
             if row["title"]!="MX Motion "+safe(row["model"]) or signature(src,row["model"])!=row["source"]:
@@ -462,6 +472,13 @@ def known(src,out):
                     for f,pose in enumerate(library()["frames"]) if pose.get("bound") and (ready.revision>=3 or f<library()["clips"]["secure"][0])):
                     continue
                 ready.bands[title]=bands
+            if ready.revision>=5:
+                markers=row.get("grips",[])
+                lo,hi=library()["clips"]["steady"]
+                if (isinstance(markers,list) and len(markers)==hi-lo+1 and all(
+                    isinstance(r,list) and len(r)==3 and all(isinstance(v,list) and len(v)==3
+                    and all(isinstance(t,(float,int)) and abs(t)<3 for t in v) for v in r[1:]) for r in markers)):
+                    ready.grips[title]={"steady":markers}
             ready[title]=row["title"]
         except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError,StopIteration,ET.ParseError):
             continue
@@ -474,6 +491,12 @@ def attach(guests,ready):
         return
     data=library()
     clips={k:tuple(v) for k,v in data["clips"].items()}
+    if getattr(ready,"revision",REVISION)<6:
+        for key in ("bus_step","van_step","truck_step"):
+            clips.pop(key,None)
+    if getattr(ready,"revision",REVISION)<5:
+        for key in ("hesitate","stumble","steady","stepL","stepR","breath","shield","glance","comfort"):
+            clips.pop(key,None)
     if getattr(ready,"revision",REVISION)<4:
         for key in ("limp","guarded","assisted"):
             clips.pop(key,None)
@@ -493,6 +516,8 @@ def attach(guests,ready):
         for action in ("start","stop"):
             k[action]=(*k[action],30)
         k["bands"]=getattr(ready,"bands",{}).get(g["title"],{})
+        if g["title"] in getattr(ready,"grips",{}):
+            k["grips"]=ready.grips[g["title"]]
         g["motion"]=k
 
 

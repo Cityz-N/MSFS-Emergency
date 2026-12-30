@@ -12,6 +12,7 @@ from __future__ import annotations
 import math
 from itertools import chain
 
+import maritime_motion as motion7
 import cast
 import geo
 from evacuation import HANDS, Evacuee, Exit
@@ -70,6 +71,9 @@ class Afloat(Evacuee):
         next(self.does, None)
         on_wing = self.role in ("wing", "water") and self.phase in ("legs", "stand")
         o.pitch, o.pos, o.h, o.hdg = 0.0, e.w(*self.loc), max(0.0, self.high + self.sea.sunk * on_wing), (e.hdg + self.dir) % 360
+
+        if self.phase=="sit":
+            motion7.raft(self)
 
     # ------------------------------------------------ steps
     def loop(self, name, fps=30):
@@ -183,7 +187,7 @@ class Afloat(Evacuee):
             return
         if z is not None:
             self.high = 0.0
-            yield from self.play("board", 38, "climb")
+            yield from self.assisted(b,"board",x.gate,lane)
             yield from self.on_deck(b)
             return
         yield from self.move(x.on(x.size - 0.35, s))                    # round, and backwards into the water: the way they would come up
@@ -200,6 +204,8 @@ class Afloat(Evacuee):
         d = geo.dist(self.loc, to)
         if d <= max(near, pace * self.dt):
             return False
+        self.stroke=None
+        pace*=1.-.13*min(1.,self.wet/95.)
         self.loc = geo.lerp(self.loc, to, pace * self.dt / d)
         self.dir += limit(geo.turn(self.dir, math.degrees(math.atan2(to[1] - self.loc[1], to[0] - self.loc[0]))), 140 * self.dt)
         self.loop("swim", 18 + 14 * pace)
@@ -237,7 +243,7 @@ class Afloat(Evacuee):
         while True:
             if not self.toward(self.spot, 0.5, 0.3):
                 self.dir += 14 * math.sin(clock.clock * 0.4 + n) * self.dt
-                self.loop(f"flail{n % 3}", 26 + n % 9)
+                motion7.float_action(self)
             yield
 
     def splash(self, first=0):
@@ -256,12 +262,30 @@ class Afloat(Evacuee):
             if self.boat is b:
                 yield from self.in_turn(b.gate, self.ladder, 2.0, facing, "flail2")
             if self.boat is b:
-                yield from self.play("climb", 38)
+                yield from self.assisted(b,"climb",b.gate,self.ladder)
                 yield from self.on_deck(b)
                 return
         self.boat = self.ladder = None                                  # it left without them: they wait for the next one
         self.spot = self.loc
         yield from self.water()
+
+    def assisted(self,b,clip,gate,lane):
+        """Reserve the rail until the climber is safely over it."""
+        self.boarding,self.requested,self.phase=clip,self.ev.e.clock,"climb"
+        self.obj.frame=float(self.kind[clip][0])
+        while b.men and self.ev.e.clock-self.requested<4.:
+            gate[lane]=self.ev.e.clock+2.
+            helper=next((m for m in b.men if m.partner is self),None)
+            if helper and helper.ready and helper.does.startswith(("haul","assist")):
+                f,r=geo.to_local(b.at,b.dir,(self.loc[1],self.loc[0]))
+                target,heading,_,_=motion7.climb_station(helper,self,f,r)
+                if geo.dist(helper.at,target)>.15 or abs(geo.turn(helper.dir,heading))>15:
+                    yield
+                    continue
+                break
+            yield
+        gate[lane]=self.ev.e.clock+(self.kind[clip][1]-self.kind[clip][0])/38
+        yield from self.play(clip,38,"climb")
 
     def on_deck(self, b):
         """Over the side: a little further, and down among the others."""

@@ -12,7 +12,7 @@ import time
 
 import geo
 from aircraft import Aircraft
-from airport import PATH, TAXI
+from airport import AIRCRAFT, PATH, TAXI
 from people import Obj, Person
 
 log = logging.getLogger("strangers")
@@ -39,11 +39,12 @@ TRIES = 3                                                                   # so
 CLOSE = 4.0                                                                 # metres between it and the pilot's aircraft: before they touch it is gone
 
 
-def real(e, below=300.0):
+def real(e, below=300.0, own=False):
     """The aircraft of others on the ground or close to it: [(where, half its size)]."""
+    mine = e.placed.solid if getattr(e, "placed", None) and not own else []           # and what the pilot has put there himself
     if not e.others or not e.frame:
-        return []
-    return [(e.frame.xy(q["lat"], q["lon"]), (q.get("span") or 36.0) / 2) for q in e.others.rows.values() if q["agl"] < below]
+        return mine
+    return mine + [(e.frame.xy(q["lat"], q["lon"]), (q.get("span") or 36.0) / 2) for q in e.others.rows.values() if q["agl"] < below]
 
 
 def smooth(pts, radius):
@@ -124,7 +125,10 @@ class Plane:
                 f, r = geo.to_local(self.obj.pos, self.obj.hdg, self.e.w(*q))
                 if lo - 4.0 < f < hi + 10.0 and abs(r) < k["span"] / 2 + 14.0:
                     return True
+        me = self.w((k["nose"] + k["tail"]) / 2, 0.0)
         for q, half in real(self.e):
+            if geo.dist(q, me) < 4.0:                       # one that the pilot has placed: that is itself
+                continue
             f, r = geo.to_local(self.obj.pos, self.obj.hdg, q)
             if lo - 5.0 < f < hi + half + 15.0 and abs(r) < k["span"] / 2 + half + 4.0:
                 return True
@@ -267,12 +271,12 @@ class Scene:
             cur, d = v, d + m
         return pts, d
 
-    def corners(self, way, lo, hi):
+    def corners(self, way, lo, hi, reach=9.0):
         """Where a taxiway leads off the pilot's way: [(metres along it, node, next node, degrees to the right)], the nearest first."""
         ap, out, seen, d = self.e.airport, [], set(), lo
         while d <= min(hi, way.length - 5.0):
             h = geo.heading(way.at(d - 3.0), way.at(d + 3.0))
-            for _, i in ap.near(way.at(d), 9.0)[:3]:
+            for _, i in ap.near(way.at(d), reach)[:3 if reach < 10.0 else 6]:
                 if i in seen or ap.on_runway(ap.nodes[i], 30):
                     continue
                 seen.add(i)
@@ -480,7 +484,7 @@ class Scene:
         mid = lambda x: geo.step(r.threshold, r.heading, x)
         for at, _, node, away in [h for h in ap.runway_holds(r) if h[0] > a + least][:8]:
             starts = [(geo.dist(mid(a + 30.0), ap.nodes[i]), i) for _, i in ap.near(mid(a + 60.0), 90.0) if abs(r.local(ap.nodes[i])[1]) < 9.0 and r.local(ap.nodes[i])[0] > a + 12.0]
-            got = ap.route(starts, [(0.0, node)], lambda p: r.local(p)[0] < a + 5.0 or r.local(p)[0] > at + 260.0, runway=1.0) if starts else None
+            got = ap.route(starts, [(0.0, node)], lambda p: r.local(p)[0] < a + 5.0 or r.local(p)[0] > at + 260.0, runway=1.0, only=AIRCRAFT) if starts else None
             if got:
                 mids = [ap.nodes[i] for i in got]
             else:                                           # no lines on the runway itself: on the line of that taxiway, not across the corner (user, 2026-12-27: it drove through the grass)
@@ -512,7 +516,7 @@ class Scene:
             if not 350.0 < a < r.length - 200.0:
                 continue
             for b, other, to, on in sorted((h for h in holds if h[1] != side and abs(h[0] - a) < 260.0), key=lambda h: abs(h[0] - a)):
-                got = ap.route([(0.0, node)], [(0.0, to)], lambda p: not -200.0 < r.local(p)[0] - a < 460.0, runway=1.0)
+                got = ap.route([(0.0, node)], [(0.0, to)], lambda p: not -200.0 < r.local(p)[0] - a < 460.0, runway=1.0, only=AIRCRAFT)
                 before, long = self.along(node, away, 130.0)
                 after, far = self.along(to, on, 420.0)
                 over = got and [r.local(ap.nodes[i]) for i in got if abs(r.local(ap.nodes[i])[1]) < r.width / 2 + 60.0]
@@ -925,7 +929,7 @@ class Strangers:
     # ------------------------------------------------ for the engine
     @property
     def wanted(self):
-        return bool(self.all)                               # for hangar.py: does MSFS 2024 have to make one?
+        return bool(self.all) or bool(self.e.crossing.wanted) or self.e.placed.wanted           # for hangar.py: does MSFS 2024 have to make one?
 
     def title(self, sort):
         known = self.e.planes.get(sort)
@@ -946,7 +950,7 @@ class Strangers:
             self.all.append(self.now)
 
     def planes(self):
-        return [s.plane for s in self.all if s.plane and not s.dead]
+        return [s.plane for s in self.all if s.plane and not s.dead] + (self.e.placed.planes() if getattr(self.e, "placed", None) else [])           # and those that the pilot has put on the map
 
     def objects(self):
         return [o for p in self.planes() for o in p.objects()]

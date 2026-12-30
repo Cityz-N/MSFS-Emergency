@@ -73,6 +73,7 @@ TUNE = {"m": ("am_puck", 1.0), "f": ("af_sarah", 1.0)}        # everything else:
 TUNES = {"Fire chief": ("am_fenrir", 1.0), "Engineer": ("am_fenrir", 1.0), "Ground crew": ("am_fenrir", 1.0), "Ramp crew": ("am_fenrir", 1.0), "Police": ("bm_fable", 1.0), "Doctor": ("bm_fable", 1.0), "Purser": ("af_heart", 1.5),
          "Operations": ("af_heart", 1.5), "Maintenance": ("am_fenrir", 1.0), "Medical advice": None, "Coast guard": None}         # not all with the same one. None, and everybody at air traffic control: calm, as they are
 PACE = {1: (1.04, 0.24), 2: (1.11, 0.18), 3: (1.19, 0.11)}        # how pressing: speed, pause. The pitch is left alone: moving it afterwards sounds like a machine
+SILENCE = 5.5           # seconds that "..." lasts: a controller who waits for an answer that does not come (user, 2026-12-29)
 LONG = 230              # signs spoken in one breath. Sentences spoken together flow into each other; one by one each has the same melody
 
 
@@ -115,6 +116,35 @@ def number(n):
 SIDE = {"": "", "L": " left", "R": " right", "C": " center"}
 
 
+# letters of the names of fixes, as they are said. The simulator and the libraries have a quarter of a million of these made-up words: nobody can prepare them all
+PAIRS = {"TH": "θ", "SH": "ʃ", "CH": "tʃ", "PH": "f", "CK": "k", "QU": "kw", "NG": "ŋ", "EE": "iː", "EA": "iː", "IE": "iː", "OO": "uː", "AI": "eɪ", "AY": "eɪ", "EI": "eɪ", "EY": "eɪ", "AU": "ɔː", "AW": "ɔː", "OU": "aʊ", "OW": "aʊ", "OA": "oʊ", "OI": "ɔɪ", "OY": "ɔɪ", "EU": "uː"}
+SINGLE = {"A": "æ", "B": "b", "D": "d", "E": "ɛ", "F": "f", "G": "ɡ", "H": "h", "I": "ɪ", "J": "dʒ", "K": "k", "L": "l", "M": "m", "N": "n", "O": "ɑː", "P": "p", "Q": "k", "R": "ɹ", "S": "s", "T": "t", "U": "ʌ", "V": "v", "W": "w", "X": "ks", "Z": "z"}
+LAST = {"A": "ə", "E": "iː", "I": "iː", "O": "oʊ", "U": "uː", "Y": "i"}
+
+
+def guess(word, lang="en-us"):
+    """How a fix sounds: ALSAN, KEDON. "" if nobody can say it, then it is only spelled."""
+    w = word.upper()
+    if not re.search(r"[AEIOUY]", w) or re.search(r"[^AEIOUY]{4}", w) or re.match(r"[^AEIOUYHLRW]{3}", w):
+        return ""
+    out, i, vowels = [], 0, 0
+    while i < len(w):
+        two, c, after = w[i:i + 2], w[i], w[i + 1:i + 2]
+        if two in PAIRS:
+            p, i = PAIRS[two], i + 2
+        else:
+            p = LAST[c] if i == len(w) - 1 and c in LAST and vowels else "s" if c == "C" and after in tuple("EIY") else "k" if c == "C" else "j" if c == "Y" and after in tuple("AEIOU") else "ɪ" if c == "Y" else "oʊ" if c == "O" and re.match(r"O[^AEIOUY][AEIOUY]", w[i:]) else "uː" if c == "U" and re.match(r"U[^AEIOUY][AEIOUY]", w[i:]) else "z" if c == "X" and not i else SINGLE[c]
+            i += 1
+        if out and out[-1] == p and p not in "iːuː":           # a double letter is said once
+            continue
+        if p[0] in "æɛɪɑʌəioueaɔ":
+            vowels += 1
+            p = "ˈ" + p if vowels == 1 else p
+        out.append(p)
+    s = "".join(out)
+    return s.replace("oʊ", "əʊ").replace("ɑː", "ɒ") if lang == "en-gb" else s
+
+
 def clean(text):
     """The words as somebody says them: 14C is fourteen Charlie, LFPG is Lima Foxtrot Papa Golf."""
     letters = lambda s: " ".join(NATO[ord(c) - 65] if c.isalpha() else ONES[int(c)] for c in s)
@@ -126,7 +156,10 @@ def clean(text):
     text = re.sub(r"\b(\d{1,2})([LR])\b", lambda m: number(m[1]) + (" left" if m[2] == "L" else " right"), text)
     text = re.sub(r"\b(\d{1,2})([A-K])\b", lambda m: number(m[1]) + " " + NATO[ord(m[2]) - 65], text)
     text = re.sub(r"\b[A-Z]{2,3}\d{1,4}[A-Z]{0,2}\b", lambda m: letters(m[0]), text)
+    text = re.sub(r"\b(Skylark|Marigold|Sunbeam|Kingfisher Blue) (\d+)", lambda m: f"{m[1]} {letters(m[2])}", text)          # a callsign: eight six six
     text = re.sub(r"\b[A-Z]\d{1,3}[A-Z]?\b", lambda m: letters(m[0]), text)            # a stand or a taxiway
+    text = re.sub(r"(?<=direct )([A-Z]{5})\b", lambda m: (m[1] + ", " if guess(m[1]) else "") + letters(m[1]), text)            # a fix: as a word, and then spelled (user, 2026-12-29)
+    text = re.sub(r"(?<=heading )\d{3}\b", lambda m: " ".join(ONES[int(c)] for c in m[0]), text)
     text = re.sub(r"\b[A-Z]{4}\b", lambda m: letters(m[0]), text)
     text = re.sub(r"\b(year|month|week|day)-old\b", r"\1 old", text)
     text = re.sub(r"\b(\d{3})(?= degrees at)", lambda m: " ".join(ONES[int(c)] for c in m[1]), text)          # the wind: two four zero
@@ -161,11 +194,25 @@ class Book:
             p = w.get(core) or w.get(core.lower()) or w.get(core.capitalize())
             if not p and "-" in core:
                 p = " ".join(filter(None, (w.get(x) or w.get(x.lower()) for x in core.split("-"))))
+            if not p and re.fullmatch(r"[A-Z]{5}", core):
+                p = guess(core, lang)
             if not p:
                 self.unknown.add(core)
                 continue
             out.append(p + "".join(c for c in m[3] if c in ".,!?;:"))
         return " ".join(out)
+
+    def with_callsign(self, s, lang, call):
+        """A sentence with the callsign in front of it or behind it is spoken like the same sentence without it: that one was prepared as a whole."""
+        if call and call in s and s not in self.say.get(lang, {}):
+            if s.startswith(call + ", "):
+                rest = s[len(call) + 2:]
+                return self.one(call + ",", lang) + " " + self.one(rest[:1].upper() + rest[1:], lang)
+            m = re.match(r"(.*), " + re.escape(call) + r"([.!?]*)$", s)
+            if m:
+                whole = self.one(m[1] + (m[2] or "."), lang)
+                return whole.rstrip(".!? ") + ", " + self.one(call, lang) + (m[2] or ".")
+        return self.one(s, lang)
 
 
 class Voices(threading.Thread):
@@ -299,10 +346,11 @@ class Voices(threading.Thread):
         """What has not been heard: how it began, and the latest. Once the pilot has answered: the answer, and then what comes back."""
         a, ls = self.app.director.s["active"], self.lines()
         mine = next((x for x in ls[:-3:-1] if x[1] == "You"), None)
-        mine = [mine] if mine and mine[0] not in self.heard and time.time() - mine[0][1] < 15 and self.audible("You", a) else []
+        mine = [mine] if mine and mine[0] not in self.heard and time.time() - mine[0][1] < 45 and self.audible("You", a) else []
+        first = [ls[0]] if ls and len(ls) < 6 and ls[0][0] not in self.heard and self.audible(ls[0][1], a) else []          # what happened is said before anybody answers it, however fast the pilot is (user, 2026-12-29)
         if not ls or ls[-1][3]:
-            return mine
-        return mine + [x for x in dict.fromkeys((ls[0], ls[-1])) if x[0] not in self.heard and self.audible(x[1], a) and (x is ls[-1] or len(ls) < 4)]
+            return first + mine
+        return first + mine + [x for x in ls[-1:] if x not in first and x[0] not in self.heard and self.audible(x[1], a)]
 
     def order(self, x):
         """Everything the voice program needs for a message."""
@@ -314,7 +362,11 @@ class Voices(threading.Thread):
             text += "."
         speed, pause = (min(PACE[level][0], 1.15), PACE[level][1]) if mine else manner(who, level)
         self.book = self.book or Book()
-        say = breath([(p, s.endswith("!") and level > 1) for s in sentences(text) if (p := self.book.one(s, lang))], speed, pause, text)
+        say, call = [], (a["words"].get("callsign") if a else "") or ""
+        for part in text.split(" ... "):
+            if say:
+                say[-1][3] = SILENCE
+            say += breath([(p, s.endswith("!") and level > 1) for s in sentences(part) if (p := self.book.with_callsign(s, lang, clean(call)))], speed, pause, part)
         sex, kind = max(mix, key=mix.get)[1], "crew" if mine else ROLES.get(who, OFFICE)[5]
         tone = None if kind == "atc" else TONE[sex] if level == 3 and kind != "company" else TUNES.get(who, TUNE[sex])
         return {"say": say, "mix": mix, "fx": ground if self.app.director.last in "gohip" else air, "press": even, "tone": tone} if say else None
@@ -418,7 +470,7 @@ class Voices(threading.Thread):
                 self.line = "test"
             if m["state"] != "working":
                 self.test = None
-        if self.line and self.line != "test" and self.until and (not ls or ls[-1][3] and ls[-1][0] != self.line and self.line != "again"):
+        if self.line and self.line != "test" and self.until and (not ls or self.line != ls[0][0]) and (not ls or ls[-1][3] and ls[-1][0] != self.line and self.line != "again"):
             self.hush()                         # answered, or closed
         for k in [k for k in self.made if (not ls or k[0] != ls[0][0][0]) and (k[0] != "test" or not self.test and now >= self.until)]:
             m = self.made.pop(k)
@@ -438,7 +490,7 @@ class Voices(threading.Thread):
         todo = self.due()
         for x in todo:
             self.prepare(x)
-        if todo and now - self.seen < 6 and now >= self.until:
+        if todo and (now - self.seen < 6 or todo[0][0] == ls[0][0]) and now >= self.until:          # how it begins is said by itself, also while the panel is closed
             m = self.made[todo[0][0]]
             if m["state"] == "ready":
                 self.play(m)

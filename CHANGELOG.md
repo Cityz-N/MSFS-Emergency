@@ -1,6 +1,8 @@
 # Changelog
 
-## 4.1.1
+## 4.5.0
+
+- Revised emergency stories, crew and dispatch replies, including separate minimum fuel and MAYDAY FUEL calls. Medical and police transfers now show the remaining number of people when several trips are needed. The event selector keeps existing story identifiers.
 
 - **New license:** the mod is still free to use, change and share, and its code may be used in other free projects, but neither it nor any part of it may be sold or distributed for money. See LICENSE.
 - Medical crews now kneel to treat patients, handle their bags and load stretchers. Patients can walk with assistance or use a wheelchair at a level jetway. If you use GSX passenger animations, close the simulator and make the extras once for motion revision 4.
@@ -14,8 +16,60 @@
 - On the apron, an officer steadies the running passenger as they go down on one knee and stand up. The officer puts handcuffs on while the runner kneels. Their hands stay behind their back during the escort and car entry. A calm passenger stays upright and uncuffed.
 - The officer follows about a metre behind, opens the rear door on the passenger’s side and waits for them to sit down before closing it. Rebuild the optional GSX extras once to use these movements with GSX passengers.
 
+- **The pilot really talks.** The buttons are only titles now. What the captain says is a sentence of its own, and tells where something was seen: "about 10 miles to the north-west of us". The purser makes real announcements to the passengers.
+- **Radio like the real one.** Controllers begin with your callsign, and you end with it. When another aircraft does not answer, the controller calls it again and waits before giving up on it.
+- **Airspace closures on your route.** They lie in a flight information region that you still have to cross. With Little Navmap, the real boundaries are used, and your SimBrief route.
+- **Missiles: nobody stays in the area.** It is closed to its edge, with every airport in it. The controller sends you direct to a real fix on an upper airway outside, and offers the best airports that are open, or your departure airport if you are not past halfway. The fixes come from Little Navmap, or from the simulator itself.
+- **A transparent pop-up.** The small window beside the icon shows only its text and buttons now, with a coloured line and a faint gradient. Clicks beside the text go through to the cockpit. "Cancel this event" and "Report as unrealistic" have their own colours
+- **The icon is only the symbol**, without a circle. It turns red while the pop-up is open, and gets a white corner while the panel is open
+- **Evacuate without slides.** "Ev. no slides", next to "Evacuate": everybody leaves by what is connected right now, the jetway or stairs (also those of GSX). With nothing connected they jump, but only from low doors: small aircraft, or an airliner on its belly
+- **A new chime** for events: two rising tones. For serious events they fall instead, faster and three times
+- **Easier to read:** darker red and amber labels in the light theme, and buttons that cannot be pressed keep readable text
+- **What was said fades upwards.** A new line comes in at the bottom and the ones before it move up and fade, so the pop-up and the panel no longer grow with each answer
+- **Place things yourself.** Map > Place on the map: closed runways, runway lights that go out at night, roadworks, a small repair, barriers, a broken-down van, a water salute with a button for the spray, aircraft, fire, smoke, fuel, a running passenger, a suitcase, and any vehicle, mobile stairs and a tug. Each one in the list has a slider to turn it, and a button to send the right help
+- **Parked vehicles are used first.** When a fire truck, an ambulance, stairs or a tug is needed close by, the one that you have placed sets off at once
+- **Placed aircraft move.** Let them taxi to a stand or a taxiway, take off, stop and go on. They wait for you, and before a runway that is not free
+- **Closed runways** have big yellow crosses along their whole length, about every 500 m
+- **The way of the pushback on the map:** a dotted line shows where the tug would take you with the angle that is set
+- **Tap a gate on the map** to choose it. Send vehicles there, or let the tug bring you
+- **Send firefighters** to exactly the fire you mean, with one button. The page shows for each fire whether they are on their way or the water is on it
+- **Fire position** is in the settings of the panel now, next to the slides and the stairs
+- **An X for each kind of vehicle** in the list sends all of them home at once
+- Smoke of a burning aircraft is black now
+- Vehicles drive through barriers and works when there is no other way round
+- **Fixed: the program could crash, and all sounds could stop,** after a tug had been called
+- **Tug controls below the map** while the tug has your nose wheel
+- **Auto-drive takes close turns.** A turn you ask for is still taken when the nose is almost at it. When it is too late, the tug takes the next one and says so. Forward takes a turn back
+- Fixed: after Stop during auto-drive, sending the tug away left it asking for the parking brake to be set and released at the same time
+- **Read back what was said:** turn the mouse wheel over the dialogue
+- **The pop-up stays open** as long as an event goes on. Right-click it to close it
+- **Pause button** at the top of the panel: nothing new happens until you press it again. It is off again after a restart of the program
+- MSFS 2024: nothing behind the pop-up is blurred any more, and the text no longer flickers when a new line comes in
+- The green laser is much fainter while it does not point at your aircraft
+- A closed runway has a cross twice as high at each end, lit on both sides. Some works on the taxiway are only a quick repair, a small patch of new asphalt
+- When somebody comes towards you, ground control stops the other aircraft first. The laser stays on the cockpit longer. Failed runway lights are dark farther away
+- **Your choice:** Settings > Appearance has the size and colour of the text, its shadow or outline, the gradient, the line, the colour of the symbol, sliders to refine each of them, and the earlier look of the pop-up and the icon
+- **Airports to consider.** The panel lists up to four, one in roughly each direction. Nobody is sent to Iraq, Iran, Afghanistan or Pakistan.
+- **Service roads.** The tug, other aircraft and roadworks keep to the taxiways and never follow a service road.
+- **Help comes by itself.** When something happens on the ground, the vehicles and crews that are needed set off at once, without waiting for your answer. You still decide how it goes on, and an evacuation is always your decision. Switch it off under Behaviours and they come once you have answered, as before.
+- **Runway lights that fail.** At night, a part of the edge lights on your runway flickers and goes out: while you wait there, or in front of you on the approach. They come back once the electrician has found the fault.
 - **Roadworks.** An excavator, a roller, a tipper truck and workers on your taxiway, beside it, on a closed runway with a lit cross, or still on the runway while you are on approach. They pack up and drive off when the work is done. At night they bring light towers. Planned works are known long before: dispatch tells you about the NOTAM at the gate, or on the way for your destination.
 - What nobody had noticed yet still comes without a warning: a hole in the taxiway, a missing drain cover, stones, or metal on the runway.
+- **European and Asian vehicles.** Police cars, ambulances, city fire engines, command cars and hazmat trucks look like those of the part of the world you are in. They have their own colours in the UK, Germany, France, Italy, Spain, the Netherlands, Japan and China, with the lettering in the language of the country. Settings: "Look of the emergency vehicles".
+- **Looking for a bag in the hold.** When a passenger does not fly after all, a loader comes, and two handlers put the bags on the apron until theirs is found. That can be the third one or the fortieth. On large aircraft, containers come down until it is the right one. Everything else goes back in afterwards.
+- **Damage by ground vehicles.** A belt loader, a fuel truck, the stairs or somebody else has touched your aircraft at the stand. Engineers look at it and decide: paint only, a temporary repair, or no flight today.
+- **Laser.** At night on the approach, somebody far out in the dark points a green laser at you. The beam sweeps around your aircraft and dazzles you for moments
+- **Rocket launches.** A rocket takes off from a real launch site when you are 9 to 70 nm away (from 3 nm on the ground), up to nearly 70,000 ft. Its smoke stays in the sky for minutes. 17 sites: Kennedy, Cape Canaveral, Kourou, Vandenberg, Starbase, Wallops, Baikonur, Plesetsk, Vostochny, Jiuquan, Xichang, Taiyuan, Wenchang, Tanegashima, Sriharikota, Mahia and Naro
+- **Meteors and a satellite.** Something burns across the sky ahead of you: a meteor that slowly burns up, one that reaches the sea or the ground, or an old satellite that breaks into glowing pieces.
+- **Drones.** Reported over the airport or your runway, or they really hit your aircraft: with a damage report, and an inspection after landing
+- **Controllers on strike.** Fewer controllers and new departure times, only one runway open at your destination, or a whole airspace that closes. You wait, slow down, go around it or divert
+- **Beached cruise ship.** Where your approach leads over the sea, a cruise ship has run aground right under it. You pass well above it
+- **Runaway hot air balloons.** One of them or a whole group, with nobody on board: they drift past you, across your approach or over the airport, where a police helicopter keeps watch
+- **Crossing runways.** Another aircraft takes off or lands on the runway that crosses yours, while you are on approach or waiting to take off. Only at airports where runways really cross, such as KJFK, KSFO, KORD, LSZH or EHAM
+- **Areas of conflict.** Over the Gulf, Israel, Ukraine, Cuba and the southern Red Sea, missiles come into sight, and interceptors destroy every one of them high up. Some start from warships. The airspace closes, and so do the airports in it. Over the Sea of Japan, a test missile falls into the open sea. You can pick these events yourself there; they only come by chance if you switch on "Missiles over areas of conflict".
+- All the others can be switched off under Behaviours: "Show lasers, balloons, ships, rockets and meteors". The aircraft on crossing runways belong to "Spawn other aircraft and people".
+- A passenger on the apron also turns up when no other aircraft is around. The police are faster, the officers run and always use handcuffs, and the first car stops between you and the passenger.
+- The icon can fade to 1% while there is no event and nobody is dispatched, and stays fully visible during an event.
 - **Behaviours**, a new category in the settings: everything that can be switched on or off in one place, the biggest change first.
 - **Real NOTAMs** from your SimBrief plan: dispatch tells you what is closed on the ground at your departure airport and at your destination. Where a NOTAM names a stand, taxiway or runway clearly, barriers, works or a lit cross stand there. Switch it off under Behaviours. Without SimBrief, or without a fitting NOTAM, they are made up.
 - **Surprise encounters**, a new option under Behaviours, off by default: you see an aircraft on your taxiway or runway, a passenger on the apron, or escort jets before anybody tells you about them.
@@ -28,10 +82,10 @@
 - On the approach, the program knows sooner which airport you are landing at.
 - When an event is about another aircraft, no fire truck comes to yours.
 - Skidding off is more likely in the rain, on wet ground, and most of all with snow or ice. Aircraft in the wrong place are more likely when it is hard to see.
-- The map in the panel redraws less while you drag or zoom it, and while other aircraft move.
-- The tug drives by itself: choose a gate from a list and it takes you there along the taxiways, with its way on the map. Left, right and forward tell it which way to take at the next turn, back makes it wait, and "Take manual control" and "Auto-drive" switch between you and the tug at any time.
+- The map in the panel follows the mouse at once while you drag or zoom it, and redraws less while other aircraft move.
+- The tug drives by itself: pick a gate under Dispatch, Gate, press "Tug to" and it takes you there along the taxiways, with its way on the map. Left, right and forward tell it which way to take at the next turn, back makes it wait, and "Take manual control" and "Auto-drive" switch between you and the tug at any time.
 - Vehicles stay off the runways unless your aircraft is on one. If there is no other way they hold short, and "Allow on runway" lets them go: beside the icon, or next to the vehicle. The same goes for vehicles sent to other aircraft, and the tug stops at the holding point with you and asks.
-- Vehicles start 500 to 750 m away. The slider in the settings still changes that.
+- Vehicles start 300 to 600 m away. The slider in the settings still changes that.
 - The tug waits on the apron now and is with you in about a minute.
 - **Next response** under an event skips the waiting. Only what really happens outside takes its time: a landing, a tug that pulls, a fire that burns
 - An "All" button lists every event from A to Z, in each category and in all of them together.

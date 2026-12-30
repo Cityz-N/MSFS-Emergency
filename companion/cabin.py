@@ -8,6 +8,7 @@ from __future__ import annotations
 from people import Obj, Person
 import apron_pickup
 import motion
+import cabin_actions as cues
 
 NARROW, WIDE = 2.6, 4.7             # metres: from here on there is room for people to stand and lie in the aisle; and there are two aisles
 TARGET = 2.6                        # metres from the door to whoever lies there, or what burns
@@ -24,6 +25,8 @@ class Scene:
         self.aisle = 1.2 * side if e.craft.width > WIDE else 0.0
         self.mates, self.guests, self.lying, self.things, self.gone = [], [], [], [], None
         self.item = None
+        self.handoff=None
+        self.shown=False
         self.securing = None
 
     # ------------------------------------------------ places
@@ -76,24 +79,32 @@ class Scene:
                 p.later = k
                 self.guests.append(p)
         if e.cast.cabin and not e.craft.freighter:
-            self.mates.append(self.person(e.rng.choice(e.cast.cabin), last + 0.9, "talk"))
+            self.row=last+.9
+            self.mates.append(self.person(e.rng.choice(e.cast.cabin), self.row, "talk"))
 
     # ------------------------------------------------ the crew
     def enter(self, p):
         """One of the crew has come through the door, and goes on to where they are needed."""
         jet = self.way == "jetway"
+        path=cues.bridge(self) if jet and not p.obj.title.startswith("MX Medics") else []
+        if not self.shown and self.mates and self.m["who"]=="medic":
+            self.shown=True
+            self.handoff=self.mates[0],-THROUGH if jet else 0.
         if jet:
             o = p.obj
             o.dead = True
             p.obj = Obj(o.title, self.e.w(self.f, self.r - 0.4 * self.s), self.e.hdg - 90 * self.s, self.spot(0)[2], o.state)
             p.wait = THROUGH
+            if path:
+                p.obj.pos,p.obj.h=path[-1][:2],path[-1][2]
+                p.wait=max(.1,THROUGH-2.35/p.speed)
         if p.obj.title.startswith("MX Medics"):         # the stretcher waits at the door
             p.go([self.spot(0)] if jet else [])
             return
         crew = self.m["people"]
         i = 0 if self.m["how"] == "stretcher" else min(crew.index(p), len(PLACES) - 1) if p in crew else 0
         p.face, p.stand = self.into, 0.0 if self.m["who"] == "board" else 2.0
-        p.go([self.spot(0), self.spot(PLACES[i])])
+        p.go([*reversed(path[:-1]),self.spot(0),self.spot(PLACES[i])])
 
     def work(self, long):
         """Everybody is there. long: seconds until they come out."""
@@ -177,10 +188,11 @@ class Scene:
             then()
             return
 
+        path=cues.bridge(self) if not p.obj.title.startswith("MX Medics") else []
         def away():
             p.obj.dead = True
-            self.e.after(THROUGH, then)
-        p.go([self.spot(0), (*self.e.w(self.f, self.r - 0.4 * self.s), self.spot(0)[2])], away)
+            self.e.after(max(.1,THROUGH-2.35/p.speed) if path else THROUGH, then)
+        p.go([self.spot(0),*(path or [(*self.e.w(self.f,self.r-.4*self.s),self.spot(0)[2])])],away)
 
     def take(self):
         """What burnt is in somebody's hand, or the first patient on the stretcher."""
@@ -197,7 +209,8 @@ class Scene:
         if self.way != "jetway":
             return p.kind, p
         self.mates.append(p)                            # it is one more who walks away
-        p.go([self.spot(0), (*self.e.w(self.f, self.r - 0.4 * self.s), self.spot(0)[2])], lambda: setattr(p.obj, "dead", True))
+        path=cues.bridge(self)
+        p.go([self.spot(0),*(path or [(*self.e.w(self.f,self.r-.4*self.s),self.spot(0)[2])])],lambda:setattr(p.obj,"dead",True))
         return p.kind, None
 
     # ------------------------------------------------ and after
@@ -208,6 +221,7 @@ class Scene:
         self.securing = None
         for p in self.guests:
             p.directed = False
+        self.handoff=None
         self.gone = 0.0
         for i, p in enumerate(self.mates + self.guests):
             if now:
@@ -222,6 +236,8 @@ class Scene:
             self.secure_tick(dt)
         for p in self.mates + self.guests:
             p.tick(dt)
+        if self.handoff and self.gone is None:
+            cues.handover(self,dt)
         self.mates, self.things = [p for p in self.mates if not p.obj.dead], [o for o in self.things if not o.dead]
 
     def objects(self):

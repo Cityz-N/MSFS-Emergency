@@ -46,6 +46,8 @@ class Jetway:
             e.note("The jetway is moving already", "warn")
         elif state != "in" and any(m["exit"] == "jetway" and m["step"] >= 4 for m in e.jobs):
             e.note("The jetway is in use: wait until everybody is through", "warn")
+        elif e.evac.on and e.evac.left and any(x.way == "jetway" for x in e.evac.exits):
+            e.note("People are leaving through the jetway: wait until everybody is out", "warn")
         elif state != "docked" and e.evac.on:
             e.note("Not during an evacuation", "warn")
         else:

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{20de0a38-ef00-5651-b309-c92044463f21}">
+	<LODS>
+		<LOD minSize="0" ModelFile="flash.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_Size"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Size</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0 max 100 min</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_METEOR_GLARE" Node="ES_METEOR_GLARE"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 18 } els{ 45 }</EMISSIVE_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

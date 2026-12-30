@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{4579f8f0-e6a4-5092-bf24-250878fde8a5}">
+	<LODS>
+		<LOD minSize="3" ModelFile="es_suitcase_LOD0.gltf"></LOD>
+		<LOD minSize="0.3" ModelFile="es_suitcase_LOD1.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_BAG_0" Node="ES_BAG_0"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 0 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_BAG_1" Node="ES_BAG_1"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 1 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_BAG_2" Node="ES_BAG_2"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 2 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_BAG_3" Node="ES_BAG_3"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 3 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_BAG_4" Node="ES_BAG_4"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 4 ==</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_BAG_5" Node="ES_BAG_5"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 5 ==</VISIBILITY_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

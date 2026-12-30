@@ -2,6 +2,7 @@
 import math
 
 import geo
+import vehicle_access as access
 import motion
 from people import Obj
 
@@ -98,7 +99,10 @@ class Pickup:
         if opposite:
             self.side *= -1
         self.wait = self.at(-2.10, 1.57)
-        self.handle = self.at(-1.04, 1.54)
+        self.hinge, self.width = u.spec.get("hinge", (-.16, .90))
+        self.arm = u.spec.get("handle_arm", .79)
+        self.bench = u.spec.get("bench", -.78)
+        self.handle = self.at(self.hinge - self.arm - .09, self.width + .64)
         self.path = []
         if opposite:
             rear = -u.spec["len"]/2-1.1
@@ -152,8 +156,8 @@ class Pickup:
         # Follow the handle about the actual hinge, keeping the officer
         # outside its sweep. The extended left hand is left of centre.
         a = math.radians(83 * progress)
-        f = -.16 - .79*math.cos(a) + .05*math.sin(a)
-        r = .90 + .79*math.sin(a) + .05*math.cos(a)
+        f = self.hinge - self.arm*math.cos(a) + .05*math.sin(a)
+        r = self.width + self.arm*math.sin(a) + .05*math.cos(a)
         m.obj.pos = self.at(f-.09-.20*progress, r+.59-.06*progress)
         m.obj.hdg = (geo.heading(m.obj.pos,self.at(f,r))+21) % 360
         m.obj.state = 9 + .4*(.30+.40*progress)
@@ -184,7 +188,7 @@ class Pickup:
                 m.directed = True
                 self.advance("reach")
         elif stage=="reach":
-            turn(m,geo.heading(self.handle,self.at(-.95,.95))+21,dt)
+            turn(m,geo.heading(self.handle,self.at(self.hinge-self.arm,self.width+.05))+21,dt)
             m.obj.state = 9 + .12*ease(t/.65)
             if t>=.65:
                 u.rear_side = self.side
@@ -205,7 +209,7 @@ class Pickup:
             k = min(1.,t/2.1)
             p.obj.frame = motion.sample(p.kind["board"],k)
             # Stay behind the open leaf until the hips clear the sill.
-            p.obj.pos = self.at(-1.05+.36*ease(k/.51)-.09*ease((k-.67)/.33),
+            p.obj.pos = self.at(-1.05+.36*ease(k/.51)+(self.bench+.69)*ease((k-.67)/.33),
                                 1.35-.93*ease((k-.22)/.58))
             p.obj.hdg = (u.hdg+90*self.side*(1-ease((k-.66)/.32)))%360
             p.obj.h = .035*ease((k-.44)/.5)
@@ -219,7 +223,7 @@ class Pickup:
                         import retarget
                         rider.frame = retarget.fallback_frame(p.obj.motion_fallback,rider.frame)
                     if len(u.riders)<2:
-                        u.riders.append((rider,-.78,.42*self.side,0))
+                        u.riders.append((rider,self.bench,.42*self.side,0))
                     if getattr(p,"cuffs",None):
                         p.cuffs.dead = True
                 else:
@@ -239,16 +243,23 @@ class Pickup:
                 if self.more:
                     return True
                 m.face = u.hdg-90*self.side
-                m.go([self.at(-.80,2.17),self.at(.14,2.12)])
+                m.go([self.at(-.80,2.17),self.at(u.spec.get("cab",.14),2.12)])
                 u.flag(CAB)
                 self.advance("front")
         elif stage=="front":
             if not m.way and t>=DOOR_TIME:
-                m.go([self.at(.13,1.17)])
+                m.go([access.cab(u,self.side)])
                 self.advance("return")
         elif stage=="return":
             if not m.way:
-                m.obj.dead = True
+                m.directed=True
+                self.advance("sit")
+        elif stage=="sit":
+            access.sample(m,u,self.side,max(0.,1-t/1.65),enter=True)
+            if t>=1.65:
+                m.directed=False
+                m.obj.on=None
+                m.obj.dead=True
                 u.flag(CAB|OUTSIDE,False)
                 self.advance("shut")
         elif stage=="shut":

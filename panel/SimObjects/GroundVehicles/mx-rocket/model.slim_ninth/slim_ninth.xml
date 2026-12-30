@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{1e833063-9b83-5d95-93f5-19dac6f62ee4}">
+	<LODS>
+		<LOD minSize="0" ModelFile="slim_ninth.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_Flicker"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Flicker</ANIM_NAME><ANIM_LENGTH>24</ANIM_LENGTH><ANIM_DELTA>1</ANIM_DELTA><ANIM_WRAP>1</ANIM_WRAP><ANIM_CODE>(A:ANIMATION DELTA TIME,seconds) 30 *</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_Flame"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Flame</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0 max 100 min</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_FLAME_0" Node="ES_FLAME_0"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 10.5 } els{ 30 }</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_FLAME_1" Node="ES_FLAME_1"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 12.6 } els{ 36 }</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_FLAME_GLARE" Node="ES_FLAME_GLARE"><UseTemplate Name="ASOBO_GT_Material_Emissive_Code"><EMISSIVE_CODE>(E:TIME OF DAY,enum) 1 != if{ 7.7 } els{ 22 }</EMISSIVE_CODE></UseTemplate></Component>
+		<Component ID="ES_Glare"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_Glare</ANIM_NAME><ANIM_LENGTH>100</ANIM_LENGTH><ANIM_CODE>(E:TIME OF DAY,enum) 1 != if{ (A:WAGON FRONT LINK ORIENTATION, number) } els{ (A:WAGON FRONT LINK ORIENTATION, number) 45 min } 0 max 100 min</ANIM_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

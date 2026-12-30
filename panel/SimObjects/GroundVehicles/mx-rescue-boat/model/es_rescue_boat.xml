@@ -15,5 +15,7 @@
 		<Component ID="ES_ABOARD_1" Node="ES_ABOARD_1"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 % 1.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
 		<Component ID="ES_ABOARD_2" Node="ES_ABOARD_2"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 10 % 2.5 &gt;</VISIBILITY_CODE></UseTemplate></Component>
 		<Component ID="ES_SAILORS" Node="ES_SAILORS"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 9 &lt;</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_BALANCE_0_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_BALANCE_0</ANIM_NAME><ANIM_LENGTH>30</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 1 % 100 * 0 max 30 min</ANIM_CODE></UseTemplate></Component>
+		<Component ID="ES_BALANCE_1_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_BALANCE_1</ANIM_NAME><ANIM_LENGTH>30</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 1 % 100 * 0 max 30 min</ANIM_CODE></UseTemplate></Component>
 	</Behaviors>
 </ModelInfo>

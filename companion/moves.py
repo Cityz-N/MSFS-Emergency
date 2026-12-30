@@ -6,6 +6,7 @@ People who look at the aircraft go on with that while their car is parked somewh
 from __future__ import annotations
 
 import geo
+import vehicle_access as access
 from survey import detour, in_the_way
 
 REACH = 100.0           # metres from the middle of the aircraft: further away nobody can be sent from the map
@@ -123,7 +124,7 @@ class Moves:
         f, jet = m["door"][0], m["exit"] == "jetway"
         foot = e.w(f - 3.6, m["foot"] + 1.5 * s) if jet else e.w(f + 1.5 * m["lean"], m["foot"] + 2.2 * s) if m["stairs"] else e.w(f, m["foot"])
         h = geo.heading(foot, p)
-        back = geo.step(p, h, -(u.spec["len"] / 2 + 0.95))
+        back = u.loading_point(p, h)
         if self.under([foot, back]) or in_the_way(e.l(foot), e.l(back), e.survey.solid(False)) or any(geo.seg_point(e.place_of(x), foot, back)[0] < 3 for x in e.units if x is not u and x is not m["stairs"] and not x.hidden):
             return None, "the passengers could not walk straight to it there. Choose another place, on the side of their door"
         return (p, h), None
@@ -152,7 +153,7 @@ class Moves:
         for i, m in enumerate(men):
             f, r = geo.to_local(u.pos, u.hdg, m.obj.pos)
             side = -1 if r < 0 else 1
-            for q in ((f, r), (half + 2.5 + i, 2.4 * side), (-(half + 2.5), 2.4 * side), (half * 0.45, 2.2 * side)):        # as it was, ahead of the vehicle, behind it, at its door
+            for q in ((f, r), (half + 2.5 + i, 2.4 * side), (-(half + 2.5), 2.4 * side), (u.spec.get("cab", half * 0.45), 2.2 * side)):        # as it was, ahead of the vehicle, behind it, at its door
                 to = geo.to_world(p, h, *q)
                 if abs(q[0]) < half + 14 and e.craft.clearance(e.l(to)) >= 2 and not e.engine_zone(e.l(to)) and not any(geo.dist(to, e.place_of(x)) < 4.5 for x in e.units if x is not u and not x.hidden):
                     break
@@ -169,11 +170,20 @@ class Moves:
         """Back to the vehicle, all of them, and in."""
         e, s, half = self.e, self.e.survey, u.spec["len"] / 2
         e.news.teams.pop(u, None)
-        e.lines.drop(u)
+        e.lines.drop(u,returning=True)
         for m in self.men(u):
             side = -1 if geo.to_local(u.pos, u.hdg, m.obj.pos)[1] < 0 else 1
             m.stand, m.face = 0.0, None
-            m.go(s.way(u, m, geo.to_world(u.pos, u.hdg, half * 0.45, 1.9 * side), None, False) or [], lambda m=m: (e.get_out(u, False), e.after(1.0, lambda: s.get_in(u, m))))
+            if getattr(m,"access",None):
+                if m.wait>0:
+                    s.get_in(u,m)
+                    continue
+                m.access=None
+                m.obj.on=None
+                m.obj.h=0.
+            m.directed=False
+            m.go(s.way(u,m,u.cab_point(side),None,False) or [u.cab_point(side)],
+                 lambda m=m:access.enter(u,m,lambda:s.get_in(u,m)))
 
     # ------------------------------------------------ off it goes
     def leave_when_in(self, u, spot, do, job, load):

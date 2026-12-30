@@ -10,6 +10,7 @@ import math
 from types import SimpleNamespace
 
 import geo
+import vehicle_access as access
 import response
 from people import Person
 from walkways import Field, Ground
@@ -165,8 +166,9 @@ class Lines:
         if team:
             x.man = min(team, key=lambda p: geo.dist(p.obj.pos, x.by))
         else:                                   # both of them are out already, or none: another one
-            x.man = Person(PLAIN, geo.to_world(u.pos, u.hdg, u.spec["len"] * 0.22, x.side * 1.9), u.hdg, speed=1.5)
+            x.man = Person(PLAIN, u.cab_point(x.side, 0.22), u.hdg, speed=1.5)
             x.man.wait = 1.0 + 1.3 * sum(geo.dist(p.obj.pos, x.man.obj.pos) < 1.2 for p in u.crew if not p.prop)           # one after the other
+            access.exit_vehicle(u,x.man,x.side)
             u.crew.append(x.man)
             e.people.append(x.man)
         self.all.append(x)
@@ -249,7 +251,7 @@ class Lines:
         """[where the extinguisher is, corners ..., where to stand] for a firefighter of this truck, or None."""
         e, c = self.e, self.e.craft
         prop = next((p for p in u.crew if p.prop and p.obj.title == CAN and not p.obj.dead), None)
-        by = geo.step(prop.obj.pos, geo.heading(prop.obj.pos, u.pos), 0.5) if prop else geo.to_world(u.pos, u.hdg, u.spec["len"] * 0.22, 2.3 if geo.to_local(u.pos, u.hdg, aim)[1] > 0 else -2.3)
+        by = geo.step(prop.obj.pos, geo.heading(prop.obj.pos, u.pos), 0.5) if prop else geo.to_world(u.pos, u.hdg, u.spec.get("cab", u.spec["len"] * 0.22), 2.3 if geo.to_local(u.pos, u.hdg, aim)[1] > 0 else -2.3)
         by = geo.step(by, u.hdg, -0.9 * sum(x.u is u and x.stage == "fetch" and not x.outlet for x in self.all))            # each of them has a place of his own
         target, legs = e.l(aim), [q[1:] for k, q in c.legs.items() if k != key]
         hull = [] if key.startswith(("body", "gear")) or abs(target[1]) < 1.0 else c.hull[0]
@@ -348,7 +350,8 @@ class Lines:
         for p in u.crew:
             if p.prop or p.obj.dead or p in self.men() or p.obj.title not in [PLAIN+q for q in OUTFITS]:
                 continue
-            at=geo.step(x.spot,geo.heading(x.spot,x.by),1.5)
+            bearing=geo.heading(x.spot,x.by)
+            at=geo.to_world(x.spot,bearing,1.5,.46*x.side)
             if geo.dist(at,x.by)<1 or self.room(e.l(at))<1.2 or e.engine_zone(e.l(at)):
                 break
             route=self.path(u,p.obj.pos,at)
@@ -401,6 +404,20 @@ class Lines:
             x.jet.dead, x.jet = True, None
         if x.stage in ("back", "fetch"):
             return
+        release=x.outlet and x.stage=="spray" and not x.inside
+        x.stage, home = "back", [x.by]
+        x.man.stand, x.man.face, x.man.speed = 0.0, None, 1.7
+        if x.way:
+            home = [*x.way[:len(x.way) - max(1, len(x.man.way))][::-1], x.by]
+            if self.e.ac["engines"] and not x.u.scene:
+                x.man.speed, home = 2.4, self.path(x.u, x.man.obj.pos, x.by, False)
+        if release:
+            x.release,x.home=self.e.clock,home
+            x.man.field_action=3.4
+        else:
+            self.return_line(x,home)
+
+    def return_line(self,x,home):
         if x.partner:
             p,x.partner=x.partner,None
             if p in x.u.crew and not p.obj.dead:
@@ -409,16 +426,7 @@ class Lines:
                     self.get_in(x.u,p)
                 else:
                     self.wait_ahead(x.u,p,-x.side)
-        release=x.outlet and x.stage=="spray" and not inside
-        x.stage, home = "back", [x.by]
-        x.man.stand, x.man.face, x.man.speed = 0.0, None, 1.7
-        if x.way:                               # the way they came, as far as they had got
-            home = [*x.way[:len(x.way) - max(1, len(x.man.way))][::-1], x.by]
-            if self.e.ac["engines"] and not x.u.scene:
-                x.man.speed, home = 2.4, self.path(x.u, x.man.obj.pos, x.by, False)
-        if release:
-            x.release=self.e.clock
-            x.man.wait=.38
+        x.release=None
         x.man.go(home, lambda: self.stowed(x))
 
     def stowed(self, x):
@@ -436,7 +444,7 @@ class Lines:
             self.wait_ahead(x.u, man, x.side)
 
     def get_in(self, u, man):
-        man.go([geo.to_world(u.pos, u.hdg, u.spec["len"] * 0.22, math.copysign(1.9, geo.to_local(u.pos, u.hdg, man.obj.pos)[1]))], lambda: self.gone(u, man))
+        man.go([u.cab_point(geo.to_local(u.pos, u.hdg, man.obj.pos)[1], 0.22)], lambda: access.enter(u,man,lambda:self.gone(u,man)))
 
     def gone(self, u, man):
         man.obj.dead = True
@@ -456,10 +464,12 @@ class Lines:
             p = man.obj.pos
         man.face = geo.heading(p, e.pos)
 
-    def drop(self, u=None):
+    def drop(self, u=None, returning=False):
         """At once: the truck drives off, or everything is cleared."""
         for x in [x for x in self.all if u is None or x.u is u]:
             self.all.remove(x)
+            if returning and not x.man.obj.dead and x.man.obj.title.startswith((HOLDER,CARRIER)):
+                self.swap(x,PLAIN,x.man.obj.hdg)
             for o in (x.hose, x.jet):
                 if o:
                     o.dead = True
@@ -492,10 +502,31 @@ class Lines:
                     self.get_in(x.u, x.man)
                 continue
             self.pull(x)
-            if x.partner and not x.partner.way:
+            if x.stage=="back" and getattr(x,"release",None) is not None:
+                # Remain visible while lowering the nozzle and gathering slack.
+                elapsed=e.clock-x.release
+                if running or x.inside or elapsed>=1.55 or (not x.partner and elapsed>=.45):
+                    self.return_line(x,x.home)
+                else:
+                    x.man.field_action=3+.4*max(0.,1-elapsed/.45)
+                    if x.partner and not x.partner.way:
+                        response.act(x.partner,"retrieve",(elapsed-.25)/1.3)
+            elif x.partner and x.partner.way and x.hose and not x.partner.hold:
+                # The actual line can swing as the nozzle operator advances.
+                p=x.partner
+                end=geo.to_world(x.man.obj.pos,x.man.obj.hdg,*HIP)
+                dist,along,_=geo.seg_point(p.obj.pos,x.outlet,end)
+                if dist<.52 and .02<along<.98 and geo.seg_cross(p.obj.pos,p.way[0],x.outlet,end):
+                    p.over_line=True
+                if getattr(p,"over_line",False):
+                    if dist>=.52:
+                        p.over_line=False
+                    else:
+                        before=geo.seg_cross(p.obj.pos,p.way[0],x.outlet,end)
+                        response.act(p,"over",.5+(-dist if before else dist)/1.04)
+            elif x.partner and not x.partner.way:
+                x.partner.over_line=False
                 response.act(x.partner,"brace" if x.jet else "feed",.46+.2*math.sin(3*e.clock))
-            if x.stage=="back" and getattr(x,"release",None) is not None and x.man.wait>0:
-                x.man.obj.state=3+.4*max(0.,1-(e.clock-x.release)/.38)
             if x.stage=="spray" and x.outlet and not x.jet:
                 x.man.field_action=3+.4*min(1.,(e.clock-x.started)/.45)
             if x.stage != "back" and (running or not x.wanted()):

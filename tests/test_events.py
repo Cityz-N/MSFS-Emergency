@@ -87,7 +87,7 @@ for tn, t in trees.items():
     for n in t.values():
         for q in n["ask"]:
             for a in q["acts"]:
-                ok = a in ("+call", "+evac", "+alt", "+board", "+tug", "+newtug", "+tugfire", "+tugfail", "+towback", "+course:land", "+course:continue", "+open:simbrief") and (a != "+open:simbrief" or t[q["to"][0][0]] is n and "patient" in n["flags"]) or a.startswith("+later:") and a[7:] in trees or a.startswith("+risk:") and extra[a[6:]]["role"] == "risk" or a == "+inspect" or a.startswith("+inspect:") and set(a[9:].split(",")) <= looks or a.startswith("+call:") and all(p.split("=")[0] in units and p.split("=")[1].isdigit() for p in a[6:].split(","))
+                ok = a in ("+call", "+evac", "+alt", "+board", "+tug", "+newtug", "+tugfire", "+tugfail", "+towback", "+bag", "+course:land", "+course:continue", "+open:simbrief") and (a != "+open:simbrief" or t[q["to"][0][0]] is n and "patient" in n["flags"]) or a.startswith("+later:") and a[7:] in trees or a.startswith("+risk:") and extra[a[6:]]["role"] == "risk" or a == "+inspect" or a.startswith("+inspect:") and set(a[9:].split(",")) <= looks or a.startswith("+call:") and all(p.split("=")[0] in units and p.split("=")[1].isdigit() for p in a[6:].split(","))
                 if not ok:
                     check(False, f"{tn}: action {a}")
 
@@ -102,7 +102,7 @@ for seed in range(6):
                     "c": (ac(ground=False, gs=250, agl=9000, vs=1500), ""), "r": (ac(ground=False, gs=450, agl=35000), ""), "d": (ac(ground=False, gs=250, agl=9000, vs=-1500), "")}[ph]
             d.ac = here[0]
             d.s["flight"] = "cargo" if x["kind"] == "F" else "pax"
-            d.plan = {"final": 6.0} if x["placed"] == "final" else {}
+            d.plan = {"final": 6.0, "crossing": True, "coast": True} if x["placed"] == "final" or x["show"] in ("gdepart", "garrive") else {}
             d.fire(x)
             first = d.answers()
             tree = d.trees[d.s["active"]["tree"]]
@@ -209,7 +209,7 @@ check(len(others) >= 25 and {ph for x in others for ph in x["ph"]} >= set("gohcr
 for x in others:
     d = events.Director(seed=1)
     d.tick(ac() if x["ph"][0] in "goip" else cruise, 1)
-    d.plan = {"final": 6.0} if x["placed"] == "final" else {}
+    d.plan = {"final": 6.0, "crossing": True, "coast": True} if x["placed"] == "final" or x["show"] in ("gdepart", "garrive") else {}
     d.fire(x)
     a = d.s["active"]
     if a["from"] != events.OTHERS[a["tree"]] or bool(a["units"]) != bool(x["spot"]):
@@ -342,9 +342,12 @@ with tempfile.TemporaryDirectory() as f:
     d.phase.flown = True
     d.tick(cruise, 1)
     for x in d.all:
-        d.plan = {"final": 6.0} if x["placed"] == "final" else d.plan
+        d.plan = {"final": 6.0, "crossing": True, "coast": True} if x["placed"] == "final" or x["show"] in ("gdepart", "garrive") else d.plan
+        d.s["flight"] = "cargo" if x["kind"] == "F" else "pax"
         d.fire(x)
-        d.remember("f_call", d.s["active"])
+        check_target = d.s["active"]
+        assert check_target and check_target["id"] == x["id"], x["title"]
+        d.remember("f_call", check_target)
         if d.answers():
             d.answer(d.answers()[0][0])
         d.close(cancel=True)
@@ -416,7 +419,7 @@ def flight(d, *legs):
     for minutes, a, place in legs:
         for _ in range(int(minutes * 60)):
             n = d.s["count"]
-            d.tick(a, 1, {}, place)
+            d.tick(a, 1, {"final": 6.0} if a is down and _ > minutes * 45 else {}, place)          # the end of the descent is an approach: some stories wait for it
             if d.s["count"] > n:
                 got.append((d.last, d.s["active"]["cat"], d.s["active"]["sev"]))
                 since = 0

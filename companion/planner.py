@@ -24,6 +24,7 @@ class Obstacles:
         self.heading = None     # and which way the vehicle faces in the end
         self.open = False       # nothing but grass and pavement around: straight across is as good as the road,
         self.stands = []        # except close to these, where there are buildings
+        self.soft = (set(), []) # what may be driven through when there is no way round it (user, 2026-12-30): the places of discs, and hulls
         self.shy = None         # how much more a metre costs at this point: a loop round ahead of the aircraft
 
     def aircraft(self, origin, hdg, ac):
@@ -33,6 +34,25 @@ class Obstacles:
     def disc(self, p, r):
         self.discs.append((p[0], p[1], r))
         return self
+
+    def disc_soft(self, p, r):
+        self.soft[0].add((p[0], p[1]))
+        return self.disc(p, r)
+
+    def aircraft_soft(self, origin, hdg, ac):
+        self.aircraft(origin, hdg, ac)
+        self.soft[1].append(self.hulls[-1])
+        return self
+
+    def through(self):
+        """There is no way round: barriers, works and parked aircraft of ours no longer count. False: there were none."""
+        places, hulls = self.soft
+        if not places and not hulls:
+            return False
+        self.discs = [d for d in self.discs if (d[0], d[1]) not in places]
+        self.hulls = [h for h in self.hulls if h not in hulls]
+        self.soft = (set(), [])
+        return True
 
     def hit(self, p, margin=MARGIN):
         for x, y, r in self.discs:
@@ -336,6 +356,8 @@ def plan(airport, start, start_hdg, goal, goal_hdg, obs: Obstacles, lead=10.0, r
             on, off = [x for x in on if first or x[1] != nodes[0]], [x for x in off if last or x[1] != nodes[-1]]         # no way to or from that point of the road: another one
         if pts is None:
             pts = direct or reach(start, gate, obs, here)
+        if pts is None and obs.through():
+            return plan(airport, start, start_hdg, goal, goal_hdg, obs, first_lead, radius, avoid, strict, runway, give, back, shut)
         if pts is None and obs.hot:     # no way around: then as short as possible through the blast; in front of the aircraft only if nothing else is left
             obs.hot = obs.softer.pop(0) if obs.softer else None
             return plan(airport, start, start_hdg, goal, goal_hdg, obs, first_lead, radius, avoid, strict, runway, give, back, shut)

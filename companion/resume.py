@@ -96,7 +96,7 @@ class Resume:
                 p = u.goal if u.moving and u.goal and not u.follow else u.pos
                 q["units"].append({"kind": u.kind, "at": list(e.l(p)), "turn": geo.turn(e.hdg, u.hdg), "event": u.event, "fixed": bool(u.fixed)})
             for k, f in e.fires.all.items():
-                if f.out is None and not f.fades and not f.crew:
+                if f.out is None and not f.fades and not f.crew and not k.startswith("put"):
                     q["fires"].append({"key": k, "name": f.name, "size": f.size, "kind": f.kind, "level": f.level, "share": f.share, "event": f.event, "want": f.want,
                                        "part": f.part, "at": list(e.l(f.at)) if f.at else None, "spot": list(e.craft.spots[k]) if k in e.craft.spots else None})
             for m in e.jobs:
@@ -107,7 +107,7 @@ class Resume:
                 w = v.wait or v.order_
                 left = v.count - v.out if v.on and v.count else 0
                 if v.wait or left > 0 or not v.count:
-                    q["evac"] = {"side": w["side"], "left": left or w["count"], "crew": w["crew"], "rear": bool(w.get("rear")), "event": w["event"]}
+                    q["evac"] = {"side": w["side"], "left": left or w["count"], "crew": w["crew"], "rear": bool(w.get("rear")), "bare": bool(w.get("bare")), "event": w["event"]}
         return q if a or q["units"] or q["fires"] or q["evac"] or q["jobs"] or q["standby"] else None
 
     # ------------------------------------------------ bringing back
@@ -182,7 +182,7 @@ class Resume:
                 e.on_scene(u)
         if q["evac"]:
             v = q["evac"]
-            e.evac.order(v["side"], v["left"], v["crew"], mine(v["event"]), v["rear"])
+            e.evac.order(v["side"], v["left"], v["crew"], mine(v["event"]), v["rear"], v.get("bare", False))
         else:
             for m in q["jobs"]:
                 e.medical_start(m["n"], m["how"], m["who"], m["exit"], m["cuffs"], m["doctor"], m["item"])

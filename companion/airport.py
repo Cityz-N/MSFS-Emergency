@@ -16,13 +16,14 @@ import geo
 # facility path types
 TAXI, RUNWAY, PARKING, PATH, CLOSED, VEHICLE, ROAD, LINE = range(1, 9)
 COST = {TAXI: 1.15, PATH: 1.15, PARKING: 1.3, VEHICLE: 0.85, ROAD: 0.85, RUNWAY: 6.0, 0: 1.2}
-AWAY = 625             # metres that vehicles come from, unless the pilot wants another distance: then it is metres of driving
-USUAL = (500, 750)     # as usual they start that far from the aircraft in a straight line (user, 2026-12-27)
+AWAY = 450             # metres that vehicles come from, unless the pilot wants another distance: then it is metres of driving
+USUAL = (300, 600)     # as usual they start that far from the aircraft in a straight line (user, 2026-12-29; 500 to 750 before)
 PARKING_NAMES = ["", "Parking", "N Parking", "NE Parking", "E Parking", "SE Parking", "S Parking", "SW Parking", "W Parking",
                  "NW Parking", "Gate", "Dock"] + ["Gate " + chr(65 + i) for i in range(26)]
 GATE_TYPES = {8, 9, 10}
 VEHICLE_STAND, FUEL_STAND = 13, 12
 DESIG = ["", "L", "R", "C", "W", "A", "B"]
+AIRCRAFT = (TAXI, PATH, RUNWAY, PARKING, 0)          # what aircraft taxi on. The simulator also has every service road in its lists, Little Navmap has none: nothing that taxis may follow those (user, 2026-12-29: no roadworks anywhere)
 SEG = 14.0          # edges are cut to pieces this long, so anything blocking part of one leaves the rest usable
 
 
@@ -59,7 +60,8 @@ class Airport:
         self.stands, self.runways = [], []
         self.lines = []                         # original edges, for the map: (a, b, type, width, name)
         self._key, self._grid, self._lanes = {}, {}, None
-        self.source = ""
+        self.paved = {}                         # node -> is it on a runway, as far as it was asked, see Tug.towing
+        self.source = self.sorted = ""
         self.wild = False           # open country, see field()
 
     # ------------------------------------------------ building
@@ -122,6 +124,10 @@ class Airport:
         out.sort()
         return out
 
+    def taxiing(self, i):
+        """Does a taxiway lead there, not only a service road?"""
+        return any(k in (TAXI, PATH, RUNWAY) for _, _, k, _ in self.adj[i])
+
     def access(self, p, spread=28.0, blocked=None, reach=400.0):
         """Places to get on or off the network near p: only about as far as the nearest one."""
         for rad in (60.0, 150.0, reach, 1500.0):
@@ -130,8 +136,9 @@ class Airport:
                 return [(d, i) for d, i in c if d <= c[0][0] + spread][:40]
         return []
 
-    def route(self, starts, goals, blocked=None, avoid=None, runway=None, cuts=None, close=None, shut=None):
+    def route(self, starts, goals, blocked=None, avoid=None, runway=None, cuts=None, close=None, shut=None, only=None):
         """Cheapest way from [(cost, node)] to [(cost, node)]: A*. Returns node list or None.
+        only: just these kinds, for example AIRCRAFT.
         cuts(a, b): may this piece of road not be driven? Asked only within close = (x, y, metres)."""
         goal = {}
         for c, i in goals:
@@ -175,7 +182,7 @@ class Airport:
             if u in goal and c + goal[u] < final[0]:
                 final = (c + goal[u], u)
             for v, d, kind, _ in adj[u]:
-                if shut and (u, v) in shut:            # over a runway
+                if only and kind not in only or shut and (u, v) in shut:            # over a runway
                     continue
                 if v not in extra:
                     p = nodes[v]
@@ -226,7 +233,7 @@ class Airport:
                         best = (score, s.pos, s.heading)
         if best and best[0] < 1500:
             return best[1], best[2]
-        tiers = (USUAL, (400, 950), (250, 1800), (80, 3000)) if usual else ((far * 0.75, far * 1.25), (far * 0.5, far * 1.6), (80, max(3000.0, far * 1.6)))
+        tiers = (USUAL, (250, 800), (200, 1800), (80, 3000)) if usual else ((far * 0.75, far * 1.25), (far * 0.5, far * 1.6), (80, max(3000.0, far * 1.6)))
         for lo, hi in tiers[:2] if shut else tiers:
             c = []
             for i, d in reach.items():
@@ -362,9 +369,11 @@ def field(lat, lon, frame=None, size=500, gap=20):
 
 
 # ---------------------------------------------------------------- Little Navmap
-def lnm_path():
-    p = FsPath(os.path.expandvars(r"%APPDATA%\ABarthel\little_navmap_db\little_navmap_msfs.sqlite"))
-    return p if p.exists() else None
+def lnm_path(year=None):
+    """Little Navmap's library for this simulator, if it was ever loaded: an empty one is there from the beginning. year None: any of the two."""
+    at = FsPath(os.path.expandvars(r"%APPDATA%\ABarthel\little_navmap_db"))
+    names = {2020: ("little_navmap_msfs.sqlite",), 2024: ("little_navmap_msfs24.sqlite",)}.get(year, ("little_navmap_msfs.sqlite", "little_navmap_msfs24.sqlite"))
+    return next((at / n for n in names if (at / n).exists() and (at / n).stat().st_size > 5_000_000), None)
 
 
 LNM_TYPES = {"FUEL": 12, "GE": 8, "GS": 8, "GM": 9, "GH": 10, "DGA": 11, "RC": 5, "RMC": 6, "RMCB": 7}
@@ -430,19 +439,64 @@ def lnm_nearest(db, lat, lon, radius_km=12.0):
 
 
 # ---------------------------------------------------------------- simulator facility data
-def from_facility(icao, head, points, parkings, paths, names, runways):
+NARROW, USUAL_WIDE, SAME = 9.0, 14.0, 6.0             # metres: no airliner taxis on less, where the others are at least so wide; as close as that it is the same taxiway
+
+
+def sort_out(lines, known=None):
+    """[(from, to, kind, width, name)] of an airport of the simulator, with the service roads named as such that it calls taxiways (user, 2026-12-29: they broke the ways of the tug).
+    known: the same airport out of Little Navmap, which has no roads: [(from, to)] in the same metres. It only counts where it is the same scenery. Returns also what was done, for the log."""
+    taxi = [q for q in lines if q[2] in (TAXI, PATH)]
+    if not taxi:
+        return lines, "no taxiways"
+    roads, how = set(), []
+    if any(q[2] in (VEHICLE, ROAD) for q in lines):         # it names its roads itself, and rightly so (LFPG in MSFS 2024: 838 of them): nobody knows better
+        known, how = None, ["the simulator names its service roads"]
+    if known:
+        cells = {}
+        for a, b in known:
+            for p in geo.resample([a, b], 20.0):
+                cells.setdefault((int(p[0] // 40), int(p[1] // 40)), []).append((a, b))
+
+        def there(p, cells=cells):
+            x, y = int(p[0] // 40), int(p[1] // 40)
+            return any(geo.seg_point(p, a, b)[0] < SAME for i in (-1, 0, 1) for j in (-1, 0, 1) for a, b in cells.get((x + i, y + j), ()))
+        mine = {}
+        for q in taxi:
+            for p in geo.resample([q[0], q[1]], 20.0):
+                mine.setdefault((int(p[0] // 40), int(p[1] // 40)), []).append((q[0], q[1]))
+        test = known[::max(1, len(known) // 300)]
+        same = sum(there(geo.lerp(a, b, 0.5), mine) for a, b in test) / len(test)
+        if same > 0.97:
+            roads |= {id(q) for q in taxi if not all(there(geo.lerp(q[0], q[1], k)) for k in (0.25, 0.5, 0.75))}
+            how.append(f"Little Navmap knows the same taxiways ({same:.0%}): {len(roads)} others are roads")
+        else:
+            how.append(f"Little Navmap has another version of this airport ({same:.0%} the same)")
+    wide = sorted(q[3] for q in taxi)
+    if wide[len(wide) // 2] >= USUAL_WIDE:
+        slim = {id(q) for q in taxi if q[3] < NARROW}
+        how.append(f"{len(slim - roads)} are too narrow")
+        roads |= slim
+    return [(a, b, ROAD, w, n) if id(q) in roads else q for q in lines for a, b, _, w, n in [q]], ", ".join(how)
+
+
+def from_facility(icao, head, points, parkings, paths, names, runways, lnm=None):
     """head (lat, lon, alt m); lists of dicts with the field names used in the facility definition."""
     ap = Airport(icao, head["LATITUDE"], head["LONGITUDE"], head.get("ALTITUDE", 0) * 3.28084)
     ap.source = "simulator"
     pts = [(p["BIAS_X"], p["BIAS_Z"]) for p in points]
     prk = [(p["BIAS_X"], p["BIAS_Z"]) for p in parkings]
+    lines = []
     for e in paths:
         s, t, kind = e["START"], e["END"], e["TYPE"]
         target = prk if kind == PARKING else pts
         if not (0 <= s < len(pts) and 0 <= t < len(target)):
             continue
         nm = names[e["NAME_INDEX"]] if 0 <= e["NAME_INDEX"] < len(names) else ""
-        ap.edge(pts[s], target[t], kind, max(4.0, e["WIDTH"]), nm)
+        lines.append((pts[s], target[t], kind, max(4.0, e["WIDTH"]), nm))
+    known = [tuple(ap.frame.xy(*lnm.frame.ll(*p)) for p in q[:2]) for q in lnm.lines if q[2] in (TAXI, PATH)] if lnm else None
+    lines, ap.sorted = sort_out(lines, known)
+    for q in lines:
+        ap.edge(*q)
     ap.holds = sorted({ap._key[k] for p, q in zip(points, pts) if p["TYPE"] in (2, 4, 5, 6)
                        for k in [(round(q[0] / 0.5), round(q[1] / 0.5))] if k in ap._key})
     furnish(ap, parkings, runways)

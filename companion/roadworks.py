@@ -14,13 +14,32 @@ from people import Obj, Person
 
 log = logging.getLogger("roadworks")
 TAXI = {"works", "narrow"}                              # across the pilot's taxiway; beside it, just clear of his wings
+ENDS = 45.0                                             # metres from the end of a closed runway to its cross
 RUNWAY, FINAL = {"rwyworks"}, {"latework"}              # a closed runway with the lit cross; machines that are still on the runway in front of a landing
 KINDS = TAXI | RUNWAY | FINAL
+MARKS = 500.0                                           # metres between the yellow crosses that lie on a closed runway (user, 2026-12-30)
+
+
+def marks(e, r, skip=()):
+    """[metres behind the threshold] of the yellow crosses along a closed runway: at both ends and about every 500 m between, not across another runway, nor under the pilot's aircraft. skip: [(metres, room)]."""
+    first, last = 110.0, r.length - 110.0
+    n = max(1, round((last - first) / MARKS))
+    out = []
+    for i in range(n + 1):
+        a = first + (last - first) * i / n
+        p = geo.step(r.threshold, r.heading, a)
+        other = any(abs(math.sin(math.radians(geo.turn(x.heading, r.heading)))) > 0.17 and -30.0 < x.local(p)[0] < x.length + 30.0 and abs(x.local(p)[1]) < x.width / 2 + 24.0 for x in e.airport.runways)
+        if not other and all(abs(a - x) > room for x, room in skip) and (not e.ac or not e.ac["ground"] or e.craft.clearance(e.l(p)) > 18.0):
+            out.append(a)
+    return out
+
+
 NEAR, FAR = 110.0, 1000.0                               # metres from the pilot's nose to a site on his way, at least and at most
 BEFORE = 34.0                                           # metres from the middle of a site to the taxiway that leads away
 PATIENT, AGAIN = 90.0, 5.0                              # seconds that a place is looked for, and between two looks
 GONE = 700.0                                            # metres from the pilot: then it is taken away
 FAST = {"truck": 7.5, "roller": 5.0, "excavator": 4.0}  # m/s
+QUICK = 0.35                                            # so often it is only a quick repair
 SHORT, LONG = 260.0, 420.0                              # metres to drive until they are off the runway: good enough, and the most
 AWAY = 190.0                                            # metres that they drive on once they are off the pilot's way, until they are gone
 
@@ -60,7 +79,10 @@ class Roadworks:
     def reset(self):
         self.phase, self.show, self.why, self.time, self.next = None, None, "", 0.0, 0.0                    # asked, there, leaving, gone, no
         self.spot, self.hdg, self.way, self.strip, self.exit = None, 0.0, None, None, []                    # its middle; the pilot's way there; the pilot's way or the runway that it blocks; the way out
-        self.things, self.dirt, self.crosses, self.lamps, self.men, self.machines = [], [], [], [], [], []
+        self.things, self.dirt, self.crosses, self.lamps, self.men, self.machines, self.patch = [], [], [], [], [], [], None
+        self.kind = None                                    # placed by hand: "big" or "small"
+        self.quick = False                                  # only a small patch of new asphalt, without excavator and heap (user, 2026-12-29)
+        self.over = False                                   # the story does not need them any more
         self.packed, self.block, self.looked, self.count, self.rolled = None, False, 0.0, 0, 0.0
 
     # ------------------------------------------------ for the stories, as strangers.py
@@ -93,7 +115,15 @@ class Roadworks:
     def at(self):
         return self.spot
 
+    def passed(self):
+        """The pilot has landed, or has flown past the other end of the runway: until then they stay (user, 2026-12-29)."""
+        e = self.e
+        return not self.strip or not e.ac or e.ac["ground"] or self.strip.local(e.pos)[0] > self.strip.length or geo.dist(e.pos, self.spot) > 24000.0
+
     def release(self):
+        if self.show in FINAL and self.phase == "there" and not self.passed():
+            self.over = True
+            return
         if self.phase == "there" and self.show != "narrow":
             self.pack()
 
@@ -143,16 +173,29 @@ class Roadworks:
         return True
 
     def on_taxiway(self, e, h, k):
-        ap, way = e.airport, geo.Path(e.taxi_ahead(1300.0))
+        """First as it should be; if there is no such place, with a shorter way out and in a gentle bend (user, 2026-12-29: there were never any)."""
+        way = geo.Path(e.taxi_ahead(1300.0))
+        no = {"bend": 0, "exit": 0, "somebody": 0}
+        for bend, least, reach in ((9.0, 110.0, 9.0), (20.0, 60.0, 16.0)):
+            if self.beside_exit(e, h, k, way, bend, least, reach, no):
+                return True
+        log.info("no place for roadworks (%s) at %s (%s): %.0f m of way ahead, %d taxiways lead off it, too much of a bend %d, no way out %d, somebody there %d", self.show, e.airport.icao, e.airport.source,
+                 way.length, len(h.corners(way, 20.0, FAR, 16.0)), no["bend"], no["exit"], no["somebody"])
+        return False
+
+    def beside_exit(self, e, h, k, way, bend, least, reach, no):
+        ap = e.airport
         lo = e.craft.nose + NEAR + 25.0 * e.gs
         half = e.craft.span / 2
-        for d, i, v, a in h.corners(way, lo + BEFORE, FAR):
+        for d, i, v, a in h.corners(way, lo + BEFORE, FAR, reach):
             at = d - BEFORE
             hdg = geo.heading(way.at(at - 14.0), way.at(at + 14.0))
-            if abs(geo.turn(hdg, geo.heading(way.at(at - 26.0), way.at(at)))) > 9.0:             # not in a bend
+            if abs(geo.turn(hdg, geo.heading(way.at(at - 26.0), way.at(at)))) > bend:             # not in a bend
+                no["bend"] += 1
                 continue
             pts, long = h.along(v, geo.heading(ap.nodes[i], ap.nodes[v]), 420.0)
-            if long < 110.0 or not h.off_way(way, [ap.nodes[i], *pts]):
+            if long < least or not h.off_way(way, [ap.nodes[i], *pts]):
+                no["exit"] += 1
                 continue
             out = [way.at(x) for x in range(int(at + 24.0), int(d - 4.0), 8)] + [ap.nodes[i], *pts]
             spots = [way.at(at)]
@@ -163,6 +206,7 @@ class Roadworks:
             for q in spots:
                 box = geo.Path([geo.step(q, hdg, -16.0), geo.step(q, hdg, 16.0)])
                 if h.taken(box, 45.0) or self.show == "works" and h.passes(k, way, d, geo.Path(out)) or geo.dist(q, e.pos) < lo:
+                    no["somebody"] += 1
                     continue
                 self.spot, self.hdg, self.way, self.exit = q, hdg, way, out
                 return True
@@ -195,13 +239,20 @@ class Roadworks:
                 self.put("Cone", -14.0 + 7.0 * (i // 2), 6.0 if i % 2 else -6.0)
             m("truck", 6.0, -2.5)
             m("roller", -4.0, 2.5)
+            m("excavator", 17.0, 3.0, 180.0, 1.0)
+            self.lamps = [self.put("Light", -12.0, 8.5, 200.0), self.put("Light", 16.0, -8.5, 20.0), self.put("Light", 2.0, 9.5, 90.0)]          # by day as well: the pilot has to see them (user, 2026-12-29)
             self.man(-1.0, -4.5, (5.0, -2.0), 3.0)
             self.man(1.5, 5.0, (0.0, 0.0), 4.0)
             self.man(10.5, 0.5, (0.0, 0.0), 0.0)
         else:
-            self.dirt = [self.put("Dirt", 0.0, 0.0, e.rng.uniform(0, 360), 100.0), self.put("Heap", 8.0, 7.6 * side, e.rng.uniform(0, 360), 100.0)]
+            self.quick = self.kind == "small" or not self.kind and self.show == "works" and e.rng.random() < QUICK
+            if self.quick:
+                self.patch = self.put("Patch", 0.0, 0.6 * side, e.rng.uniform(-4, 4), 100.0)
+            else:
+                self.dirt = [self.put("Dirt", 0.0, 0.0, e.rng.uniform(0, 360), 100.0), self.put("Heap", 8.0, 7.6 * side, e.rng.uniform(0, 360), 100.0)]
             m("truck", 6.0, -7.6 * side)
-            m("excavator", 6.6, -1.0 * side, 180.0, 1.0)     # it swings to its right: there the truck stands
+            if not self.quick:
+                m("excavator", 6.6, -1.0 * side, 180.0, 1.0)     # it swings to its right: there the truck stands
             m("roller", -8.5, 4.3)
             self.man(-2.8, -3.6 * side, (1.0, -1.0), 3.0)
             self.man(-4.6, 0.6 * side, (0.0, 0.5), 4.0)
@@ -219,8 +270,14 @@ class Roadworks:
                 for r in ((11.5 * side,) if narrow else (-wide - 0.6, wide + 0.6)):
                     self.put("Cone", -12.0 + 4.0 * i, r)
             if self.strip:
-                self.crosses = [self.put("Cross", -62.0, 0.0, 180.0), self.put("Cross", 62.0, 0.0, 0.0)]
-        if dark:
+                r, a = self.strip, self.strip.local(self.spot)[0]          # one at each end, where it is seen by who wants to land or take off (user, 2026-12-29), and one on either side of the works
+                real = strangers.real(e, own=True)
+                ends = [(ENDS - a, 180.0), (r.length - ENDS - a, 0.0)]
+                ends = [q for q in ends if abs(q[0]) > 160.0 and geo.dist(self.w(q[0], 0.0), e.pos) > e.craft.length and all(geo.dist(self.w(q[0], 0.0), p) > half + 15.0 for p, half in real)]
+                self.crosses = [self.put("Cross", f, 0.0, turn) for f, turn in [(-62.0, 180.0), (62.0, 0.0), *ends]]
+                for x in marks(e, r, [(a, 60.0)]):
+                    self.put("X", x - a, 0.0)
+        if dark and not late:
             self.lamps = [self.put("Light", -9.0, 9.4 * side, 200.0 if side > 0 else 160.0), self.put("Light", 12.0, -10.0 * side, 20.0 if side > 0 else -20.0)]
         self.count = len(self.things)
         way, clear = geo.Path(self.exit), None              # not farther than it has to be
@@ -251,7 +308,7 @@ class Roadworks:
         for m in self.machines:
             if m.kind == "excavator":
                 m.obj.state = 0.0
-        self.queue = [o for o in self.things if o not in self.dirt + self.crosses + self.lamps]
+        self.queue = [o for o in self.things if o not in self.dirt + self.crosses + self.lamps + [self.patch]]
 
     def packing(self, dt):
         self.packed += dt
@@ -268,7 +325,7 @@ class Roadworks:
                 o.state = 1.0
         if t >= self.away:
             for o in self.things:
-                o.dead = True
+                o.dead = o is not self.patch                    # the new asphalt stays
             for p in self.men:                              # whoever is not in the truck yet rides along
                 p.obj.dead = True
             order = {"truck": 0.0, "roller": 5.0, "excavator": 11.0}
@@ -320,6 +377,8 @@ class Roadworks:
         self.men = [p for p in self.men if not p.obj.dead]
         self.things = [o for o in self.things if not o.dead]
         self.machines = [m for m in self.machines if not m.obj.dead]
+        if self.over and self.phase == "there" and self.passed():
+            self.release()
         self.looked -= dt
         if self.looked <= 0.0:
             self.looked = 0.5
@@ -327,14 +386,18 @@ class Roadworks:
             if self.phase == "leaving" and not self.block:
                 self.phase = "gone"
             far = geo.dist(self.spot, e.pos)
-            if e.gs > 0.3 and far < 90.0 and any(e.craft.clearance(e.l(o.pos)) < 1.0 for o in self.objects()):          # before anything touches
+            if e.gs > 0.3 and far < 90.0 and any(e.craft.clearance(e.l(o.pos)) < 1.0 for o in self.objects() if o is not self.patch and not o.title.endswith("Works X")):          # before anything touches
                 return self.clear_all()
+            if self.kind:
+                if self.phase == "gone" and not [o for o in self.objects() if o is not self.patch]:
+                    self.clear_all()
+                return                                      # it stays until he takes it away
             if far > (GONE if e.ac["ground"] and not self.strip else 4500.0 if e.ac["ground"] else 30000.0) or self.phase == "gone" and not self.objects():
                 self.clear_all()
 
     def blocks(self):
         half = self.e.craft.span / 2 + 5.0
-        spots = [o.pos for o in self.objects()]
+        spots = [o.pos for o in self.objects() if o is not self.patch]            # everybody may roll over the new asphalt
         if self.strip:
             r = self.strip
             return any(abs(r.local(p)[1]) < r.width / 2 + 6.0 for p in spots)

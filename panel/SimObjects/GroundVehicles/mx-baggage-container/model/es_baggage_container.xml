@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{6549e494-eed6-517c-bf48-395b7bf3c7ab}">
+	<LODS>
+		<LOD minSize="6" ModelFile="es_baggage_container_LOD0.gltf"></LOD>
+		<LOD minSize="0.4" ModelFile="es_baggage_container_LOD1.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_CO_SHUT" Node="ES_CO_SHUT"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.5 &lt;</VISIBILITY_CODE></UseTemplate></Component>
+		<Component ID="ES_CO_BAGS" Node="ES_CO_BAGS"><UseTemplate Name="ASOBO_GT_Visibility_Code"><VISIBILITY_CODE>(A:WAGON FRONT LINK ORIENTATION, number) 0.5 &gt; (A:WAGON FRONT LINK ORIENTATION, number) 1.5 &lt; and</VISIBILITY_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

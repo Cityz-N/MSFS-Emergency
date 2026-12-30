@@ -99,9 +99,9 @@ try:
     time.sleep(1.0)
     do(cmd="event", do="plan", when="now", id="med-chest-pain")
     a = state()["events"]["active"]
-    check(a and {x["icao"] for x in a["alternates"]} == {"XAAA", "XBBB", "XCCC"}, f"an emergency in the air lists airports: {[x['icao'] for x in (a or {}).get('alternates', [])]}")
+    check(a and len(a["alternates"]) >= 2 and {x["icao"] for x in a["alternates"]} <= {"XAAA", "XBBB", "XCCC"}, f"an emergency in the air lists airports, one in each direction: {[x['icao'] for x in (a or {}).get('alternates', [])]}")
     if a:
-        do(cmd="event", do="answer", i=next(x[0] for x in a["answers"] if x[1].startswith("Land as soon")))
+        do(cmd="event", do="answer", i=next(x[0] for x in a["answers"] if x[1].startswith("Divert and request")))
         a = state()["events"]["active"]
         check(a["asked"] and len(a["talk"]) >= 2 and not state()["units"], "an answer has consequences, but brings no vehicles")
         check(do(cmd="event", do="stop") and state()["events"]["active"] is None, "cancelled")

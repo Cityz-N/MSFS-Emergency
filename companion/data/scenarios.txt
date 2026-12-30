@@ -4,9 +4,11 @@
 #                     tree sweep = airport ops really drive along the runway, see companion/runway.py
 #                     !volcano, !gps = only if such a place is on the way, see places.py; {hill} {radius} {field}, {area}. !final = lined up, 4 to 8 miles before the runway. !side, !end (of a runway), !verge (of a taxiway) = the pilot's own aircraft is there
 #                     %facing %across %stalled (a broken-down van in front of it) %skid %standing %gear %beside %overrun, and with !final %stopped %slow %cross %lined %nose %tyre %beside %overrun = the other aircraft is really there, see companion/strangers.py; with !push %passing. %works %narrow %rwyworks, and with !final %latework = roadworks are really there, see companion/roadworks.py. %walker %runner %strolling = a passenger walks around on the apron, see companion/tarmac.py
+#                     !launch%rocket = a launch site is near, and a rocket really takes off there, see companion/launch.py; {pad} {where}. !final%laser = somebody on the ground really points a laser at the aircraft, see companion/laser.py. %meteor %impact %reentry = something really falls from the sky, see companion/fall.py. !conflict%raid and !conflict%splash = in an area of companion/missiles.py: missiles that are all intercepted, or one that falls into the sea; {zone}. Name the area only: no country to blame, no victims
+#                     !final%xdepart !final%xarrive, and on the ground %gdepart %garrive = another aircraft takes off or lands on a runway that crosses the pilot's, see companion/crossing.py. %balloonpass in the air, %balloonfield on the ground, %darkwait and !final%darkfinal = the runway's edge lights fail at night, see companion/darkness.py. !final%balloonfinal, see companion/floating.py. !final%beached = a cruise ship really lies under the approach, where that leads over the sea, see companion/beached.py
 #                     &taxi &beside &runway &late &upkeep = planned long before, and never by chance without its notice: a story of the tree notice with the same mark, at the gate, or on the way for the destination
 #                     !push = only while the aircraft is pushed back, !touch = it has really touched another one; {whose} {part} {side}
-#                     *weather = only in that weather, here (for the destination: there): ice snow rain wind fog storm warm, sea = above water. One of several is enough
+#                     *weather = only in that weather, here (for the destination: there): ice snow rain wind fog storm warm, dark = at night, sea = above water. One of several is enough
 # h = on the runway or lined up, before departure
 # F before the places: cargo flights only. P: passenger flights only (most are found from their words without it)
 # S before the places: only small aircraft, like a C172
@@ -15,24 +17,24 @@
 # {behind} {beside} {ahead} a real aircraft that is there ("AFR352, right behind you"), else "the crew behind you". {vis} {less} {base} {gust} from the real weather report if it is that bad, {seen} {cloud} {blow} as it really is
 # {who} a random passenger, {seat} {row} random, {dest} {origin} from the flight plan, {near} nearest suitable airport, {n} 2..6, {min} 10..40, {eng} engine number, {side} left or right, {fir} a region on the way
 # --- medical
-med;Aohi;3;Chest pain;Captain, it's {who} in {seat}. Crushing chest pain, all down the left arm, grey and sweating. We've got a doctor here, and she thinks it's a heart attack.
-med;A;3;Cardiac arrest;Captain, {who} just went down near row {row}! There's no pulse. We're doing compressions, and the defibrillator's on.
+med/doctor_present;Aohi;3;Chest pain;Captain, it's {who} in {seat}. Crushing chest pain, all down the left arm, grey and sweating. We've got a doctor here, and she thinks it's a heart attack.
+med/resuscitation;A;3;Cardiac arrest;Captain, {who} just went down near row {row}! There's no pulse. We're doing compressions, and the defibrillator's on.
 med;Aohi;3;Severe allergic reaction;Captain, {who} in {seat} has a nut allergy, and the throat's swelling up! We've used one adrenaline pen. There's only one left.
 med;A;3;Suspected stroke;Captain, I don't like this. {who} in {seat} can't lift one arm, and the words come out all slurred. It started {min} minutes ago. It looks like a stroke.
 med;Aohi;2;Fainted passenger;{who} just fainted, in the aisle at row {row}. They're back with us, on oxygen. But they're as white as a sheet.
 med;Aohi;2;Asthma attack;{who} in {seat} is having an asthma attack. And the inhaler? In the suitcase, in the hold. Ours is helping a little.
 med;Aohi;3;Seizure;Captain, {who} in {seat} is having a seizure, and it won't stop! That's five minutes now. We've cleared the whole row.
 med;Aohi;2;Low blood sugar;{who} in {seat} is diabetic, and doesn't know where they are any more. We're giving them orange juice, and looking for their kit.
-med;A;3;Diabetic emergency;Captain, {who} in {seat} hardly answers me any more. No insulin since yesterday, the partner says.
+med;A;3;Diabetic emergency;Captain, {who} in {seat} is barely responding. Their partner says they haven't had any insulin since yesterday.
 med;A;3;Labour has started;Captain, are you sitting down? The lady in {seat} is 35 weeks pregnant, and she's got contractions every five minutes. There's a midwife with her, thank goodness.
-med;A;3;Baby on the way;Captain, we've got a baby coming! Aft galley, right now! I need blankets, hot water, and some quiet.
-med;A;2;Severe abdominal pain;{who} in {seat} has a sharp pain, low on the right side, and a fever. There's a nurse here, and she thinks it's the appendix.
+med;A;3;Baby on the way;The baby is coming now, in the aft galley. A midwife on board is helping. Can we have blankets and some privacy?
+med;A;2;Severe abdominal pain;A passenger has severe abdominal pain and a fever. A nurse is assessing them.
 med;A;2;Kidney stone;{who} in {seat} can't sit, can't stand, and has been sick twice. Kidney stones, they say. They've had them before.
 med;A;2;Nosebleed that will not stop;{who} in {seat} takes blood thinners, and that nose has been bleeding for {min} minutes now. It just won't stop.
 med;A;3;Choking passenger;Captain, {who} in {seat} choked on the meal! We got the food out, but they still can't breathe properly.
 med;Aohi;2;Panic attack;{who} in {seat} is breathing far too fast, and wants to get off. Right now. The purser's sitting with them, holding a hand.
-med;A;2;Food poisoning;It's the chicken, captain. {n} passengers who had it are being sick, and both aft toilets are taken.
-med;A;3;Mass food poisoning;Captain, there's more than {min} of them ill now, all after the meal. Whatever you do, don't eat the crew meals!
+med/meal_patients;A;2;Food poisoning;It's the chicken, captain. {n} passengers who had it are being sick, and both aft toilets are taken.
+med/meal_patients;A;3;Mass food poisoning;After the meal, {n} passengers have reported feeling ill. How many should we prepare for transport?
 med;A;2;Possible contagious illness;{who} in {seat} has a rash and a high fever, and has been to several countries. We've moved the neighbours away.
 med;Aohi;3;Unresponsive passenger;Captain, I can't wake {who} in {seat}. I've tried everything. They're breathing, but it's slow.
 med;A;2;Infant with high fever;There's a baby in row {row} with over 40 degrees of fever, and she's so sleepy. The parents are frightened, and so am I.
@@ -42,7 +44,7 @@ med;A;2;Blood clot in the leg;{who} in {seat} has a calf that's swollen and sore
 med;A;2;Oxygen running out;{who} in {seat} brought their own oxygen, and the machine's just stopped. Our bottles will last about {min} minutes.
 med;A;2;Ear pain;There's a child in row {row}, screaming with ear pain. And there's a bit of blood coming out.
 med;g;2;Ill passenger on boarding;{who} in {seat} is sweating, and doesn't look right to me. It's nothing, they say. I'm not happy to leave like this.
-med;gp;3;Collapse in the jetway;{who} just collapsed right at the aircraft door! We've called an ambulance, and somebody's running for the defibrillator!
+med/access_45;gp;3;Collapse in the jetway;{who} just collapsed right at the aircraft door! We've called an ambulance, and somebody's running for the defibrillator!
 med;ohi;3;Heart trouble while taxiing;Captain, {who} in {seat} has chest pain, and the pulse is all over the place! We need to get up and help. Can you stop?
 med;i;2;Fainted after landing;{who} in {seat} passed out, just as the lights came on. I need help up here before they all stand up.
 med;p;2;Passenger cannot walk off;{who} in {seat} can't feel their legs. We'll need the medical team from the ground.
@@ -52,16 +54,16 @@ med;A;1;Minor burn from tea;{who} in {seat} spilled hot tea on their hand. Cold 
 med;A;2;Severe dehydration;{who} in {seat} hasn't had a drink since yesterday, they're fasting. And now they can't stand up.
 med;A;2;Sickle cell crisis;{who} in {seat} has sickle cell disease, and every joint hurts. Could you take us a bit lower? And they need oxygen.
 med;A;3;Decompression sickness;Captain, {who} in {seat} went diving this morning! Now the joints hurt and the hands are numb. We need more pressure in this cabin.
-med;A;2;Dislocated shoulder;{who} reached for the bin at row {row}, and out came the shoulder. There's a physiotherapist here, and he won't touch it.
+med;A;2;Dislocated shoulder;{who} appears to have dislocated a shoulder while reaching into the overhead bin near row {row}.
 # --- injuries
 inj;A;3;Injuries from turbulence;Captain, that threw {n} passengers and one of us right into the ceiling! There's a head wound, and somebody who can't move their neck.
 inj;A;2;Galley cart accident;A trolley got away from us, full, and hit {who}. I think the ankle's broken.
 inj;A;2;Bag fell from a bin;A big suitcase just came down on {who} in {seat}. There's a cut on the head, and they feel sick.
-inj;A;2;Crew member burned;One of ours got scalded by the coffee maker. Both arms. She's being very brave.
+inj;A;2;Crew member burned;A crew member scalded both arms on the coffee maker.
 inj;A;2;Finger caught in a door;{who} got a hand caught in the toilet door. The fingertip looks bad.
-inj;gp;2;Fall on the stairs;{who} fell on the boarding stairs, and can't put any weight on that leg.
-inj;gp;2;Ground worker hurt;One of our loaders has trapped a hand, between a container and the hold door. We've stopped everything.
-inj;gp;3;Hearing protection ignored;The jet blast just knocked one of our people over, behind the next stand! They're not getting up!
+inj/stairs_fall;gp;2;Fall on the stairs;{who} fell on the boarding stairs, and can't put any weight on that leg.
+inj/access_63;gp;2;Ground worker hurt;A baggage handler's hand is trapped between a container and the cargo door. Loading has stopped.
+inj/access_64;gp;3;Ground worker knocked down by jet blast;The jet blast just knocked one of our people over, behind the next stand! They're not getting up!
 inj;A;2;Broken glass in the cabin;A bottle burst up in the bin, and it's rained glass on row {row}. {n} passengers have got cuts.
 inj;ohi;2;Hard braking injury;One of us was still standing when you braked, and went head first into the galley. She's dizzy.
 inj;A;1;Sprained ankle;{who} slipped in the wet aft galley. The ankle is strapped and they are resting.
@@ -72,23 +74,23 @@ unr;Aohi;3;Passenger attacked the crew;Captain, {who} just punched one of us in 
 unr;A;3;Someone pulled at a door;Captain, {who} is pulling at door {door}! I know it won't open up here, but try telling that to the cabin!
 unr;A;2;Fight over a reclined seat;Row {row}, captain. One of them reclined the seat. Now they're fighting, and there's a split lip.
 unr;A;2;Smoking in the toilet;The smoke alarm went off in the aft toilet. {who} came out in a cloud of smoke, and says it wasn't them.
-unr;A;2;Refuses to sit down;{who} won't sit down for landing. Up and down the aisle, with all their bags.
+unr;A;2;Refuses to sit down;The seat belt sign is on. The passenger in {seat} refuses to sit down.
 unr;A;2;Harassment reported;A passenger in {seat} says the person next to them won't keep their hands to themselves. We've moved them apart.
-unr;A;2;Stag party out of control;We've got a stag party, captain. {min} of them, in matching shirts, with their own bottles. And now they're climbing over the seats.
+unr;A;2;Stag party out of control;A stag party of {group} is climbing over the seats. One passenger is leading them and ignoring the crew.
 unr;A;3;Banging on the cockpit door;Captain, {who} is hammering on your door and wants to talk to you! Keep it locked!
 unr;A;2;Will not turn the phone off;{who} in {seat} is streaming all of this live. That camera's right in our faces.
 unr;A;2;Spitting at passengers;{who} in {seat} is spitting at people and has been moved to the last row with a crew member.
 unr;A;2;Threatening behaviour;{who} in {seat} just told one of my crew, I know where you live. The whole row heard it.
 unr;A;2;Stole from the trolley;{who} helped themselves to the duty free trolley and refuses to give back {n} bottles of perfume.
-unr;A;3;Passenger broke a restraint;Captain, they've got one hand free, and they've just bitten one of us!
+unr/restraint_failure;A;3;Passenger broke a restraint;Captain, they've got one hand free, and they've just bitten one of us!
 unr;A;1;Argument about the meal;{who} in {seat} is furious that the pasta is gone and wants your name for a complaint.
 unr;A;1;Music without headphones;{who} in {seat} plays loud music and refuses headphones. Row {row} is running out of patience.
 unr;A;1;Yoga in the galley;{who} is doing yoga in front of door {door} and says it is a medical need.
-unr;g;2;Refuses to leave;I've told {who} in {seat} they're not flying today. They're not getting off, they say.
+unr/case_refuses_to_leave;g;2;Refuses to leave;I've told {who} in {seat} they're not flying today. They're not getting off, they say.
 unr;g;2;Drunk on boarding;{who} couldn't find the seat, and then fell asleep on somebody else. Sorry, captain, we're not taking them like that.
 unr;oh;2;Standing up while taxiing;{who} opened an overhead bin while you were moving and will not sit down. The cabin is not secure.
 unr;i;2;Rush for the doors;{n} passengers are up already, fighting over the bags! Stop if you can, before somebody falls.
-unr;p;2;Passenger refuses to disembark;{who} in {seat} is staying right there, they say, until somebody pays for a hotel.
+unr/case_passenger_refuses_to_disembark;p;2;Passenger refuses to disembark;{who} in {seat} is staying right there, they say, until somebody pays for a hotel.
 unr;A;2;Life vest inflated;{who} in {seat} inflated a life vest as a joke and is now throwing others around.
 unr;A;2;Family dispute;A couple in row {row} is throwing things at each other. Their children are crying in the aft galley.
 unr;A;3;Passenger with a broken bottle;Captain, {who} has a broken bottle, near row {row}! We've moved everybody forward, but I need your help.
@@ -98,15 +100,15 @@ sec;A;2;Note found in the toilet;We've found a threat in the forward toilet, han
 sec;g;2;Bag without its owner;We've got {n} bags on board, and nobody to go with them. The passenger never turned up, so they have to come off.
 sec;A;2;Passenger using false papers;Between us, captain: {who} in {seat} is flying on a stolen passport. The police will be there when you land.
 sec;A;2;Wanted person on board;The police want a word with {who} in {seat} when you land. Not a word to the cabin, please.
-sec;A;2;Laser from the ground;Ah! Somebody's got a laser on us. A green one. I'm still seeing spots.
-sec;d;2;Drone near the approach;The one ahead of you just missed a drone, at 1,500 feet on the approach. The police are looking for whoever's flying it.
-sec;g;2;Stowaway in the wheel well;Don't move the aircraft! I think I've just seen a shoe, up in the main gear bay. And there's a foot in it.
-sec;gp;2;Knife found in the galley;The cleaner's just found a kitchen knife in the aft galley. It isn't ours. We'll have to search the whole cabin.
+sec/case_laser_from_the_ground!final%laser*dark;d;2;Laser from the ground;Ah! Somebody's got a laser on us. A green one. I'm still seeing spots.
+sec/case_drone_near_the_approach;d;2;Drone near the approach;The one ahead of you just missed a drone, at 1,500 feet on the approach. The police are looking for whoever's flying it.
+sec/case_stowaway_in_the_wheel_well;g;2;Stowaway in the wheel well;Don't move the aircraft! I think I've just seen a shoe, up in the main gear bay. And there's a foot in it.
+sec/case_knife_found_in_the_galley;gp;2;Knife found in the galley;The cleaner's just found a kitchen knife in the aft galley. It isn't ours. We'll have to search the whole cabin.
 sec@taxiway;oi;2;Person on the taxiway;Hold position, please. There's a man who's climbed over the fence, and he's walking straight towards you.
-sec;A;1;Strange ticking;Something ticks in the bin at row {row}. The owner thinks it is a metronome and is looking for the key.
-sec;A;2;Theft in business class;{who} in {seat} says the watch is gone. And nobody leaves until the police have talked to row {row}.
+sec/case_strange_ticking;A;1;Strange ticking;Something ticks in the bin at row {row}. The owner thinks it is a metronome and is looking for the key.
+sec/watch_theft;A;2;Theft in business class;A passenger in business class reports a missing watch. Witness accounts identify {suspects} for interview, separate from the owner.
 sec;g;2;Protesters on the apron;There are people sitting down in front of your nose gear, with signs. Keep the engines off, please.
-sec;A;1;Unusual passenger list;Company noticed the same name booked in {n} different seats. The crew are counting heads again.
+sec/case_unusual_passenger_list;A;1;Unusual passenger list;Company noticed the same name booked in {n} different seats. The crew are counting heads again.
 # --- fire and smoke
 fir;Aohi;3;Smoke in the cabin;Captain, we've got smoke in the cabin! It's grey, it's coming out of the ceiling around row {row}, and we can't find where it starts!
 fir;A;3;Fire in an overhead bin;Captain, fire! In the bin at row {row}! We've emptied two extinguishers into it, and it's still hot!
@@ -119,7 +121,7 @@ fir;Aohi;2;Burning smell in the flight deck;Do you smell that? Something electri
 fir;A;2;Sparks from a reading light;The reading light at {seat} throws sparks when you touch it. We've moved the whole row.
 fir;A;2;Oil smell in the cabin;It smells of sweaty socks back here, and it's coming out of the vents. {n} of us have got headaches.
 fir;A;3;Flames from an engine;Captain, there are flames coming out of the engine! They can all see it on the left, and there's an off-duty pilot here who says it's real!
-fir/spill;gp;3;Fuel spill under the wing;Stop everything, please! There's {min} litres of fuel on the ground, straight out of your left wing. And you've still got passengers on board!
+fir/spill;gp;3;Fuel spill under the wing;Fuel is leaking from your left wing. We estimate {litres} litres on the ground.
 fir;gp;2;Ground power unit on fire;The power unit next to your nose is smoking like a chimney! They're running for an extinguisher.
 fir;oi;3;Hot brakes;Captain, there's smoke coming off your main wheels! And brakes like that get hotter before they get cooler.
 fir;ohi;3;Tailpipe fire;We're right behind you, and there are flames coming out of your engine {eng}!
@@ -146,31 +148,31 @@ tec;A;2;Service door seal damaged;A strip of rubber is hanging from door {door}.
 tec;A;2;Cabin phone failure;The cabin phones are dead. The purser will knock on the door with the agreed signal.
 tec/inspect;g;2;Bird found in the engine;A walk-around photo from the last station shows feathers in engine two. Maintenance wants to look inside.
 tec*ice;goh;2;Wing not clean;A passenger who is a pilot says there is ice on the right wing. Please check before departure.
-tec/inspect;g;2;Tug hit the aircraft;The tug touched the nose gear while connecting. An engineer has to inspect it.
-tec/inspect;g;2;Catering truck dent;A catering truck scraped the fuselage next to door {door}. There is a dent as long as a hand.
+tec/dented;g;2;Tug hit the aircraft;The tug touched the nose gear while connecting. An engineer has to inspect it.
+tec/dented;g;2;Catering truck dent;A catering truck scraped the fuselage next to door {door}. There is a dent as long as a hand.
 tec/inspect;i;2;Passengers hear grinding;There is grinding under the floor when you turn left. The crew say it was not there before landing.
 tec/inspect;p;2;Fluid dripping from the gear;Red fluid is dripping from the left main gear. The wheel chocks are in place.
 tec;A;1;Entertainment system restart;All screens show the same cartoon in a language nobody knows. A restart takes {min} minutes.
-tec;A;1;Seat stuck flat;{seat} will not come back up for landing. The passenger can be moved.
+tec;A;1;Seat stuck flat;The seat in {seat} won't lock upright. Can we move the passenger?
 # --- outside hazards
 haz/struck;cd;3;Bird strike;Birds! Big ones, a whole flock! There's something on the windscreen, and it smells burnt back there.
 haz/struck;A;3;Lightning strike;Whoa! That was lightning! A flash and a bang, right on the nose! The passengers saw it run along the wing.
-haz;r;2;Volcanic ash reported;An ash cloud is reported across your route at cruise level. Another crew saw sparks on their windscreen.
+haz/case_volcanic_ash_reported;r;2;Volcanic ash reported;An ash cloud is reported across your route at cruise level. Another crew saw sparks on their windscreen.
 haz;A;2;Hail damage;You passed through hail. The radar picture has been odd since then, and the nose may be dented.
 haz;r;2;Severe turbulence ahead;A flight {min} minutes ahead reports severe turbulence with injuries. Seat everybody, crew included.
 haz;r;2;Clear air turbulence;It is rough without any cloud in sight. A trolley hit the ceiling in the aft galley.
 haz*wind*storm;d;2;Wind shear on final;The last {n} arrivals went around because of wind shear. Think about how much fuel you want to keep.
 haz;cd;2;Balloon at your level;A large weather balloon was reported close to your track. The crew on the right side saw a string.
-haz;r;1;Space debris advisory;A rocket stage will fall back near your route in the next hours. A reroute may follow.
-haz;r;2;Solar storm;A solar storm is disturbing long-range radio and satellite navigation. Cross-check your position.
-haz;r;2;Another aircraft with fumes;A flight just behind you reports fumes in the cabin. You were parked beside it and had the same de-icing truck.
+haz/case_space_debris_advisory;r;1;Space debris advisory;A rocket stage will fall back near your route in the next hours. A reroute may follow.
+haz/case_solar_storm;r;2;Solar storm;A solar storm is disturbing long-range radio and satellite navigation. Cross-check your position.
+haz/case_another_aircraft_with_fumes;r;2;Another aircraft with fumes;A flight just behind you reports fumes in the cabin. You were parked beside it and had the same de-icing truck.
 haz/outside@taxiway;ohi;2;Animal on the taxiway;A dog escaped from its crate and is running between the taxiways. Airport staff are trying to catch it.
 haz@taxiway;ohi;2;Debris on the taxiway;The aircraft ahead has just lost a piece of rubber on the taxiway. Nobody knew until now. Hold position until it has been picked up.
 haz*storm;gp;2;Lightning over the apron;A storm is above the airport. Ground staff have left the ramp and refuelling has stopped.
 haz/outside;p;2;Bees on the wing;A swarm of bees has settled on the left wing. Nobody wants to unload until a beekeeper arrives.
-haz/cargo;A;2;Dangerous goods mistake;Cargo discovered that {n} boxes of lithium batteries were loaded without papers. They are in the aft hold.
-haz/object;A;2;Chemical smell from a bag;A bag at row {row} leaks a strong cleaning product. {n} passengers are coughing.
-haz;A;2;Mercury thermometer broke;A mercury thermometer broke at {seat}. Nobody should step in it, and the row has to be closed.
+haz/case_dangerous_goods_mistake;A;2;Dangerous goods mistake;Cargo discovered that {n} boxes of lithium batteries were loaded without papers. They are in the aft hold.
+haz/case_chemical_smell_from_a_bag;A;2;Chemical smell from a bag;A bag at row {row} leaks a strong cleaning product. {n} passengers are coughing.
+haz/case_mercury_thermometer_broke;A;2;Mercury thermometer broke;A mercury thermometer broke at {seat}. Nobody should step in it, and the row has to be closed.
 haz;A;1;Snake in a backpack;A child in row {row} says the snake in the backpack is gone. The parents thought it was a toy.
 haz;A;2;Scorpion in the cabin;{who} in {seat} was stung by a scorpion that came out of hand luggage. It has not been found again.
 # --- crew
@@ -178,26 +180,26 @@ crw;Aohi;3;First officer unwell;Captain, it's the first officer. Terrible stomac
 crw;A;3;Pilot passed out;Captain, your colleague was out cold for a minute! We've got the seat back, and the oxygen on.
 crw;A;2;Purser unwell;The purser has a migraine and cannot see properly. The team is one short for the landing.
 crw;A;2;Crew member fainted;A crew member fainted in the aft galley. They have been awake since four this morning.
-crw;A;2;Crew over their hours;With this delay the crew will exceed their duty time. Company asks whether you want to stop on the way.
-crw;A;2;Glasses broken;The other pilot broke their only glasses and cannot read the approach chart.
-crw;A;3;Both pilots ate the fish;Captain, did you both have the fish? Please tell me you didn't. It was bad. You've got a few hours, if you're lucky.
-crw;A;1;Crew member lost a lens;A contact lens fell behind the centre console. Please look before you put your feet down.
-crw;g;2;Cabin crew member unfit;A crew member failed the alcohol test at the gate. You are below the minimum crew.
-crw;A;2;Two crew members ill;Two cabin crew members have the same stomach bug. Passengers offered to hand out the drinks.
+crw/case_crew_over_their_hours;A;2;Crew over their hours;With this delay the crew will exceed their duty time. Company asks whether you want to stop on the way.
+crw/pilot_glasses;A;2;Glasses broken;The other pilot broke their glasses and can't read the approach chart. They're checking for a spare pair.
+crw/pilot_meals;A;3;Possible exposure to a contaminated meal;Both pilots were offered the same fish as the passengers who are now ill. Did either of you eat it?
+crw/case_crew_member_lost_a_lens;A;1;Crew member lost a lens;A contact lens fell behind the centre console. Please look before you put your feet down.
+crw/standby_crew;g;2;Cabin crew member unfit;A crew member failed the alcohol test at the gate. You are below the minimum crew.
+crw/crew_patients;A;2;Two crew members ill;Two cabin crew members have the same stomach bug. Passengers offered to hand out the drinks.
 # --- cabin life
 pax/cabin;A;2;Dog having a fit;An assistance dog in row {row} is having a seizure. The owner is blind and very upset.
 pax;A;1;Cat on the loose;A cat escaped from its carrier and is under the seats around row {row}.
 pax;A;1;Marriage proposal;{who} in {seat} wants to propose over the public address. The crew think it may go badly.
-pax;A;2;Child travelling alone missing;The child travelling alone from {seat} is not in their seat. The crew are checking the toilets.
+pax/case_child_travelling_alone_missing;A;2;Child travelling alone missing;The child travelling alone from {seat} is not in their seat. The crew are checking the toilets.
 pax;A;2;Passenger stuck in the toilet;{who} has been stuck in the aft toilet for {min} minutes. The lock has broken.
 pax;A;2;Death of a passenger;{who} in {seat} has died in their sleep. The family is on board. The crew ask for privacy on arrival.
-pax;Aohi;1;Wrong flight;{who} in {seat} believes they are going to another city. Nobody noticed at boarding.
-pax;A;1;Celebrity on board;A well known singer in {seat} is surrounded by {min} fans. The aisle is blocked.
-pax;A;1;Seat taken twice;Two passengers hold a valid boarding pass for {seat}. One is sitting on a crew seat for now.
+pax/wrong_flight;Aohi;1;Wrong flight;{who} in {seat} believes they are going to another city. Nobody noticed at boarding.
+pax/case_celebrity_on_board;A;1;Celebrity on board;A well known singer in {seat} is surrounded by {group} fans. The aisle is blocked.
+pax/case_seat_taken_twice;A;1;Seat taken twice;Two passengers hold a valid boarding pass for {seat}. One is sitting on a crew seat for now.
 pax;A;2;Ashes spilled;An urn opened in the bin at row {row}. The family asks for help and time.
 pax;A;2;Heavy smell in the cabin;A fruit in the overhead bin smells so strongly that {n} passengers have been sick.
-pax;g;1;Too many bags;The bins are full and {min} bags are in the aisle. Departure will be late.
-pax;g;1;Nobody to load the bags;The loaders have gone on strike. Company asks whether you would leave without bags.
+pax/case_too_many_bags;g;1;Too many bags;The bins are full and {group} bags are in the aisle. Departure will be late.
+pax/case_nobody_to_load_the_bags;g;1;Nobody to load the bags;The loaders have gone on strike. Company asks whether you would leave without bags.
 pax;i;1;Applause and a cake;It is the purser's last flight. The crew ask for a water salute if you have a minute.
 pax;r;1;Ghost in the crew rest;{n} crew members refuse to use the rest area because of the voices. It may be the air conditioning.
 pax;r;1;Passenger sees something;Half the cabin is filming lights that follow the aircraft. They look like satellites, probably.
@@ -230,32 +232,32 @@ dst;cr;2;Night curfew;With this delay you will reach {dest} after the curfew. No
 dst;cr;2;Wildfire smoke;Smoke from a wildfire covers {dest}, and fire-fighting aircraft have priority.
 dst;cr;2;Customs system down;Passport control at {dest} is down. Arrivals stay on board for at least {min} minutes.
 dst;r;2;Company wants you elsewhere;Operations needs your aircraft at another base and asks you to divert. Passengers will continue by coach.
-dst;r;2;Fuel does not add up;Dispatch found a mistake in your fuel calculation. You should refuel before {dest}.
+dst/fuel_stop;r;2;Fuel does not add up;Dispatch found a mistake in your fuel calculation. You should refuel before {dest}.
 # --- company and airport messages
 dis;r;1;Change of gate;{dest} cannot give you a gate with a jetway. Expect a remote stand and buses.
 dis;r;2;Patient waiting for an organ;The cool box in the forward galley carries a donor organ. Please fly the fastest profile you can.
 dis;r;2;Relative on board;Company has very bad news for {who} in {seat}. They ask you to have someone meet them on arrival.
-dis;Ago;1;Number of passengers is wrong;The load sheet says one more passenger than the crew count. Please count again.
+dis/case_number_of_passengers_is_wrong;Ago;1;Number of passengers is wrong;The load sheet says one more passenger than the crew count. Please count again.
 dis;g;2;Slot missed;You lost your departure slot. The next one is in {min} minutes, unless the passengers can wait on board.
 dis;g;2;Extra passenger under guard;Police bring {who} for transport, with {n} officers. They board last, by the rear stairs.
 dis;A;2;Maintenance message;The aircraft sent a warning about the aft toilet pump by itself. Maintenance asks you to leave that toilet closed.
 dis;p;2;Aircraft swap;This aircraft is needed elsewhere in {min} minutes. Everyone must be off as soon as possible.
 dis;i;2;Fire drill on your taxi route;The fire service is practising next to your taxiway. Do not be surprised by smoke.
-dis;r;1;Company survey;Operations asks the captain to rate today's sandwiches from 1 to 5. Anything below 3 needs a report.
+dis/sandwich_score;r;1;Company survey;Operations asks the captain to rate today's sandwiches from 1 to 5. Anything below 3 needs a report.
 # --- on the ground around you
-gnd;gp;3;Collision on the apron;A baggage tractor's just hit a fuel truck, right next to you! There's fuel all over the ground!
+gnd/apron_spill;gp;3;Collision on the apron;A baggage tractor's just hit a fuel truck, right next to you! There's fuel all over the ground!
 gnd@behind;ohi;3;Another aircraft needs help;Hold your position! The aircraft behind you is evacuating, and there are people running on the taxiway!
 gnd;ohi;2;Emergency landing expected;Another flight will land with a burst tyre. Hold your position, fire crews need the road.
 gnd;gp;2;Bomb disposal next door;Bomb disposal is working two stands away. Nobody may use the ramp on that side.
 gnd;i;2;Stand is occupied;A broken down truck blocks your stand. Towing takes {min} minutes.
 gnd@terminal;gp;2;Person on the roof;Somebody is on the terminal roof above your stand. Police closed the jetway.
-gnd*wind;gp;1;Runaway baggage cart;An empty cart was blown across the apron and stopped against your nose wheel. No damage is visible.
+gnd/case_runaway_baggage_cart*wind;gp;1;Runaway baggage cart;An empty cart was blown across the apron and stopped against your nose wheel. No damage is visible.
 # --- on the runway or at the holding point, before departure
 med;h;3;Collapse before take-off;Captain, stop! {who} in {seat} just slid out of the belt, and won't answer us! We're all up in the aisle!
 unr;oh;2;Wants to get off now;{who} in {seat} is standing there with their bag, and wants to get off. Right now, before we go.
 fir;h;3;Smoke before take-off;Captain, don't go! There's smoke coming out of the vents over row {row}. It's thin, but it's smoke!
-sec;oh;3;Phone message from a passenger;Captain, {who} has just shown us their phone. The message says, don't take that flight. There's no name.
-crw;h;2;Cabin not ready;The purser calls: a crew member fell on the jump seat and the seat is broken. The cabin is not ready.
+sec/case_phone_message_from_a_passenger;oh;3;Phone message from a passenger;Captain, {who} has just shown us their phone. The message says, don't take that flight. There's no name.
+crw/case_cabin_not_ready;h;2;Cabin not ready;The purser calls: a crew member fell on the jump seat and the seat is broken. The cabin is not ready.
 tec;oh;2;Noise from a door;Door {door} rattles, and the crew hear air although it shows closed. They want you to know before take-off.
 haz/sweep@runway;go;2;Birds on the runway;Tower sees a large flock of birds halfway down the runway. Airport ops are chasing them off. Nobody departs until {until}.
 haz/sweep@runway;go;2;Object on the runway;The flight that just left reports something on the runway, perhaps a piece of luggage. Airport ops are going to get it. Nobody departs until {until}.
@@ -280,7 +282,7 @@ avi/engine;oh;2;Engine start went wrong;Engine {eng} got very hot during the sta
 avi/engine;oh;3;Engine failure before take-off;Whoa! Engine {eng} just blew! One big bang, and there were sparks!
 avi/engine;A;2;Reverser unlocked;The light says that the reverser on engine {eng} is not locked. Nothing else feels wrong.
 avi/engine;A;2;Fuel filter blocked;The fuel filter on engine {eng} is blocked, and running on its bypass. Dirty fuel is possible.
-avi/engine;r;3;Both engines surge;All the engines just surged, all of them at once! They're back now. Fuel? Ice? Ash? I've got no idea!
+avi/case_multiple_engine_surges;r;3;Multiple engine surges;All engines surged at once. They've recovered, but we don't know why.
 avi/engine;A;2;Engine ice protection failed;Heating on engine {eng} has failed, and there is ice in the clouds ahead.
 avi/engine;PA;3;Loud bang from an engine;What was that bang? Engine {eng} is down to half, and somebody back there can see a hole in the wing!
 avi/engine;A;2;Oil streak on an engine;The crew report a dark wet streak along engine {eng}, getting longer.
@@ -402,16 +404,16 @@ dis;g;2;Aircraft is too heavy;The load is over the limit. Either bags or passeng
 dis/late;go;2;Load sheet was wrong;The loaders found a pallet in the wrong place. The balance has to be worked out again.
 dis;r;2;Higher speed please;You would arrive {min} minutes late. Dispatch asks if you can fly faster.
 dis;r;2;Slow down please;There is no stand for you yet at {dest}. Dispatch asks you to fly slower.
-dis;r;1;Crossword from dispatch;The night shift needs a word with seven letters for "always late". They are asking all crews.
+dis/case_crossword_from_dispatch;r;1;Crossword from dispatch;The night shift needs a word with seven letters for "always late". They are asking all crews.
 dis;r;2;Your next flight has changed;You were going home after this. Now Operations has another flight for you.
-dis;r;2;Company jet needs help;Another crew of your company cannot reach dispatch. You are asked to pass on a message.
-dis;p;2;Passenger left a bag of money;Cleaning staff found a bag with a lot of cash under row {row}. Police and company want to hear from you.
-dis;g;1;Catering sent the wrong meals;The trolleys are full of children's meals. All of them.
+dis/case_company_jet_needs_help;r;2;Company jet needs help;We can't reach our other flight. Please ask them to send dispatch their current position report.
+dis/case_passenger_left_a_bag_of_money;p;2;Passenger left a bag of money;Cleaning staff found a bag with a lot of cash under row {row}. Police and company want to hear from you.
+dis/case_catering_sent_the_wrong_meals;g;1;Catering sent the wrong meals;The trolleys are full of children's meals. All of them.
 dis;r;1;Birthday in the control centre;Dispatch has cake, and wanted every crew to know it.
 dis;d;2;Change of runway at arrival;Dispatch hears that {dest} is changing runways, and asks you to check your landing figures.
 dis/late;g;2;Crew bus broke down;Half of your cabin crew is stuck in a bus on the motorway.
 dis;r;2;Company computer failure;All company systems are down. Dispatch works with paper, and may forget you.
-dis;p;2;Aircraft inspection;Inspectors from the authority want to see the aircraft and your papers. Now.
+dis/case_aircraft_inspection;p;2;Aircraft inspection;Inspectors from the authority want to see the aircraft and your papers. Now.
 dis/late;g;2;Fuel truck is late;The refuelling truck has not come. You have enough for {dest}, but not for the reserve.
 # --- the coffee department
 pax/coffee;Ag;1;Coffee machine is broken;The last working coffee machine has stopped. The purser says this is an emergency.
@@ -436,10 +438,10 @@ med;A;3;Heatstroke;Captain, {who} spent the whole day in the sun. Burning hot, n
 med;A;3;Stopped breathing in the toilet;Captain, we've just found {who} on the toilet floor! All blue, and hardly breathing!
 med;A;2;Broken hip;{who} fell in the dark on the way to the toilet and cannot stand up.
 med;A;2;Nut dust in the cabin;A child with a severe nut allergy is getting worse. Somebody near row {row} opened a bag of peanuts.
-med;A;2;Appendix;{who} has strong pain low on the right side, with fever. A nurse on board thinks of the appendix.
+med;A;2;Appendix;After an earlier report of abdominal pain, the pain has moved to the lower right side. A nurse on board suspects appendicitis.
 med;g;2;Passenger looks too ill to fly;{who} can hardly walk and says it is only a cold. The purser is not so sure.
-med;r;3;Two patients at once;Captain, {who} fainted at row {row}, and now there's another one down in the galley! I've only got two hands!
-med;A;1;Hiccups for two hours;{who} in {seat} has had hiccups since take-off. Row {row} is giving advice.
+med/two_patients;r;3;Two patients at once;Captain, {who} fainted at row {row}, and now there's another one down in the galley! I've only got two hands!
+med;A;1;Persistent hiccups;{who} in {seat} has had hiccups since take-off. Row {row} is giving advice.
 med;A;1;Contact lens lost in the eye;{who} cannot find one contact lens. It may still be in the eye.
 med;p;2;Fainted at the door;{who} fainted on the last step before the door. The queue is standing still.
 # --- injuries
@@ -450,10 +452,10 @@ inj;A;2;Fell over a bag;{who} fell over a bag in the aisle and hit the armrest. 
 inj;A;3;Deep cut;Captain, {who} in {seat} cut an artery on a broken bottle! We're pressing on it as hard as we can.
 inj;A;2;Child under a trolley;A trolley rolled over the foot of a child at row {row}.
 inj;d;2;Thrown forward;{who} was standing when you slowed down, and hit the wall of the galley.
-inj;p;2;Fell from the steps;A cleaner fell from the rear steps and cannot move one arm.
+inj/access_453;p;2;Fell from the steps;A cleaner fell from the rear steps and cannot move one arm.
 inj;A;1;Stubbed toe;{who} walked barefoot and met a seat rail. The toe is blue, the language colourful.
 # --- unruly
-unr;A;2;Drone flown in the cabin;{who} in {seat} has started a small drone in the cabin. It is now over row {row}.
+unr/mini_drone;A;2;Drone flown in the cabin;A passenger launched a mini drone from {seat}. It's heading towards the galley and the crew have asked them to land it.
 unr;A;2;Vaping under a blanket;{who} in {seat} is hiding under a blanket and blowing clouds out of it.
 unr;A;3;Tries to open the emergency exit;Captain, {who} has got the handle of door {door}, and won't let go! It can't open up here, but they're all screaming!
 unr;A;2;Undressed in the aisle;{who} took off all their clothes, and says that it is too hot.
@@ -462,23 +464,23 @@ unr;A;2;Preaching over the seats;{who} is standing on a seat and announces the e
 unr;A;2;Filming the crew;{who} films the crew from very close, and has already broadcast two of their names.
 unr;A;3;Headbutt in the galley;Captain, {who} just headbutted one of us, in the galley! They're both bleeding.
 unr;A;2;Drinks their own alcohol;{who} in {seat} has finished a bottle from the duty-free shop and asks for ice.
-unr;A;2;Refuses to fasten the belt;{who} in {seat} says that belts are against their freedom. Landing is coming closer.
+unr;A;2;Refuses to fasten the belt;The seat belt sign is on and the passenger in {seat} refuses to buckle up.
 unr;A;2;Bets on the landing;A group at row {row} takes bets on the landing, with real money, and two of them are now arguing.
 unr;p;2;Barricaded in the toilet;{who} does not come out of the toilet. The aircraft is otherwise empty.
 unr;g;2;Will not give up the seat;{who} sits in {seat} without a ticket for it and will not move.
 unr;gp;2;Punched the ground staff;{who} hit a ground handler at the door because of a bag.
 unr;A;1;Snoring like a saw;{who} in {seat} snores so loudly that {n} rows have complained.
-unr;A;1;Barefoot on the armrest;Somebody's feet are on the armrest of {seat}. They are not the feet of {seat}.
+unr;A;1;Barefoot on the armrest;Someone has put their bare feet on the armrest of {seat}. The passenger sitting there wants them moved.
 unr;A;1;Guitar at night;{who} has brought a guitar, and knows four songs.
 # --- security
 sec/threat;A;2;Strange name for a hotspot;A passenger sees a wireless network with a threatening name. It is somewhere near row {row}.
-sec;A;2;Unknown powder in an envelope;{who} opened an envelope and found white powder. Nobody has touched it since.
+sec/case_unknown_powder_in_an_envelope;A;2;Unknown powder in an envelope;{who} opened an envelope and found white powder. Nobody has touched it since.
 sec/offload;g;2;Empty seat with a bag in the hold;One passenger did not board, but their bag is in the hold.
 sec/threat;A;3;Bomb threat by phone;Somebody's called about your flight, captain. It's probably a bad joke. But we're not sure, and I don't like not sure.
 sec;A;2;Hidden phone in the toilet;A cleaner's phone, taped behind the mirror, is recording. The crew have covered it.
 sec/person;g;2;Stranger in a uniform;Somebody in a vest, without a badge, was seen inside the aircraft.
 sec/threat;A;2;Lock on the hold is broken;Photos from the loading show that the seal on one hold door was already broken.
-sec/person;g;2;Passenger too nervous;{who} in {seat} is sweating, has no bags, and asks when the doors close.
+sec/case_passenger_too_nervous;g;2;Passenger too nervous;{who} in {seat} is sweating, has no bags, and asks when the doors close.
 # --- fire and smoke
 fir;A;3;Smoke behind a wall panel;Captain, there's smoke coming from a gap at row {row}! That panel's too hot to touch!
 fir/hold;A;3;Cargo fire warning;Cargo fire! Aft hold! I've fired the bottles!
@@ -521,8 +523,8 @@ haz;d;2;Flock of geese reported;The flight ahead of you met a flock of geese at 
 haz*rain;d;2;Heavy rain at the destination;The runway at {dest} is under water in places. The last crew braked longer than they liked.
 haz;A;2;Large hail in the clouds;The flight ahead of you reports hail as big as eggs.
 haz;r;2;Mountain waves;Speed goes up and down by thirty knots, although you touch nothing.
-haz;cd;2;Parachutists below;Somebody dropped parachutists at the wrong place. They are between you and the airport.
-haz;r;2;Satellite coming down;An old satellite will burn up tonight, somewhere near your route.
+haz/case_parachutists_below;cd;2;Parachutists below;Somebody dropped parachutists at the wrong place. They are between you and the airport.
+haz/case_satellite_coming_down;r;2;Satellite coming down;An old satellite will burn up tonight, somewhere near your route.
 haz;cd;2;Kites near the airport;A kite festival is using strings longer than allowed, right under the approach.
 haz*wind;gohip;2;Storm gusts on the ground;Gusts are above the limit for opening the doors. A baggage container is rolling across the apron.
 haz*warm;gohip;2;Swarm of locusts;Locusts cover the front windows and the probes.
@@ -531,28 +533,28 @@ haz;r;1;Northern lights;The whole sky is green. Half the cabin wants to come and
 crw/captain;Aoi;3;You feel unwell;Captain? You're sweating, and you keep holding your chest. Talk to me.
 crw/captain;A;2;Your eyes hurt;A bright flash from outside hit your eyes. You see spots, and can hardly read the screens.
 crw/captain;A;2;You have eaten something bad;Your stomach turns, and it is getting hard to concentrate. You feel unwell.
-crw/captain;Aoh;2;You have not slept;You have read the same line four times. The first officer asks if you are all right.
+crw/pilot_fatigue;Aoh;2;You have not slept;You have read the same line four times. The first officer asks if you are all right.
 crw/pilotdown;A;3;First officer has chest pain;Captain, your first officer's gone grey, with pain in the chest. You're flying alone.
 crw/pilotdown;A;3;First officer had a seizure;Captain, the first officer's having a seizure, over the controls! Two of us are pulling them back!
 crw/pilotdown;A;3;Relief pilot does not wake up;Captain, it's the relief pilot. Passed out in the crew rest, and I can't wake them. It's just the two of you now.
-crw/pilotdown;A;2;First officer cannot see;The first officer is unwell and has lost the sight in one eye. They are calm, but of no use at the controls.
+crw/pilotdown;A;2;First officer cannot see;The first officer has lost sight in one eye. They're calm but can't operate the controls.
 crw/pilotdown;A;2;First officer very sick;The first officer is ill and has not left the toilet for {min} minutes.
-crw/cabincrew;A;2;Two flight attendants ill;Two of the cabin crew are ill. The doors at the back have nobody.
+crw/crew_patients;A;2;Two flight attendants ill;Two cabin crew members are ill. The rear doors are unstaffed.
 crw/cabincrew;A;3;Flight attendant unconscious;Captain, one of ours is down! She hit her head in the galley, and she isn't answering me!
 crw/cabincrew;A;2;Flight attendant burned;A flight attendant fell against the oven and burned both hands.
 crw/cabincrew;Aoh;2;Flight attendant in panic;The youngest of the crew is unwell. She is shaking and cannot sit at her door.
-crw/cabincrew;A;3;Crew faint one after another;Captain, three of my crew have fainted, one after the other! The rest of us are on oxygen!
+crw/crew_patients;A;3;Crew faint one after another;Captain, three of my crew have fainted, one after the other! The rest of us are on oxygen!
 crw/late;g;2;First officer is late;Your first officer is stuck in traffic, and departure is in {min} minutes.
-crw;A;1;Crew quarrel;Two of the cabin crew are not talking to each other. The trolley is doing the talking.
+crw/case_crew_quarrel;A;1;Crew quarrel;Two of the cabin crew are not talking to each other. The trolley is doing the talking.
 # --- cabin
 pax;A;2;Baby does not stop crying;A baby has been crying for two hours. The parents are close to crying too.
 pax;A;2;Passenger without a visa;{who} in {seat} has found out that the visa for {dest} is for last year.
 pax;A;2;Surprise exit row;The passenger at the emergency exit does not understand any language that the crew speak.
 pax;A;2;Afraid of flying;{who} in {seat} holds on to the crew and asks every minute if this noise is normal.
 pax;A;2;Lost hearing aid;{who} lost a hearing aid worth more than the ticket. Row {row} is on its knees.
-pax;A;2;Oxygen bottle rolled away;A passenger's oxygen bottle came loose, and rolls up and down the aisle.
+pax/loose_oxygen;A;2;Oxygen bottle rolled away;An airline portable oxygen cylinder has come loose from a broken bracket in the galley. The crew have stopped it rolling.
 pax;A;2;Wheelchair was not loaded;{who} has just learned that their wheelchair is still at the departure airport.
-pax;A;2;Wants to speak to the captain;{who} in {seat} says that he is an engineer, and that the sound of the wing is wrong.
+pax;A;2;Wants to speak to the captain;{who} in {seat} says they're an engineer and wants to speak to you about a noise from the wing.
 pax;A;2;Too many babies;There are more babies than masks in row {row}. Somebody has to move.
 pax;A;2;Ring lost in the toilet;{who} dropped an engagement ring into the toilet. It was going to be a surprise.
 pax;A;2;Emotional support duck;A duck is sitting in {seat}. It has papers. The neighbour is allergic.
@@ -563,13 +565,13 @@ pax;A;1;Passenger knits a very long scarf;The scarf has reached row {row}. Peopl
 pax;A;1;Child asks to see the cockpit;A child sent you a drawing of the aircraft, and asks to see the cockpit after landing.
 pax;A;1;Meal choice is gone;No more chicken. Only the fish is left, and everybody has seen the film.
 pax;A;1;Magician at work;{who} made a watch disappear. The owner would like it back now.
-pax;A;1;Sleepwalker;{who} in {seat} is walking up and down, asleep, and very polite.
+pax;A;1;Sleepwalker;The passenger from {seat} is sleepwalking in the aisle.
 pax;A;1;Famous cat;A cat with two million followers is in {seat}. The queue for pictures blocks the aisle.
 pax;g;2;Class of schoolchildren;Forty children are on board, and the teacher counts thirty-nine.
 pax;g;1;Cello has a ticket;A cello has seat {seat}, and the belt is too short for it.
 pax;g;2;Overbooked;There are {n} passengers more than seats. All of them have a boarding pass.
 pax;p;1;Passenger is still asleep;{who} in {seat} slept through the landing. The cleaners are working around them.
-pax;p;2;Nobody collects the child;A child travelling alone is still on board. Nobody has come for them.
+pax/case_nobody_collects_the_child;p;2;Nobody collects the child;A child travelling alone is still on board. Nobody has come for them.
 pax;i;2;Phone slipped into a seat;A phone is stuck in the seat at {seat}, and it gets warm whenever somebody moves.
 # --- destination
 dst*ice;cr;2;Freezing rain at the destination;Freezing rain has started at {dest}. The runway is like glass.
@@ -589,7 +591,7 @@ dst;r;2;Holding for an hour;Expect to hold for an hour at {dest}. Nobody says wh
 # --- on the ground
 gnd/inspect;gp;2;Wing tip touched a lamp;A truck pushed a lamp post against your {side} wing tip.
 gnd;gp;2;Power cut on the apron;All lights on the apron went out. Nobody is allowed to move.
-gnd/inway%facing;oi;2;Wrong turn ahead of you;The aircraft in front of you turned the wrong way. Now you are nose to nose.
+gnd/inway%facing;oi;2;Wrong turn ahead of you;{other}, stop immediately, hold position! You turned the wrong way. ... {you}, hold position as well. You are nose to nose.
 gnd@taxiway;oi;2;Taxiway is breaking up;The crew ahead of you has just seen it: the surface is breaking up, and pieces are flying around. Nobody had noticed.
 gnd/inway%across;oi;2;Tow bar broke;A tug lost the aircraft it was pulling, and it stands across your taxiway.
 gnd;oh;3;Smoke from the aircraft ahead;The one in front of you has smoke coming off a wheel! I don't think they know!
@@ -614,9 +616,9 @@ med;A;3;Heart device shocked three times;Captain, the heart device of {who} just
 med;A;3;Passenger turned blue;Captain, {who} in {seat} has been asleep since we took off. At least that's what we all thought. Then the neighbour saw the colour of the face!
 med;A;3;Carbon monoxide symptoms;Captain, {who} in {seat} has a headache, red cheeks, and isn't making any sense. They slept next to a gas heater last night.
 med;Aohi;3;Throat swelling after a new pill;Captain, {who} in {seat} took a new pill an hour ago, and now the tongue's too big for the mouth!
-med;A;3;Baby born too early;Captain, the lady in {seat} is only 28 weeks pregnant, and the pains are strong. It's not a false alarm, she says. I believe her.
+med;A;3;Possible preterm labour;Captain, the lady in {seat} is only 28 weeks pregnant, and the pains are strong. It's not a false alarm, she says. I believe her.
 med;A;2;Twisted bowel;{who} in {seat} has waves of pain in the belly, and the belly is as hard as a board.
-med;A;2;Sudden deafness;{who} in {seat} cannot hear anything since the climb, on both sides.
+med;A;2;Sudden deafness;{who} in {seat} hasn't been able to hear out of either ear since the climb.
 med;A;2;Half the face does not move;{who} in {seat} smiles on one side only. They can still lift both arms.
 med;A;2;Heart rate very low;The smart watch of {who} in {seat} shows a pulse of 38. They feel weak, and the watch feels important.
 med;A;2;Broken tooth;{who} bit on an olive stone. The tooth is in two pieces, and the pain goes up to the eye.
@@ -637,7 +639,7 @@ med;A;2;Passenger with burns from the sun;{who} in {seat} fell asleep on the bea
 med;A;2;Passed out from the pressure socks;{who} in {seat} put the socks on too high and too tight, and one foot is now white and cold.
 med;g;2;Fever check at boarding;{who} has a high temperature and wants to fly all the same. The purser asks what you think.
 med;g;2;Oxygen machine without papers;{who} needs their own oxygen machine during the flight, and there is no approval for it.
-med*warm;gp;2;Collapse at the top of the stairs;{who} walked up to the aircraft in the heat and sank down in front of the door.
+med/access_640*warm;gp;2;Collapse at the top of the stairs;After climbing the stairs in the heat, {who} collapsed on the upper platform. They haven't fallen off the stairs.
 med;p;2;Does not remember the flight;{who} in {seat} does not know where they are, or how they came here.
 med;i;3;Stopped breathing after landing;Captain, {who} in {seat} has stopped breathing! And everybody's getting up already!
 med;ohi;2;Panic in the window seat;{who} in {seat} cannot get any air and pulls at the belt. The doors have been closed for ten minutes.
@@ -650,26 +652,26 @@ med;A;1;Hungover wedding guests;{n} wedding guests around row {row} ask for wate
 med;A;1;Passenger forgot the glasses;{who} in {seat} cannot see the film, the menu, or the toilet door.
 med;A;1;Bitten tongue;{who} in {seat} bit their tongue during the meal and now speaks like a pirate.
 med;A;1;Leg has gone to sleep;{who} stood up, and the leg did not. The neighbour caught them in time.
-med;g;1;Plaster from the first aid kit;{who} cut a finger on a suitcase lock. The crew want to know if they may open the kit for that.
+med/case_plaster_from_the_first_aid_kit;g;1;Plaster from the first aid kit;{who} cut a finger on a suitcase lock. The crew want to know if they may open the kit for that.
 # --- injuries
 inj;A;3;Head against the bin;Captain, {who} stood up, straight into an open bin. And now they can't tell me their own name.
 inj;A;3;Crew member under the trolley;Captain, a full trolley's come down on one of us, in the aft galley! She can't move her leg!
 inj;A;3;Scalded child;Captain, there's been an accident at row {row}. Boiling water, all over a child's arm. It's bad.
 inj;A;3;Screwdriver in the hand;Captain, {who} in {seat} has a screwdriver through the hand. Don't ask. We're leaving it in for now.
-inj;A;2;Elbow hit by the trolley;{who} had an elbow in the aisle. The trolley was faster, and the elbow does not bend any more.
-inj;A;2;Twisted knee;{who} climbed over two sleeping neighbours in {seat}. The knee stayed on the other side.
+inj;A;2;Elbow hit by the trolley;A trolley hit the elbow of a passenger leaning into the aisle. They can't bend their arm now.
+inj;A;2;Twisted knee;The passenger in {seat} twisted a knee while climbing past two sleeping neighbours.
 inj;A;2;Jaw is locked;{who} in {seat} yawned, and cannot close the mouth again.
 inj;A;2;Broken wrist;{who} slipped on an ice cube near the galley and fell on the hand.
 inj;A;2;Crew member cut by a can;One of the crew cut a finger to the bone on a drinks can.
 inj;A;2;Tea kettle burn;{who} in {seat} brought a travel kettle, and found a socket. The lap has a burn as big as a plate.
-inj;A;2;Baby fell from the cot;A baby fell from the cot at row {row} when it became bumpy. It cries, which the doctor says is good.
+inj/doctor_present;A;2;Baby fell from the cot;The baby fell out of the bassinet during turbulence. The doctor is with them now, and the baby is crying.
 inj;A;2;Fell down in the dark;{who} stumbled over a sleeping passenger on the floor. Both are hurt, and both want an apology.
 inj;A;2;Knitting needle;{who} in {seat} sat down on a knitting needle. It is still in place.
 inj;A;2;Pulled muscle in the back;{who} lifted a bag full of books into the bin, and has not been able to stand straight since.
-inj;g;2;Finger in the jetway door;{who} from the ground staff has a finger in the jetway door. Boarding has stopped.
-inj;gp;2;Fell from the loading belt;A loader jumped from the belt and landed badly. He is sitting under your wing, holding his foot.
-inj;gp;2;Hit by a baggage tractor;A cleaner was touched by a tractor in front of your nose. They can talk, but not stand.
-inj;p;2;Slipped on the wet steps;{who} slipped on the wet steps and slid down to the last one. The back hurts a lot.
+inj/access_669;g;2;Finger in the jetway door;{who} from the ground staff has a finger in the jetway door. Boarding has stopped.
+inj/access_670;gp;2;Fell from the loading belt;A loader jumped from the belt and landed badly. He is sitting under your wing, holding his foot.
+inj/access_671;gp;2;Hit by a baggage tractor;A baggage tractor struck a cleaner in front of the aircraft. They're conscious but unable to stand.
+inj/access_672;p;2;Slipped on the wet steps;{who} slipped on the wet steps and slid down to the last one. The back hurts a lot.
 inj;ohi;2;Stood up too early;{who} stood up while you were turning, and is now lying across row {row}.
 inj;A;1;Paper cut;{who} in {seat} has a paper cut from your own magazine, and would like the captain to know.
 inj;A;1;Bumped head;{who} met the bin above {seat} for the second time today.
@@ -681,7 +683,7 @@ unr;A;3;Broke the toilet door;Captain, {who} just kicked the toilet door off, an
 unr;A;3;Attack with hot coffee;Captain, {who} threw hot coffee at one of us, and is looking for another cup!
 unr;A;3;Choking a neighbour;Captain, {who} in {seat} has got the person in front by the neck! It takes four of us to pull them off!
 unr;A;3;Strange powder and a lot of energy;Captain, {who} took something in the toilet. Now they're running up and down the aisle, shouting numbers!
-unr;A;2;Group sings and stamps;A group of {min} is jumping at the same time, to see if the aircraft moves. It does.
+unr;A;2;Group sings and stamps;A group of {group} is jumping and stamping. One passenger keeps encouraging the others.
 unr;A;2;Poured wine over the neighbour;{who} in {seat} emptied a glass of red wine over a white shirt. On purpose, and slowly.
 unr;A;2;Opens other people's bags;{who} is going through the bins and opening bags that are not theirs.
 unr;A;2;Sits in the crew seat;{who} has taken the crew seat at door {door}, with a pillow, and refuses to move.
@@ -698,7 +700,7 @@ unr;A;2;Two exes in one row;Two people in row {row} were married once. Nobody to
 unr;A;2;Smoking again;{who} in {seat} was caught for the second time, with the smoke alarm in a shower cap.
 unr;A;2;Auction in the aisle;{who} is selling their duty-free goods in the aisle, with a lot of noise, and does not stop.
 unr;A;2;Wants the captain to apologise;{who} in {seat} is shouting about the delay, and follows the crew into the galley.
-unr;A;2;Will not wear clothes that fit the cabin;{who} in {seat} has come out of the toilet in swimming trunks, with a towel and a speaker.
+unr;A;2;Passenger in swimwear in the aisle;{who} in {seat} has come out of the toilet in swimming trunks, with a towel and a speaker.
 unr;A;2;Puts feet on the neighbour;{who} in {seat} has both feet on the lap of a stranger. The stranger is counting to ten.
 unr;g;2;Argument about a bag;{who} does not want to give up an oversized bag and is blocking the door with it.
 unr;g;2;Came on board singing;{who} sang all the way from the bar, and has sat down on somebody's hat. The crew smell the reason.
@@ -709,7 +711,7 @@ unr;i;2;Opened a door after landing;{who} has pulled the handle of door {door} w
 unr;oh;2;Climbed over the seats;{who} is climbing over the seats to sit next to a friend, while you are ready to go.
 unr;A;1;Very strong perfume;{who} in {seat} has used half a bottle. The front rows are crying, not from sadness.
 unr;A;1;Call with the loudspeaker on;{who} in {seat} is on a video call. By now everybody knows Aunt Monique.
-unr;A;1;Clips toenails;{who} in {seat} is cutting toenails. One has landed in row {row}.
+unr;A;1;Clips toenails;The passenger at {seat} is clipping their toenails. A clipping landed on another passenger in the same row.
 unr;A;1;Window shade dispute;Row {row} cannot agree if it is day or night.
 unr;A;1;Counts the rivets aloud;{who} in {seat} is counting rivets on the wing, aloud, and has reached four hundred.
 unr;A;1;Rings the bell every minute;{who} in {seat} likes the sound of the call bell.
@@ -724,22 +726,22 @@ sec;A;3;Package that nobody knows;Captain, there's a package in the life vest bo
 sec;A;2;Bag changed its place;A black bag has moved from row {row} to the last row, and nobody has seen who did it.
 sec;A;2;Box behind the toilet panel;A panel in the toilet was loose, and there is a small metal box behind it.
 sec;A;2;Suitcase with a blinking light;A suitcase in the bin at row {row} is blinking red, slowly.
-sec;g;2;Extra box in the hold;The loaders have one box more than on their list. It has no label.
+sec/case_extra_box_in_the_hold;g;2;Extra box in the hold;The loaders have one box more than on their list. It has no label.
 sec;g;2;Crew bag was open;One of the crew bags was left alone in the terminal for {min} minutes, and is now heavier than before.
 sec/outside;gp;2;Drone landed on the wing;A small drone has landed on your right wing. Nobody has come to fetch it.
-sec/person;A;2;Two passengers who pretend;Two passengers say that they do not know each other, but they pass notes all the time.
+sec/person;A;2;Passengers exchanging notes;Two passengers say that they do not know each other, but they pass notes all the time.
 sec/person;A;2;Jewel thief on board;Police think that {who} in {seat} is carrying stolen jewels. Please act as if nothing was the matter.
 sec/person;A;2;Passenger under a false name;{who} in {seat} did not react to their own name. Three times.
 sec/person;A;2;Escaped from a clinic;A clinic is missing a patient, and the description fits {who} in {seat}. They are said to be gentle.
 sec/person;A;2;Runaway teenager;A fifteen-year-old in {seat} is travelling with the passport of a sister. The parents have called the police.
-sec/person;A;2;Smuggler on board;Customs would like to look into the very heavy jacket of {who} in {seat}. Without warning them.
-sec/person;A;2;Witness needs protection;{who} in {seat} is a witness, and has seen somebody they know in the terminal. They ask to leave the aircraft last.
-sec/offload;g;2;Changed their mind;{who} does not want to fly any more. Two of their bags are in the hold.
+sec/person;A;2;Customs inspection requested;Customs would like to inspect the jacket of the passenger in {seat} discreetly.
+sec/protected_witness;A;2;Witness needs protection;A passenger in the witness protection programme recognised someone in the terminal. Security requests a discreet escort after the other passengers leave.
+sec/case_changed_their_mind;g;2;Changed their mind;{who} does not want to fly any more. Two of their bags are in the hold.
 sec/offload;g;2;Sixteen bags, one passenger;A passenger with sixteen checked bags is not at the gate, and does not answer.
 sec/unruly;gp;2;Somebody slipped past security;{who} walked through the wrong door without a check, and is now somewhere in your cabin, shouting.
 sec;A;1;Toy with a timer;A toy oven in the bin at row {row} rings every ten minutes. The cake is made of plastic.
-sec;A;1;Passenger takes many photos;{who} in {seat} takes pictures of every rivet. They are from a model aircraft club.
-sec;A;1;Locked briefcase;{who} in {seat} has a briefcase chained to the wrist. They have lost the key, and need the toilet.
+sec/case_passenger_takes_many_photos;A;1;Passenger takes many photos;{who} in {seat} takes pictures of every rivet. They are from a model aircraft club.
+sec/case_locked_briefcase;A;1;Locked briefcase;{who} in {seat} has a briefcase chained to the wrist. They have lost the key, and need the toilet.
 # --- fire and smoke
 fir;A;3;Electric blanket on fire;Captain, there's an electric blanket on fire at {seat}! The passenger's fine. The seat isn't!
 fir;A;3;Fire behind the galley wall;Captain, the galley wall's going brown, right in front of me! And it's crackling!
@@ -757,9 +759,9 @@ fir;A;2;Hoverboard hidden in a bag;A hoverboard in a bag at row {row} is getting
 fir;Agp;2;Backpack getting hot;There's a backpack under {seat}, and it's too hot to hold. The owner thinks there's a spare battery in it. Somewhere.
 fir;i;3;Tablet burning after landing;Captain, a tablet's on fire at {seat}! Everybody jumped up for their bags, and somebody's kicked it under the next row!
 fir/hold;A;3;Hold temperature rising;The forward hold's gone up twenty degrees in {min} minutes! That's not right, captain.
-fir/hold;A;2;Smoke detector in the hold failed;One of the two smoke detectors in the hold says fire, and the other one says nothing.
+fir/hold;A;2;Conflicting smoke detector indications in the hold;One hold detector has triggered a fire warning. The other shows no alarm.
 fir/hold;A;3;Batteries in the hold;Captain, there's a box of batteries in your hold, and they've just been recalled. The others like it caught fire.
-fir/fumes;A;2;Smell of paint;The cabin smells of fresh paint since the climb, and {n} passengers feel sick.
+fir/fumes;A;2;Smell of paint;The cabin has smelled of fresh paint since we started climbing. {n} passengers feel sick.
 fir;Agohi;2;Smartwatch smoking;{who} in {seat} threw a smartwatch down the aisle. It's still smoking, and nobody wants to pick it up.
 fir/fumes;cd;2;Haze in the cabin;A light blue haze hangs under the ceiling since the engines changed power.
 fir/fumes;oh;2;Exhaust from the aircraft ahead;The exhaust of the aircraft in front of you fills the cabin. People are coughing.
@@ -769,15 +771,15 @@ fir/outfire;A;3;Glowing metal at the engine;Captain, there's something glowing o
 fir/outside@behind;gp;2;Fire in a waste container;A container full of cabin waste is burning behind your tail.
 fir/outside@grass;gp;2;Grass fire beside the apron;Dry grass is burning next to the apron, and the wind blows towards you.
 fir/outside@grass;oi;2;Smoke over the taxiway;Thick smoke from a fire outside the airport is crossing your taxiway.
-fir;A;1;Steam from the oven;The smoke was steam, and the steam was fish. The crew are opening nothing more.
-fir;A;1;Overheated phone;The phone of {who} in {seat} has switched itself off, and is now cooling down on an ice pack.
+fir/case_steam_from_the_oven;A;1;Steam from the oven;The crew traced the vapour to steam from the oven. There is no smoke or visible fire.
+fir/case_overheated_phone;A;1;Overheated phone;A passenger's phone overheated and switched itself off. The crew are monitoring it. No smoke is visible.
 # --- reports from the cabin about the aircraft
 tec;A;2;Wing skin looks wrinkled;A passenger at row {row} says that the top of the wing has wrinkles that were not there before.
 tec;A;2;Row of seats came loose;The seats in row {row} move when somebody leans back. All three, together.
 tec;A;2;Vibration in the floor;Glasses are walking across the tables at the back.
 tec;A;2;Passenger hears a hiss;There is a thin, steady hiss from the wall at {seat}.
 tec;A;2;Ceiling panel fell down;A ceiling panel at row {row} fell into the aisle. Cables are hanging down.
-tec;A;2;Emergency lights came on;The emergency lights are burning by themselves, and the batteries will not last for ever.
+tec;A;2;Emergency lights came on;The emergency lights came on by themselves and are running down the batteries.
 tec;A;2;Galley floor is flooded;The water heater in the aft galley has burst, and the floor is under water.
 avi/inspect;g;2;Brake jammed at the stand;The tug's pulling, and we aren't moving. Every brake's off, except one on the {side}.
 tec;A;2;Cable on the wing;A passenger sees a cable hanging out of the {side} wing, waving.
@@ -792,12 +794,12 @@ tec;A;2;Window is covered in oil;The window at {seat} is brown on the outside, a
 avi/inspect;oi;2;Brake does not let go;I need a lot of power to get us moving. I think one brake on the {side} isn't letting go.
 avi/inspect;go;2;Speed shows sixty while parked;Look at that. We're standing still, and my side says sixty knots. There must be something in the tubes at the nose.
 tec;A;2;Public address has failed;The loudspeakers are silent. The crew are going from row to row, with their hands as a trumpet.
-tec;A;2;Wingtip light is broken;The glass of the light on the {side} wing tip is broken.
+tec;A;2;Wingtip light is broken;The light on the {side} wingtip has a broken lens.
 tec;c;2;Cover left on the aircraft;The crew behind saw a red ribbon flying at your nose during take-off.
 tec;cd;2;Noise since the gear moved;Since the wheels moved, there is a knocking under row {row}.
 tec;g;2;Fuel cap is missing;The fueller cannot find the cap on the {side} wing.
 avi/inspect;goh;2;Door light will not go out;Every door's closed, they've checked twice. But one light still says that a door's open.
-tec;g;2;Slide armed by mistake;A slide was armed when the door was about to be opened. It did not blow up, but it was close.
+tec;g;2;Slide armed by mistake;The door was nearly opened with the slide armed. The slide didn't deploy.
 tec/inspect;p;2;Something hangs under the belly;The marshaller says that a cable's hanging out under the belly. It wasn't there this morning.
 tec/inspect;g;2;Door sensor does not agree;Door {door} is closed, and the aircraft does not believe it.
 tec;gp;2;Bird nest in the tail;An engineer found a bird nest near the tail. There is somebody at home.
@@ -807,7 +809,7 @@ tec/inspect;i;2;Tail hit the runway;The tower thinks that your tail touched the 
 tec/inspect;i;2;Hard landing;The computer has printed a report about the landing. It is a long one.
 avi/inspect;go;2;Rudder leans to one side;The rudder's pushed over to the {side}, and there's hardly any wind. I'm not touching the pedals.
 tec;A;1;Screens show the moving map of yesterday;According to the screens, you are over the ocean. It is the wrong ocean.
-tec;A;1;Reading lamp has a life of its own;The lamp at {seat} goes on when the one in row {row} goes off.
+tec;A;1;Reading lamp has a life of its own;The reading light at {seat} turns on when the neighbouring light turns off.
 tec;A;1;Toilet paper has run out;There is none left. The crew have started on the napkins, and look at the safety cards.
 tec;A;1;Seat sings;The seat at {seat} squeaks in a melody. Somebody has recognised it.
 tec;A;1;Air vent blows snow;The vent above {seat} makes tiny snowflakes. The children love it.
@@ -843,7 +845,7 @@ avi/inspect;go;2;Lights at the wing tip are dead;The lights on the {side} wing t
 avi/radio;A;2;Controller and you talk at the same time;Every call is cut off by another one. Nobody knows if you have been understood.
 avi/pressure;cr;2;Pressure goes up and down;The cabin pressure swings like a swing. Ears all over the cabin complain.
 avi/pressure;cr;3;Hole in the fuselage;There was a bang, and now I can see daylight, next to row {row}! It's a small hole, captain. But it's a hole!
-avi/pressure;cr;2;Safety valve is open;The safety valve opens again and again, and each time some cabin air is gone.
+avi/pressure;cr;2;Safety valve is open;We're losing cabin air each time the safety valve opens.
 avi/fuel;A;3;Fuel leaking from an engine;We're losing fuel, on engine {eng}! You can see the spray behind it, and the numbers say the same!
 avi/fuel;A;3;Fuel trail behind the wing;Somebody's just called us. There's a long white trail behind our {side} wing! Captain, that's got to be fuel.
 avi/spill;oi;3;Fuel leaking on the taxiway;The crew behind us says there's fuel pouring out of our {side} wing!
@@ -861,7 +863,7 @@ avi/fumes;A;2;Air system is overheating;One of the air systems is too hot, and t
 avi;A;2;Air data computer failed;The left side has no height and no speed. The right side has both, we hope.
 avi;A;2;Window heating failed;The heating of your windscreen is off, and the glass is starting to fog up.
 avi;A;2;Autothrottle has its own ideas;The throttles move forward when they should move back.
-avi;A;2;Standby instruments failed;The small instrument in the middle is dark. It is the one for bad days.
+avi;A;2;Standby instruments failed;The standby instrument in the centre of the panel has gone dark.
 avi;A;2;Autopilot turns the wrong way;You ask for a left turn, and the autopilot goes right.
 avi;A;3;Stall warning without a reason;Stick shaker! But everything else looks normal! Do you believe that thing?
 avi;A;3;Batteries are very hot;The main battery's cooking! It's way too hot, and it's still going up!
@@ -887,7 +889,7 @@ avi/inspect;go;2;Pressurisation fault before departure;Both pressure controllers
 haz/weather;r;2;Turbulence at your level;Three crews in front of you have changed their level because of heavy turbulence.
 haz/weather;r;2;Line of storms ahead;There is a red line across the whole radar screen, with one thin gap in it.
 haz/weather*storm;d;2;Storm over the approach;A thunderstorm is sitting on the approach to {dest}, and does not move.
-haz/weather;cr;2;Towering clouds;The clouds are growing faster than you climb.
+haz/weather;cr;2;Towering clouds;The cloud tops ahead are rising rapidly.
 haz/weather;A;3;Inside a thunderstorm;We're right inside it! The radar never showed us this one! Hold on!
 haz/weather;r;2;Strong jet stream;The wind has gone up to two hundred knots, and the edge of it is rough.
 haz/weather*wind*storm;d;2;Low wind shear warning;The aircraft ahead lost twenty knots on the approach, all at once.
@@ -897,16 +899,16 @@ haz/weather;A;2;Freezing drizzle;The windscreen is white at the edges, and the w
 haz/weather;r;2;Ice crystals;There is a strange smell of sparks, and a rain of tiny ice crystals at high level.
 haz/weather*storm;d;2;Microburst reported;The airport warns of a microburst near the runway at {dest}.
 haz/weather;r;1;Saint Elmo's fire;Blue light is dancing on the windscreen. It is harmless, and very beautiful.
-haz;A;3;Near miss with a drone;A drone! It just went past your {side} window! I could see the propellers!
+haz/case_near_miss_with_a_drone;A;3;Near miss with a drone;A drone! It just went past your {side} window! I could see the propellers!
 haz/struck;cd;3;Collision with a drone;We've hit a drone! Right on the nose! There's plastic all over the windscreen!
 haz;cd;2;Glider without a transponder;A glider crossed in front of you. The pilot waved.
 haz;cd;2;Fireworks near the approach;A big firework has started right under your way. The colours reach your level.
 haz;d;2;Flock of storks;Two hundred storks are circling at four thousand feet, right before the airport.
 haz;c;2;Birds during take-off;You hit at least one bird after lift-off. The numbers look normal so far.
 haz;A;2;Sand in the air;There is dust from the desert at your level. The sky is orange.
-haz;r;2;Missile test announced;A test has been announced near your route, with one hour of warning.
-haz;r;2;Smoke from a forest fire;There is smoke at your level, and the cabin smells of wood.
-haz;r;2;Unknown aircraft close by;There is an aircraft below you that nobody can identify. It has kept your speed for {min} minutes.
+haz/case_missile_test_announced;r;2;Missile test announced;A test has been announced near your route, with one hour of warning.
+haz/case_smoke_from_a_forest_fire;r;2;Smoke from a forest fire;There is smoke at your level, and the cabin smells of wood.
+haz/case_unknown_aircraft_close_by;r;2;Unknown aircraft close by;There is an aircraft below you that nobody can identify. It has kept your speed for {min} minutes.
 haz;d;2;Crane near the runway;A crane at {dest} is higher than it is allowed to be, and stands close to the approach.
 haz;d;2;Laser show under the approach;A concert near {dest} is using lasers that reach up to you.
 haz/report;A;2;Frozen block fell from the aircraft;Somebody on the ground found a blue block of ice in the garden. It seems to be yours.
@@ -937,10 +939,10 @@ haz;r;1;Balloon with a camera;A school balloon with a small camera passes your w
 # --- crew
 crw/pilotdown;A;3;First officer has passed out;Captain, your first officer just passed out, in the middle of a sentence! They were telling you about dinner.
 crw/pilotdown;d;3;First officer frozen at the controls;Captain, look at the first officer. They're frozen on the controls, and they can't hear us!
-crw/pilotdown;A;2;First officer cannot hear;The first officer is unwell, and has lost the hearing on both sides after the climb.
+crw/pilotdown;A;2;First officer cannot hear;The first officer suddenly can't hear out of either ear.
 crw/pilotdown;A;3;First officer with an allergic reaction;Captain, the first officer had a prawn. One prawn! And now the face is swelling, and the eyes are closing!
 crw/pilotdown;A;2;First officer in great pain;The first officer is ill with what could be a kidney stone, and walks in circles in the galley.
-crw/captain;A;2;Sudden toothache;Your tooth exploded in the climb. You feel unwell, and can think of nothing else.
+crw/captain;A;2;Sudden toothache;You felt a sudden, sharp pain in a tooth during the climb.
 crw/captain;A;2;Cramp in your leg;You cannot feel the pedal any more. The leg is hard as wood, and you feel unwell.
 crw/captain;A;2;Bad news from home;A message from home has reached you through dispatch. You have read it three times, and feel sick.
 crw/captain;r;2;You fell asleep;You closed your eyes for a second. The clock says that it was {min} minutes. You feel sick.
@@ -948,24 +950,24 @@ crw/captain;A;3;Pain in your arm;Captain, what's the matter with your arm? You k
 crw/cabincrew;A;2;Purser lost their voice;The purser is ill, and cannot say a word any more. The announcements are made by the one who hates it most.
 crw/cabincrew;A;2;Crew member has back pain;One of the cabin crew is unwell, and cannot stand up from the jump seat any more.
 crw/cabincrew;A;2;Allergic crew member;One of the crew is ill after touching the flowers of a passenger. The hands are swollen.
-crw/cabincrew;A;3;Crew member fell down the crew stairs;Captain, one of ours has fallen down the crew stairs! She's out cold!
-crw/cabincrew;Agoh;2;Crew member is pregnant and unwell;One of the crew told the purser today, and nobody else. Now she feels faint.
-crw/cabincrew;A;2;Dizzy after the crew meal;{n} of the cabin crew feel sick after the same salad.
-crw/late;g;2;Crew member forgot the licence;One of the cabin crew has left the licence at home, and the home is {min} minutes away.
-crw/late;g;2;Not enough cabin crew;Two of the crew are stuck in a lift of the hotel. Operations asks if you would wait.
-crw/company;r;2;Crew rest is too short;Operations has counted again. Your rest after this flight is too short for the next one, and they ask if you would accept it.
-crw/company;g;2;Captain's licence check;An inspector would like to fly with you today, in the cockpit, with a notebook.
-crw/cabin;A;2;Crew member wants to resign;One of the crew has had enough, and has told the whole cabin so, over the PA.
-crw/cabin;A;2;Crew member recognised an old enemy;One of the crew went to school with {seat}. It was not a good time, and both remember it.
-crw;A;1;Uniform mishap;The purser's trousers have split. It is being solved with tape.
-crw;A;1;Crew have lost the corkscrew;The only corkscrew is gone. First class is calm, for the moment.
-crw;A;1;First officer has the hiccups;Every radio call now has a surprise in it.
+crw/cabincrew;A;3;Fall in the crew rest area;A crew member fell in the crew rest area and is unconscious.
+crw/cabincrew;Agoh;2;Crew member is pregnant and unwell;A crew member told the purser she's pregnant. She's feeling faint now.
+crw/crew_patients;A;2;Dizziness after the crew meal;{n} cabin crew members feel sick after eating the same salad.
+crw/late;g;2;Crew member forgot the licence;A cabin crew member left their licence at home. They can collect it themselves. The journey takes {min} minutes each way.
+crw/late;g;2;Not enough cabin crew;Two crew members are stuck in the hotel lift. Operations wants to know if we can wait.
+crw/case_crew_rest_is_too_short;r;2;Crew rest is too short;Operations has counted again. Your rest after this flight is too short for the next one, and they ask if you would accept it.
+crw/case_inspector_requests_a_cockpit_observation_flight;g;2;Inspector requests a cockpit observation flight;An inspector has requested a cockpit observation flight. Can we verify their credentials and authorisation?
+crw/case_crew_member_wants_to_resign;A;2;Crew member wants to resign;One of the crew has had enough, and has told the whole cabin so, over the PA.
+crw/case_crew_member_recognised_an_old_enemy;A;2;Crew member recognised an old enemy;One of the crew went to school with the passenger in {seat}. Neither remembers it fondly.
+crw/case_uniform_mishap;A;1;Uniform mishap;The purser's trousers have split. It is being solved with tape.
+crw/case_crew_have_lost_the_corkscrew;A;1;Crew have lost the corkscrew;The only corkscrew is gone. First class is calm, for the moment.
+crw/case_first_officer_has_the_hiccups;A;1;First officer has the hiccups;Every radio call now has a surprise in it.
 # --- cabin life
 pax;A;2;Mother left the pram with the baby food;The baby in row {row} is hungry, and the food is in the hold.
 pax;A;2;Passenger is stuck in a seat;{who} cannot get out of {seat}. The armrest does not move either.
 pax;A;2;Sleeping through the stop;{who} in {seat} should have left the aircraft at {origin}. They have just woken up.
 pax;A;2;Two funerals and a party;A group in mourning and a birthday party are sitting next to each other, around row {row}.
-pax;A;2;Teenagers lost their teacher;{min} teenagers are on board, and their teacher is not.
+pax;A;2;Teenagers lost their teacher;{group} students have boarded, but their teacher is missing.
 pax;A;2;Everybody wants to change seats;One family asked to sit together. Now {min} people are standing in the aisle.
 pax;A;2;Blind passenger without a guide;{who} in {seat} cannot see, and the person who should help them has missed the flight.
 pax;A;2;Passenger gets terrible news;{who} in {seat} has read a message, and cries so much that the whole section is silent.
@@ -977,16 +979,16 @@ pax;A;2;Medicine in the hold;{who} in {seat} needs a medicine in four hours, and
 pax;A;2;Wet from head to foot;Water from the bin has soaked {n} passengers in row {row}. They have nothing dry to wear.
 pax;A;2;Dispute over a bin;Three people claim the same bin at row {row}. One of them has brought a drum.
 pax;A;2;No meals for diets;None of the special meals are on board. {min} passengers have nothing that they may eat.
-pax;A;2;Child locked in the toilet;A small child has locked the toilet, and cannot open it again. It is singing.
-pax;A;2;Passengers refuse to wake up for landing;A whole row has taken sleeping pills. The belts are on, but the heads are everywhere.
+pax/case_child_locked_in_the_toilet;A;2;Child locked in the toilet;A child is locked in the lavatory. We can hear the child singing, but they can't open the door.
+pax;A;2;Passengers asleep during cabin checks;Several passengers slept through the cabin checks. One is awake now and refuses to fasten their belt.
 pax;A;2;Mourning family wants to pray;A family of {n} would like to use the galley for a prayer, and the trolleys are in the way.
-pax/lost;A;2;Lost wedding dress;The dress for tomorrow's wedding was in the wardrobe at the front. Now only the hanger is there.
+pax/case_lost_wedding_dress;A;2;Lost wedding dress;The dress for tomorrow's wedding was in the wardrobe at the front. Now only the hanger is there.
 pax/lost;A;2;Lost passport;{who} in {seat} cannot find the passport. They had it at boarding.
 pax/lost;A;2;Teeth in a napkin;{who} in {seat} wrapped their false teeth in a napkin. The napkin was collected with the trays.
-pax/lost;A;2;Lost teddy bear;A child in row {row} has lost a bear called Gustave. The whole aircraft can hear it.
+pax/lost;A;2;Lost teddy bear;A child in row {row} has lost a teddy bear called Gustave. We can hear the child crying throughout the cabin.
 pax/lost;A;2;Lost envelope with money;{who} in {seat} is missing an envelope with the money for a car.
-pax/lost;A;2;Missing glasses;{who} in {seat} cannot find the glasses, and without them cannot look for them.
-pax/lost;g;2;Lost boarding passes;{n} passengers have lost their boarding passes between the door and their seats.
+pax/lost;A;2;Missing glasses;The passenger in {seat} has lost their glasses and can't see well enough to search for them.
+pax/case_lost_boarding_passes;g;2;Lost boarding passes;{n} passengers have lost their boarding passes between the door and their seats.
 pax/lost;A;2;Contact lens on the carpet;{who} in {seat} has lost a lens, and row {row} is closed for traffic.
 pax/lost;A;1;Lost sock;{who} in {seat} took off two socks and can find only one.
 pax/lost;ip;2;Phone left behind;{who} from {seat} has come back to the door. The phone is still on board, and it is on silent.
@@ -994,21 +996,21 @@ pax/lost;A;2;Keys to a lion cage;{who} in {seat} works in a zoo, and has lost a 
 pax/request;A;1;Wants to thank the crew over the PA;{who} in {seat} would like to say a few words. They have {n} pages.
 pax/request;A;1;Poem for the captain;A school class has written a poem for you, and asks if it may read it to the cabin.
 pax/request;A;1;Birthday announcement;{who} in {seat} turns a hundred today. The family asks for an announcement.
-pax/request;A;1;Bingo in the cabin;The purser would like to play bingo with the cabin. The first prize is an upgrade to row {row}.
+pax/request;A;1;Bingo in the cabin;The purser wants to organise bingo. The prize would be an upgrade if a seat is available.
 pax/request;r;1;Wants to see the sunrise;Half the cabin asks if you could turn a little, for the sunrise.
 pax/request;A;1;Wedding vows at high level;A couple in row {row} would like to renew their vows, with you as the witness.
 pax/request;A;1;Yoga teacher offers a class;{who} in {seat} offers ten minutes of stretching for everybody.
 pax/request;A;1;Film crew on board;A film crew asks if it may film the meal service. It needs {min} volunteers who chew.
-pax/request;r;1;Moment of silence;A group on its way to a funeral asks for a minute of silence in the cabin.
+pax/case_moment_of_silence;r;1;Moment of silence;A group on its way to a funeral asks for a minute of silence in the cabin.
 pax/request;p;1;Picture with the captain;{min} passengers are waiting at the door for a picture with you.
-pax/request;g;1;Last look at the house;{who} in {seat} asks if you could fly over their village after take-off.
+pax/case_last_look_at_the_house;g;1;Last look at the house;{who} in {seat} asks if you could fly over their village after take-off.
 pax/request;A;1;Goal of the evening;A match is on, and the cabin asks if you could find out the score.
-pax/request;A;1;Upgrade for a tall passenger;{who} in {seat} is two metres and ten tall. The purser asks if they may move to the front.
+pax/request;A;1;Upgrade for a tall passenger;The passenger in {seat} is 2.10 metres tall. Can we move them to a seat with more legroom?
 pax;A;1;Socks on the armrest;The neighbours of {seat} have voted. It was unanimous.
 pax;A;1;Twins confuse the crew;The same passenger has received two meals, and says that it was the brother.
 pax;A;1;Chess game has an audience;Two strangers are playing chess in row {row}. Forty people know better.
 pax;A;1;Passenger snores in tune;{who} in {seat} snores along with the engines. A musician has confirmed the note.
-pax;A;1;Balloon animals;A clown in {seat} has made {min} balloon dogs. Some are bursting as you climb.
+pax;A;1;Balloon animals;A clown in {seat} has made balloon animals. Some of the balloons are bursting now.
 pax;g;1;Wrong seat numbers;Row thirteen does not exist, and {n} passengers have a ticket for it.
 pax;g;1;Huge teddy bear;{who} has bought a bear for {seat}. It is wider than the seat.
 pax;p;1;Everybody claps too long;The passengers are still clapping at the stand. Nobody is getting off.
@@ -1030,7 +1032,7 @@ dst;cr;2;Runway lights stolen;The cables of the runway lights at {dest} have bee
 dst;cr;2;Airport is full;{dest} has no more room, and asks everybody to hold or go elsewhere.
 dst;cr;2;Fighter jets on the runway;A military exercise has taken over {dest} for {min} minutes, and it has only just begun.
 dst*warm;cr;2;Balloon festival;The wind has turned, and forty hot air balloons are drifting towards {dest}.
-dst*ice;cr;2;Ice on the taxiways;You can land at {dest}, but nobody has been able to leave the runway since this morning.
+dst*ice;cr;2;Ice on the taxiways;Ice has blocked most runway exits at {dest}. Arrivals are facing delays.
 dst*warm;cr;2;Dust storm on its way;A dust storm will reach {dest} at about the same time as you.
 avi/inspect;oi;2;Bump under the nose wheel;We've just rolled over something. That was a hard bump, right under the nose wheel. I hope it's only the tyre.
 dst;cr;2;Approach lights failed;The approach lights at {dest} do not work, and the clouds are low.
@@ -1063,7 +1065,7 @@ dis;g;2;Leave without the meals;Catering is late. Operations asks if you would l
 dis;g;2;Broken air conditioning at the gate;It is getting hot in the cabin, and the ground unit is broken. Operations asks if you would start boarding all the same.
 dis;r;2;Pick up another crew;Operations asks if you would stop on the way to pick up a crew that is stuck.
 dis;r;2;Cheaper fuel on the way;Dispatch would save a lot of money if you landed somewhere else for fuel.
-dis;r;2;Passenger list was wrong;The authorities at {dest} have received the wrong list of passengers. Operations asks you to have them counted.
+dis/case_passenger_list_was_wrong;r;2;Passenger list was wrong;The authorities at {dest} have received the wrong list of passengers. Operations asks you to have them counted.
 dis;r;2;Save as much fuel as possible;Fuel is short at {dest}. Operations asks you to fly as slowly as you can.
 dis/tv;gp;1;Television team at the gate;A television team is making a film about your work. The press office asks if they may film the walk around the aircraft.
 dis/tv;gp;1;Reporter has three questions;A reporter and a camera operator are waiting at the foot of the stairs. They have three short questions for the captain.
@@ -1075,29 +1077,29 @@ gnd/heli;goi;1;Rescue helicopter crosses;A rescue helicopter with a patient on b
 gnd/heli;gp;1;Rescue helicopter at the next stand;A rescue helicopter will land right beside you to pick up a patient. Loose things will fly, and so will hats.
 dis;r;2;Journalist on board;Operations has found out that {seat} writes for a newspaper. They ask you to be charming.
 dis;r;2;Please do not land before the hour;The parking fee at {dest} drops at the full hour. Accounting asks you to come a little later.
-dis;r;2;Lost contact with another flight;Operations cannot reach another of your aircraft, and asks if you would try on the radio.
+dis/case_lost_contact_with_another_flight;r;2;Lost contact with another flight;Operations cannot reach another of your aircraft, and asks if you would try on the radio.
 dis;p;2;One more flight today;Operations is missing a crew, and asks if you would fly once more today.
-dis;p;2;Passengers are complaining;{n} passengers have already complained, about {n} different things. The station manager asks for your version.
+dis/case_passengers_are_complaining;p;2;Passengers are complaining;{n} passengers have already complained, about {n} different things. The station manager asks for your version.
 dis;p;2;Bags are still at the departure airport;All bags have stayed at {origin}. Somebody has to tell the passengers, and the station manager is looking at you.
-dis;p;2;Aircraft goes to the hangar;Maintenance wants the aircraft earlier. The cabin has to be empty in {min} minutes.
+dis/case_aircraft_goes_to_the_hangar;p;2;Aircraft goes to the hangar;Maintenance wants the aircraft earlier. The cabin has to be empty in {min} minutes.
 dis/delay;g;2;Departure delayed by traffic;The sky is full. Your departure time has moved by {min} minutes.
 dis/delay;g;2;Delay because of a missing paper;A signature is missing, and the person who signs is at lunch.
 dis/delay;g;2;Runway change delays everybody;The wind has turned, and everybody has to start from the other side. You are number {min} in the line.
 dis/cargo;r;2;Horses are nervous;The groom in the hold reports that one of the horses is kicking against its box.
 dis/cargo;Ag;2;Vaccines must stay cold;The box with the vaccines sends a signal: it is getting too warm in the hold.
 dis/cargo;Ag;2;Painting in the hold;A museum is worried about a painting in your hold. It does not like dry air, or turbulence.
-dis/cargo;A;2;Racing car came loose;The sender of a racing car sees on a tracker that it has moved by half a metre. In your hold.
+dis/case_racing_car_came_loose;A;2;Racing car came loose;The sender of a racing car sees on a tracker that it has moved by half a metre. In your hold.
 dis/cargo;Ag;2;Chicks by the thousand;Four thousand chicks are travelling below. The sender asks if they still have enough air.
 dis/cargo;A;2;Aquarium is leaking;A sensor in the hold reports water. Among your freight are {n} tanks with sharks. Small ones.
-dis/cargo;g;2;Coffin without papers;A coffin has been loaded, and the paper for it belongs to somebody else.
+dis/case_coffin_without_papers;g;2;Coffin without papers;A coffin has been loaded, and the paper for it belongs to somebody else.
 dis/cargo;Ag;2;Dog box is open;The sensor on a dog box in the hold says that it is open. The dog is called Brutus.
-dis;r;1;Lottery in the control centre;Dispatch has bought a ticket, and needs a lucky number from the captain.
+dis/case_lottery_in_the_control_centre;r;1;Lottery in the control centre;Dispatch has bought a ticket, and needs a lucky number from the captain.
 dis;r;1;Wrong message;Dispatch sent you a shopping list. They say that the eggs are important.
 dis;r;1;Who left the fridge open;Somebody left the fridge open in the crew room. They are asking every flight, one by one.
 dis;r;1;Joke of the day;Dispatch has a joke. You cannot escape, the printer is already running.
-dis;r;1;New company song;The company has a new song, and would like to hear your opinion. The honest one, they say.
+dis/case_new_company_song;r;1;New company song;The company has a new song, and would like to hear your opinion. The honest one, they say.
 dis;g;1;New pens have arrived;The company has sent new pens. There are four of them, for the whole crew.
-dis;p;1;Lost umbrella;Somebody left an umbrella in this cockpit in March. They would like to have it back.
+dis/case_lost_umbrella;p;1;Lost umbrella;Somebody left an umbrella in this cockpit in March. They would like to have it back.
 # --- on the ground
 gnd@grass;g;2;Pushed back into the grass;The tug has pushed another aircraft into the grass behind you. The way out is blocked.
 gnd;g;2;Bridge does not move;The jetway is still attached to your aircraft, and its motor is dead.
@@ -1125,10 +1127,10 @@ gnd/delay;g;2;Departures stopped;Nobody may leave for the moment. The tower is c
 gnd/delay;o;2;Long line for the runway;There are {min} aircraft in front of you, and one runway.
 gnd/delay;go;2;Royal flight has priority;Everything stops until a royal flight has landed. It is late.
 gnd/delay;oh;2;Departure route is closed;The way out of the area is closed, because of a parachute jump.
-gnd/delay;g;2;Work on the taxiway;Half of the taxiway is gone since this morning. Departures go one by one.
+gnd/delay;g;2;Work on the taxiway;Half the taxiway has been closed since this morning. Departures are moving through one at a time.
 gnd;g;1;Marshaller is dancing;The marshaller is dancing with the sticks. The passengers film it, and ask for more.
 gnd;p;1;Red carpet at your stand;There is a red carpet, and a band. It is for the aircraft next to you.
-gnd;g;1;Cat on the tractor;The airport cat is asleep on your pushback tractor. Nobody wants to be the one who wakes it.
+gnd/case_cat_on_the_tractor;g;1;Cat on the tractor;The airport cat is asleep on your pushback tractor. Nobody wants to be the one who wakes it.
 # ================================================================ 0.7.0: cargo flights only
 # --- crew and riders
 med/cg_ill;FA;3;Courier with chest pain;Captain, the courier's got chest pain! Grey, and sweating. And all we've got back here is a first aid kit.
@@ -1138,8 +1140,8 @@ med/cg_ill;FA;2;Relief pilot with a fever;The relief pilot woke up on the bunk w
 med/cg_ill;FA;2;Colleague with a migraine;Your colleague has a migraine with flashing lights in one eye. They can talk, but cannot read the instruments.
 med/cg_ill;FA;3;Rider short of breath;The mechanic's wheezing, captain, and his lips are blue! The inhaler's in a bag, on the main deck!
 med/cg_ill;FA;1;Courier is airsick;The courier has been sick twice and asks for a smoother level.
-inj/cg_ill;Fgp;2;Ramp agent fell from the loader;A ramp agent fell from the loader platform at the main deck door and cannot stand up.
-inj/cg_ill;Fgp;2;Loader trapped a foot;A loader caught a foot under a rolling pallet beside the aircraft. The ground crew called for help.
+inj/access_1141;Fgp;2;Ramp agent fell from the loader;A ramp agent fell from the loader platform at the main deck door and cannot stand up.
+inj/access_1142;Fgp;2;Loader trapped a foot;A loader caught a foot under a rolling pallet beside the aircraft. The ground crew called for help.
 # --- smoke and fire
 fir/cg_smoke;FA;3;Smoke on the main deck;Main deck smoke! And I can smell it. That's burning plastic, right through the door!
 fir/cg_smoke;FA;3;Lithium batteries smoking;Main deck smoke, up front! Hang on, what's up there? Oh no. A pallet of laptop batteries.
@@ -1167,10 +1169,10 @@ crg/cg_dgr;Fi;2;Dripping from the door sill;As you taxi in, the ground crew repo
 crg/cg_dgr;Fp;2;Solvent smell at the door;The ground crew opened the main deck door and stepped back: a strong smell of solvent.
 # --- live animals
 crg/cg_live;FA;2;Restless horses;The groom says the horses are restless and sweating. One keeps pulling at its rope.
-crg/cg_live;FA;2;Dogs howling in the hold;The dogs in the lower hold are howling. The groom thinks it is too warm down there.
+crg/case_dogs_howling_in_the_hold;FA;2;Dogs howling in the hold;The dogs in the lower hold are howling. The groom thinks it is too warm down there.
 crg/cg_live;FA;3;Horse kicking its stall;Captain, he's kicking his stall to pieces! I can't calm him down!
-crg/cg_live;FA;1;Chicks too warm;The day-old chicks on the main deck need it cooler, say the shipper's notes. It is two degrees too warm.
-crg/cg_live;Fg;2;Nervous giraffe;A young giraffe in its tall crate is very nervous before departure. The keeper asks for more time.
+crg/case_chicks_too_warm;FA;1;Chicks too warm;The day-old chicks on the main deck need it cooler, say the shipper's notes. It is two degrees too warm.
+crg/case_nervous_giraffe;Fg;2;Nervous giraffe;A young giraffe in its tall crate is very nervous before departure. The keeper asks for more time.
 crg/cg_live;Fp;1;Waiting for the border vet;The horses must see the border vet before they leave the aircraft, and the vet is late.
 # --- cold chain
 crg/cg_cool;FA;2;Vaccines getting warm;The main deck temperature is climbing. {n} pallets of vaccines must stay between 2 and 8 degrees.
@@ -1184,10 +1186,10 @@ crg/cg_door;Fgo;2;Cargo door will not close;The main deck door stops a hand's wi
 crg/cg_door;Fgo;2;Lower hold door light;The aft lower hold door light is on after pushback.
 # --- papers
 crg/cg_paper;Fg;1;Missing export papers;One pallet has no export papers. The handling agent wants to keep it here.
-crg/cg_paper;Fg;1;Airway bill missing;The airway bill for {n} pallets cannot be found. The office is looking.
+crg/cg_paper;Fg;1;Airway bill missing;The air waybill for {n} pallets is missing. The office is looking for it.
 crg/cg_paper;Fg;2;Customs want an x-ray;Customs want to x-ray two pallets before departure.
-crg/cg_paper;Fg;1;Wrong destination label;A pallet on the main deck is labelled for another airport. The loaders ask what to do.
-crg/cg_paper;Fg;1;Late express parcels;The handling agent has {n} more pallets of express parcels, if you can wait {min} minutes.
+crg/case_wrong_destination_label;Fg;1;Wrong destination label;A pallet on the main deck is labelled for another airport. The loaders ask what to do.
+crg/case_late_express_parcels;Fg;1;Late express parcels;The handling agent has {n} more pallets of express parcels, if you can wait {min} minutes.
 # --- fires in the auxiliary power unit
 avi/apufire;gp;3;APU fire at the stand;APU fire! There's the bell, and the light! The ramp crew can see smoke at the tail!
 avi/apufire;g;3;APU fire during boarding;APU fire! There are flames at the tail, and they're still walking on board!
@@ -1196,7 +1198,7 @@ avi/apufire;Fg;3;APU fire during loading;APU fire! There's smoke, and it's glowi
 avi/apufire;oh;3;APU fire before take-off;APU fire! I had my hand on the switch, I was just turning it off!
 avi/apufire;i;3;APU fire after landing;APU fire! The light's on, and tower can see smoke behind us!
 avi/apufire;p;3;APU fire after shutdown;APU fire! Look at the marshaller. He's waving both arms, and he's pointing at our tail!
-avi/apufire;gohip;3;APU fire bottle did not help;APU fire! It shut down, I fired the bottle, and that light's still red!
+avi/case_apu_fire_bottle_did_not_help;gohip;3;APU fire bottle did not help;APU fire! It shut down, I fired the bottle, and that light's still red!
 avi/apufire;gohip;2;APU fire light flickers;The APU fire light comes on for a second, goes out, and comes on again. No bell.
 avi/apufire;d;3;APU fire warning on the way down;APU fire! We only started it early to save time!
 # --- runways and taxiways closed for a while, and winter work
@@ -1235,7 +1237,7 @@ fir;p;2;Forgotten laptop smoking;The cleaners have found a laptop down the side 
 fir;oh;3;Fire behind a side panel;Captain, the side panel at row {row} is burning! I'm holding the extinguisher on it, and it keeps coming back!
 # --- another aircraft around us is in trouble
 haz/mayday;d;3;Mayday ahead of you;Break, break! I've got a mayday right in front of you, with an engine on fire. They're number one now, and everybody else has to wait!
-haz/mayday;d;3;Fuel emergency behind you;The flight behind you has just declared a fuel emergency, and I have to bring them in first. I need you out of the way, please!
+haz/fuel_priority;d;3;MAYDAY FUEL behind you;The aircraft behind you has declared MAYDAY FUEL. I'm giving them priority. Expect vectors to take you out of the sequence.
 haz/mayday;d;2;Medical emergency behind you;The flight behind you has somebody very ill on board. I'd like to let them pass you. It'll cost you a few minutes.
 haz/blocked!final%nose;d;3;Runway blocked in front of you;Go around, go around! The aircraft ahead of you has lost its nose gear, and it's lying in the middle of the runway!
 haz/blocked!final%tyre;d;2;Tyre burst in front of you;The aircraft ahead of you burst a tyre on landing, and there's rubber all over the runway. I can't let you land yet.
@@ -1245,7 +1247,7 @@ haz/mayday;d;2;Bird strike ahead of you;The flight ahead of you hit a flock of b
 haz/mayday;d;3;Two emergencies at once;I've got two emergencies at the same time, and only one runway. You're the healthy one, captain. Can you help me out?
 haz/mayday;d;2;Flap problem ahead of you;The aircraft ahead of you can't get its flaps out. It comes in very fast, needs all of the runway, and hot brakes will be next.
 dst/mayday;cr;2;Emergency on its way to your destination;Another flight is on its way to {dest} with one engine shut down. They'll get there just before you, and nobody lands until they're down.
-dst/mayday;cr;3;Accident on landing at your destination;An aircraft has slid off the runway at {dest}. They're all out, but the airport takes nobody at the moment. How long can you wait?
+dst/runway_recovery;cr;3;Accident on landing at your destination;An aircraft has slid off the runway at {dest}. They're all out, but the airport takes nobody at the moment. How long can you wait?
 haz/clearaway;cr;3;Emergency descent above you;Turn, turn now! There's an aircraft above you that has lost its cabin pressure, and it's coming down right through your altitude!
 haz/clearaway;cr;2;Aircraft drifting down ahead of you;The one in front of you has lost an engine, and it can't stay up here. It's going to drift down through your level.
 haz/clearaway;cr;2;Silent aircraft near you;There's an aircraft near you that hasn't answered anybody for {min} minutes. Two fighters are on their way to it. I want you well clear of it.
@@ -1269,7 +1271,7 @@ gnd/giveway;i;2;Emergency lands right behind you;There's an emergency two minute
 # --- 4.1.0: things in the way on final, silent controllers, lost systems, and places on the map
 haz/goround!final%slow;d;2;Slow to leave the runway;The one before you has landed, but it's in no hurry to leave the runway. Expect a late clearance.
 haz/goround!final%cross;d;3;Somebody crosses your runway;There's an aircraft crossing your runway, right now, and I never cleared it! Get ready to go around!
-haz/goround!final%stopped;d;2;Stopped on your runway;The one before you has stopped, right in the middle of the runway. They can't agree on which exit to take.
+haz/goround!final%stopped;d;2;Stopped on your runway;The one before you has stopped, right in the middle of the runway. They seem to have some kind of issue.
 haz/goround!final;d;2;Car on your runway;There's a car on your runway. It's looking for something, and it isn't listening to me.
 haz/goround!final%lined;d;2;Lined up without permission;Somebody's just lined up on your runway. I said hold short, and they said thank you.
 haz/goround!final;d;2;Too close behind the other one;You're catching up with the one before you. It's a lot slower than it told me.
@@ -1302,7 +1304,7 @@ haz/ilsoff;d;2;Landing system switched off;The landing system of your runway has
 haz/ilsoff;d;2;Glide path to the car park;Please don't trust the glide path. The last two crews say that it leads straight to the car park.
 dst/ilsoff;cr;2;No landing system at the destination;They're repairing the landing system at {dest}, all week. It was in the papers, on page forty.
 avi/datalink;r;2;Data link logged off;The data link has just logged off, all by itself. No more text messages with ATC. We'll have to talk to people again.
-avi/datalink;r;2;Clearance for somebody else;We've just got a clearance over the data link, for an aircraft that isn't us. So who's got ours?
+avi/case_clearance_for_somebody_else;r;2;Clearance for somebody else;We've just got a clearance over the data link, for an aircraft that isn't us. So who's got ours?
 # --- off the runway or the taxiway: our own aircraft (!side, !end, !verge: by themselves only when it has really happened), and others
 haz/excursion!side;ohi;3;Off the side of the runway;You're off the runway! I can see you in the grass, at a very odd angle. Is everybody all right in there?
 haz/excursion!side;ohi;3;Skidded into the grass;That was a long slide! You're beside the runway, and it looks soft where you are. Do you need help?
@@ -1318,14 +1320,14 @@ gnd/giveway;g;2;Only way out is blocked;An aircraft has slid off the taxiway, ri
 gnd/giveway@runway%overrun;h;3;Overran while you were waiting;Hold position! The one that's just landed didn't stop in time. It's in the grass at the other end, and the fire trucks need your runway.
 haz/blocked!final%beside;d;3;Slid off in front of you;Go around, please! The one before you has slid off the side of the runway, and one of its wings is still over it!
 haz/blocked!final%overrun;d;3;The one before you did not stop;Go around! The one before you has gone past the end of the runway, and there are fire trucks all over it!
-haz/mayday;d;3;Runway excursion ahead of you;The flight ahead of you has gone off the side of the runway. They're all getting out, and nobody lands here for now.
+haz/runway_recovery;d;3;Runway excursion ahead of you;The flight ahead of you has gone off the side of the runway. They're all getting out, and nobody lands here for now.
 haz/mayday*rain;d;2;Slid on the wet runway;It's very wet down here, and the last one slid a long way. It's standing with its nose in the grass, and they're thinking about how to get it out.
-dst/mayday;cr;2;Overrun at your destination;An aircraft has run past the end of the runway at {dest}. It's only its pride that's hurt, but the runway's closed until it's gone.
+dst/runway_recovery;cr;2;Overrun at your destination;An aircraft has run past the end of the runway at {dest}. It's only its pride that's hurt, but the runway's closed until it's gone.
 # --- another aircraft in our way on the taxiway, and it is really there
 gnd/inway%facing;oi;2;Somebody comes the other way;There's an aircraft coming towards you on your taxiway. One of you has got the map upside down, and I don't think it's you.
-gnd/inway%facing;oi;2;Face to face;Hold position, please! The one in front of you was meant to turn the other way. Now you're looking each other in the eye.
+gnd/inway%facing;oi;2;Face to face;{other}, stop, stop! Hold your position. ... {you}, hold position, please. The one in front of you was meant to turn the other way. Now you're looking each other in the eye.
 gnd/inway%facing;oi;2;Left is the other left;I told them to turn left. They've turned left, but it was their other left. Please stop where you are.
-gnd/inway%facing;i;2;New here, and lost;That's a crew on their first visit to our airport, and they've met you head-on. They're very sorry, and very much in your way.
+gnd/inway%facing;i;2;New here, and lost;The crew opposite you took a wrong turn. It's their first visit here.
 gnd/inway%stalled;oi;2;Stopped half a length too early;The one ahead of you has turned off and stopped, half a length too early. There's a van broken down in front of its nose, and its tail's still on your side of things.
 gnd/inway%across;oi;2;Waits with its tail out;There's an aircraft waiting for a stand, just around the corner. It hasn't noticed that its tail's in your way.
 gnd/inway%across;oi;2;One thing left to read;The one ahead has stopped in the middle of the turn to finish a checklist. You can't get past its tail, so please hold position.
@@ -1385,15 +1387,15 @@ avi/seen;i;2;A wheel is glowing;This is {behind}. One of your wheels is glowing.
 avi/seen;g;2;Ladder at your engine;This is {beside}. Somebody's left a ladder against your engine {eng}. You'll want to ask for it before you start.
 avi/seen;gp;2;Suitcase on the wing;This is {beside}. There's a suitcase lying on your {side} wing. No, I don't know how, either.
 avi/seen;gp;2;Pushchair in the hold door;This is {beside}. One of your hold doors is open, and there's a pushchair looking out of it.
-avi/seen;g;2;Cover still on;This is {beside}. There's still a red cover on one of the little tubes at your nose. You might want to see your speed later.
+avi/seen;g;2;Cover still on;We can see a red cover on one of the probes near your nose.
 avi/seen;p;2;Feather in the wing;This is {beside}. There's something stuck in the front of your {side} wing. It looks like a feather, and I'd like to see the bird that goes with it.
-avi/burnt;oi;2;Smell of burnt rubber behind you;This is {behind}. It's smelled of burnt rubber in here ever since we've been behind you. Is that you?
+avi/burnt;oi;2;Smell of burnt rubber behind you;This is {behind}. We've smelled burnt rubber since we joined the queue behind you. Have you noticed anything?
 avi/smell;oi;1;Old socks behind you;This is {behind}. It smells of old socks in our cockpit, and we've both checked ours. Could it be yours?
 avi/bird;oi;1;Passenger on your tail;This is {behind}. You've got somebody sitting on your tail, with feathers. And no, it isn't leaving.
 # --- roadworks, see companion/roadworks.py
 # Planned works are known long before (user, 2026-12-27): first a notice at the gate, or on the way for the destination, then the works themselves. See &... above
 dis/notice&taxi;g;1;NOTAM: roadworks on the taxiways;There's a NOTAM for today, captain. They're repairing one of the taxiways between your stand and the runway. If it's on your way, you'll have to wait for them.
-dis/notice&taxi;cr;1;NOTAM: roadworks at the destination;I've got a NOTAM for {dest}. They're working on the taxiways there, with a digger and a roller. You may have to wait for them after landing.
+dis/notice&taxi;cr;1;NOTAM: roadworks at the destination;I've got a NOTAM for {dest}. They're working on the taxiways there, with a truck and a roller. You may have to wait for them after landing.
 dis/notice&beside;g;1;NOTAM: works beside the taxiway;Something for your briefing, captain. There are works beside one of the taxiways today. Aircraft can pass, but wing tips come close.
 dis/notice&beside;cr;1;NOTAM: works beside a taxiway there;A NOTAM for {dest}: they're digging beside one of the taxiways, and there's a narrow part. Keep an eye on your wing tips when you taxi in.
 dis/notice&runway;g;1;NOTAM: works on the runway;They've planned works on the runway for today, captain. It should be open again before you get there. But I've heard that before, so don't be surprised if you have to wait.
@@ -1404,17 +1406,58 @@ gnd@taxiway;oi;2;Hole in your taxiway;Stop, please! Somebody's just found a hole
 gnd@taxiway;oi;2;Drain cover is missing;Hold position, please. The crew ahead of you has just told me that a drain cover is missing beside the centre line. Nobody had noticed. We're sending somebody.
 gnd@taxiway;oi;2;Stones on your taxiway;Please stop. A truck's just lost some stones on your taxiway, and the driver hasn't noticed. We'll have them swept up.
 gnd/sweep@runway;go;2;Piece of metal on the runway;The last crew has just seen a piece of metal on the runway. Nobody knows who's lost it. The runway's closed until {until}, while airport ops look for it.
-gnd/sweep@runway;go;2;Runway surface is coming loose;The last crew has just reported that pieces of the runway surface are coming loose. Airport ops are having a look. It's closed until {until}.
+gnd/sweep@runway;go;2;Runway surface is coming loose;Airport operations is inspecting the damaged surface. The runway is closed until {until}.
 gnd/roadworks%works&taxi;oi;2;Roadworks on your taxiway;Those are the roadworks from the NOTAM, right in front of you. They've closed the whole taxiway. Hold position, please. I'll find out how long they still need.
-gnd/roadworks%works&taxi;oi;2;Digger on your taxiway;There's the digger that we've been warned about, and it's still busy with that cable. Please stop where you are, and I'll ask them to move.
+gnd/roadworks%works&taxi;oi;2;Cable works on your taxiway;They are still working on a cable crossing. Please stop while I ask the foreman to make room.
 gnd/roadworks%works&taxi;oi;2;Roadworks take longer than planned;The works from the NOTAM should be over by now, but they're still on your taxiway. Hold position, please. I've got the works office on the other line.
 gnd/roadworks%works&taxi;oi;2;Taxiway is being repaired;You've read about it: they're repairing the taxiway ahead of you. They've promised to let you through. Hold position until they've cleared it, please.
 gnd/roadworks%works&taxi;oi;2;Roadworks have moved on;The roadworks from the NOTAM have moved on to the next part, and that's your taxiway. Please hold position while they make room.
 gnd/narrow%narrow&beside;oi;1;Roadworks beside your taxiway;Here are the roadworks from the NOTAM, beside your taxiway, with barriers along the edge. Your wing goes past them, but only if you stay on the centre line.
 gnd/narrow%narrow&beside;oi;1;Machines next to your wing tip;Watch your wing tip, please. The workers and machines from the NOTAM are right beside the taxiway ahead. They know that you're coming.
-gnd/narrow%narrow&beside;oi;1;Digging for a cable beside you;They're still digging for that cable from the NOTAM, right beside your taxiway. Please go past slowly, there are people on foot.
+gnd/narrow%narrow&beside;oi;1;Digging for a cable beside you;They're digging for a cable beside the taxiway, in the work area we told you about. Please pass slowly.
 gnd/rwyworks%rwyworks&runway;o;2;Runway closed for roadworks;The runway's still closed for the works from the NOTAM. There's a big white cross on it, and a digger behind that. I'll ask how long they need.
 gnd/rwyworks%rwyworks&runway;o;2;Works on the runway take longer;The works on the runway should have been over an hour ago. You've read about them, and they're still out there. Nobody departs until they've gone.
 gnd/rwyworks%rwyworks&runway;o;2;New lights for the runway;They're still putting the new lights into the runway, as announced, and it's closed for that. They say that it'll look beautiful.
-haz/goround!final%latework&late;d;3;Workers still on your runway;The workers from the NOTAM are still on your runway! They should have left before you came. Get ready to go around!
+haz/goround!final%latework&late;d;3;Workers still on your runway;Workers and equipment are still on the runway. Prepare for a missed approach.
 haz/goround!final%latework&late;d;2;Roller on your runway;The runway works should be over by now, but there's still a road roller out there, and it isn't the fastest one. They're packing up as quickly as they can.
+haz/fuel_advisory;d;2;Minimum fuel advisory behind you;The flight behind reports MINIMUM FUEL. No emergency declared. Can you accept a short delay to let them through?
+haz/launch!launch%rocket;A;1;Rocket launch in sight;A rocket is due to lift off from {pad} in about ninety seconds. It's {where}. You're currently outside the launch corridor.
+haz/launch!launch%rocket;gopi;1;Rocket launch from the ground;Launch advisory. A rocket is due to lift off from {pad} in ninety seconds. That's {where}.
+haz/falling%meteor;Agopi;1;Meteor burns up in the sky;Did you see that? Something burned right across the sky, broke into sparks and just faded away! There's still a trail of smoke up there.
+haz/impact%impact;Agopi;2;Meteorite comes down;A meteor just crossed the sky. I lost sight of it near the ground. Possible impact.
+haz/falling%reentry;Agopi;1;Satellite breaks up;Something is breaking up on re-entry. I can see several bright fragments. It could be a satellite.
+haz/missiles!conflict%raid;Agopi;2;Missiles in the air;All stations, missile activity reported over {zone}. Air defence is responding. {shut}
+haz/missiletest!conflict%splash;Agopi;2;Missile test over the sea;All stations, an unannounced missile test has been reported over {zone}. {shut}
+haz/goround!final%xdepart;d;3;Take-off on the crossing runway;{other}, stop immediately! I say again, stop immediately! ... {you}, traffic rolling on the crossing runway. No response from the crew. Prepare for a missed approach.
+haz/goround!final%xarrive;d;3;Landing on the crossing runway;{other}, go around! Wrong runway. I say again, go around! ... {you}, traffic landing on the crossing runway. No response from the crew. Prepare for a missed approach.
+gnd/crosswait%gdepart;h;2;Take-off across your runway;{other}, stop immediately! That clearance was for another aircraft. ... {you}, hold position. Traffic rolling on the crossing runway.
+gnd/crosswait%garrive;h;2;Landing across your runway;{other}, go around! You're lined up with the wrong runway. ... {you}, hold position. Traffic landing on the crossing runway.
+haz/goround!final;d;3;Drones over your runway;I've got drones over your runway, three of them, right over the touchdown zone! Get ready to go around!
+gnd/drones;oh;2;Drones over the airport;Stop where you are, please. There are drones over the airport, three of them. Everything stands still until they're gone.
+gnd/drone_stop;g;1;Departures stopped by drones;Nobody leaves for now. Somebody's flying a drone near the end of the runway, and the police are looking for them.
+haz/dronehit;cd;3;Drone hit the wing;Something's just hit us! I saw it: a drone, on the {side} wing! There's a dent in the leading edge!
+haz/dronehit;cd;3;Drone went into an engine;That was a drone, and it went straight into engine {eng}! The vibration's going up!
+haz/dronehit!final;d;3;Drone strike on the approach;We've just hit a drone! It came from below, and it hit the nose! I can still see the runway!
+tec/drone_marks;p;2;Marks of a drone found;We found a scrape on the fuselage and a small propeller fragment in the flap. Did anyone report a possible drone strike?
+haz/balloon%balloonpass;cd;2;Runaway hot air balloon;Is that a hot air balloon? Over there, on the {side}! There's a torn rope hanging down, and nobody's in the basket!
+haz/goround!final%balloonfinal;d;2;Balloon in your approach;There's a hot air balloon drifting across your approach, with nobody on board. It broke loose from a festival. Get ready to go around!
+gnd/balloon%balloonfield;goh;1;Balloon over the airport;An unmanned balloon has broken loose over the airfield. We've sent a police helicopter to keep an eye on it.
+gnd/balloon_field%balloonsfield;goh;2;Balloons over the airport;Several unmanned hot air balloons have broken free from a nearby festival and are drifting across the airfield. Tower is monitoring them. A police helicopter is on its way.
+haz/balloon_pass%balloonspass;cd;2;Runaway balloons;Several balloons off our {side}, Captain.
+dis/strike_slot;g;2;Controllers on strike today;The controllers are on strike, and only one in three has come to work. Everybody gets a new departure time. Ours is {min} minutes later, for now.
+gnd/solo_tower;o;1;One controller for everybody;Good day from the only controller in the tower. The others are on strike, so I'm ground, tower and delivery. Please be patient, and please speak one at a time.
+dst/strike_one;cr;2;Strike leaves one runway open;There's a strike at {dest}. They've got enough controllers for one runway, and everybody wants it. Expect a delay of {min} minutes.
+dst/strike_one;d;2;Long gaps on the approach;Approach control at {dest} is short-staffed. One controller is handling arrivals with ten miles between aircraft. Expect delays.
+dis/strike_route;r;2;Strike closes the airspace ahead;A strike will close a sector on our route through the {fir} FIR within the hour. Dispatch is checking alternatives.
+dis/strike_route;g;2;Airspace closed by a strike;A sector on our planned route is closed for the day because of a strike. Dispatch is checking alternatives.
+dst/strike_shut;cr;3;Strike shuts the destination;Routine arrivals at {dest} stop in {min} minutes because of the strike. We're checking whether any exceptions apply.
+haz/beached!final%beached;d;2;Cruise ship under your approach;Now for something unusual: a cruise ship has run aground, right under your approach. You'll pass well above it, but please don't come in any lower than usual.
+haz/beached!final%beached;d;1;Holiday ends on the sandbank;That cruise ship is aground off the coast beneath your approach. The runway is clear. The ship's captain apparently wanted to be closer to the beach.
+tec/ramp_contact;gp;2;Belt loader dented the cargo door;Captain, the belt loader came in too fast. There's a dent in the frame of the cargo door, about as wide as my hand.
+tec/ramp_contact;gp;2;Baggage tractor clipped an engine;One of our baggage tractors cut the corner and scraped along the cowling of engine {eng}. The driver's all right. The cowling isn't.
+tec/ramp_contact;gp;2;Fuel truck touched the wing;The fuel truck's platform has touched the underside of your {side} wing. We've stopped the fuelling, and nothing's leaking that we can see.
+tec/ramp_contact;gp;2;Stairs pushed against the fuselage;The {stair_end} stairs rolled the last metre by themselves and pushed against the fuselage. There's a scrape below the sill, and the paint's gone.
+tec/ramp_contact;gp;2;Power unit rolled into the nose gear;The ground power unit rolled into the nose gear and is still resting against it.
+tec/ramp_contact;gp;2;Truck backed into the tail;The water truck has backed into your tail. Not fast, but we all heard it.
+gnd/darkwait%darkwait;h;2;Lights on your runway have failed;A section of the runway edge lights has failed. Hold position. Airfield maintenance is investigating.
+haz/darkfinal!final%darkfinal;d;2;Dark runway ahead of you;A section of the runway edge lights has failed. Advise whether you intend to continue or go around.

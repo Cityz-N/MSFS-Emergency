@@ -2,7 +2,7 @@
 
     python -I build/build_sounds.py [--download]
 
-Recordings: BigSoundBank.com, Joseph Sardin, CC0 (public domain). Generated here: chimes, the American siren and the sound of a fire.
+Recordings: BigSoundBank.com, Joseph Sardin, CC0 (public domain). Generated here: the message tone, the American siren and the sound of a fire.
 """
 import math
 import site
@@ -137,6 +137,25 @@ SOFT = ((1, 1.0), (2, 0.4), (3, 0.28), (4, 0.12), (5, 0.07))
 HORN = ((1, 0.8), (2, 1.0), (3, 0.7), (4, 0.45), (5, 0.3), (6, 0.18), (7, 0.1))
 
 
+ELECTRONIC = ((1, 1.0), (2, 0.10), (3, 0.34), (4, 0.05), (5, 0.17), (7, 0.08))
+
+
+def charge(sec, lo, hi, n=1, up=0.55):
+    """The pitch of a North American electronic siren: it shoots up and gets slower towards the top, and falls the same way (user, 2026-12-29: the old ones sounded terrible)."""
+    x = (np.arange(int(sec * SR)) / SR * n / sec) % 1.0
+    a, k = np.where(x < up, x / up, (x - up) / (1 - up)), 2.6
+    rise = (1 - np.exp(-k * a)) / (1 - math.exp(-k))
+    y = lo * (hi / lo) ** np.where(x < up, rise, 1 - rise)
+    w = int(0.012 * SR)                     # no corner at the top
+    return np.convolve(np.concatenate((y[-w:], y, y[:w])), np.ones(w) / w, "same")[w:-w]
+
+
+def horn(x):
+    """Out of the loudspeaker in the grille: nothing low, nothing very high."""
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    return np.fft.irfft(np.fft.rfft(x) / (1 + (380.0 / np.maximum(f, 1.0)) ** 3) / (1 + (f / 3400.0) ** 4), len(x))
+
+
 def sweep(sec, lo, hi, n=1):
     """Up and down n times: slow for the wail, fast for the yelp."""
     t = np.arange(int(sec * SR)) / SR
@@ -215,12 +234,11 @@ def main():
             save(name, x, 0.6)
         else:
             save(name, loop(x, span, name == "ambulance"), 0.8)
-    save("wail", siren(sweep(4.6, 550, 1350), SOFT, 1), 0.7)                # North America
-    save("yelp", siren(sweep(3.2, 600, 1400, 9), SOFT, 2), 0.7)
+    save("wail", horn(siren(charge(5.2, 640, 1420), ELECTRONIC, 1)), 0.7)                # North America
+    save("yelp", horn(siren(charge(3.0, 680, 1420, 10), ELECTRONIC, 2)), 0.7)
     save("pinpon", siren(tones(435, 488, 0.55, 4), HORN, 3), 0.7)           # town fire engine: the French two-tone horn
     save("hilo", siren(tones(660, 880, 0.32, 6), SOFT, 4), 0.7)             # command car
-    save("chime", mix((0, tone(587.3, 1.6, 0.5)), (0.55, tone(466.2, 2.0, 0.6))), 0.6)                           # cabin call
-    save("urgent", mix(*[(i * 0.5, tone(f, 1.2, 0.35)) for i, f in enumerate((587.3, 466.2, 587.3, 466.2))]), 0.7)     # cabin emergency call
+    # chime and urgent are not made here: they are the user's own sound
     save("message", mix((0, tone(1046.5, 0.5, 0.12)), (0.14, tone(1318.5, 0.7, 0.16))), 0.5)                     # company message
     save("flames", burning(), 0.7)
     save("rotor", rotor(), 0.8)

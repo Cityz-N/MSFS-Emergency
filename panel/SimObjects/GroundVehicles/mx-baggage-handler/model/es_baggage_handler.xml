@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModelInfo version="1.1" guid="{1f24bc1c-f3d4-5532-b84e-be37ce62acf4}">
+	<LODS>
+		<LOD minSize="14" ModelFile="es_baggage_handler_LOD0.gltf"></LOD>
+		<LOD minSize="5" ModelFile="es_baggage_handler_LOD1.gltf"></LOD>
+		<LOD minSize="1.5" ModelFile="es_baggage_handler_LOD2.gltf"></LOD>
+		<LOD minSize="0.3" ModelFile="es_baggage_handler_LOD3.gltf"></LOD>
+	</LODS>
+	<Behaviors>
+		<Include ModelBehaviorFile="Asobo\Generic.xml"/>
+		<Component ID="ES_ROAD_MOVE"><UseTemplate Name="ASOBO_GT_Anim_Code"><ANIM_NAME>ES_ROAD</ANIM_NAME><ANIM_LENGTH>1457</ANIM_LENGTH><ANIM_CODE>(A:WAGON FRONT LINK ORIENTATION, number) near 9 == if{ (A:WAGON FRONT LINK ORIENTATION, number) 1 % 100 * 40 min 1417 + } els{ (A:WAGON FRONT LINK ORIENTATION, number) near 10 % 5.5 &gt; if{ (A:WAGON FRONT LINK ORIENTATION, number) near 10 % 6 - 2 * (A:WAGON FRONT LINK ORIENTATION, number) 1 % 5 * flr + 36 * (A:WAGON FRONT LINK ORIENTATION, number) 1 % 5 * 1 % 32 * + 1272 + } els{ (A:WAGON FRONT LINK ORIENTATION, number) near 10 % 2.5 &gt; if{ (E:SIMULATION TIME, second) 30 * 180 % 1086 + } els{ (A:WAGON FRONT LINK ORIENTATION, number) near 10 % 1.5 &gt; if{ (E:SIMULATION TIME, second) 30 * (A:WAGON FRONT LINK ORIENTATION, number) 450 * + 120 % 956 + } els{ (A:WAGON FRONT LINK ORIENTATION, number) near 10 % 0.5 &gt; if{ (A:WAGON FRONT LINK ORIENTATION, number) 1 % 0.4 / 26 * 920 + } els{ (E:SIMULATION TIME, second) 30 * (A:WAGON FRONT LINK ORIENTATION, number) 2000 * + 900 % } } } } }</ANIM_CODE></UseTemplate></Component>
+	</Behaviors>
+</ModelInfo>

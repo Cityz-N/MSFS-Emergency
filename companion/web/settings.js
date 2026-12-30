@@ -31,7 +31,23 @@ const mix = (a, b, t) => "#" + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - 
 const lum = (h) => { const c = rgb(h).map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 
-function preview(v, glass) {
+function popRules(p) {                                         // the sliders of the pop-up as styles; also in MEPanel.js
+  var pale = lum(p.ink || "#ffffff") < 0.2 ? "255, 255, 255" : "0, 0, 0", d = p.dark / 100, s = p.spread / 100, e = p.edge / 100, a = [], i, w = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
+  function one(x, y, blur, o) { a.push(x.toFixed(3) + "em " + y.toFixed(3) + "em " + blur.toFixed(3) + "em rgba(" + pale + ", " + (o * d).toFixed(3) + ")"); }
+  if (e && d) for (i = 0; i < 8; i++) one(w[i][0] * e, w[i][1] * e, 0, 1);
+  if (s && d) { one(0, 0, 0.06, 1); one(0, 0, 0.12, 1); one(0, 0.06, Math.min(0.19, s), 1); one(0, 0, s * 0.43, 0.85); one(0, 0, s, 0.7); }
+  i = a.slice(); a = [];                                       // the red and amber words: an outline as well, or they are lost over snow (2.4 of the 4.5 that small text needs)
+  if (s && d && e < 0.09) w.forEach(function (q) { one(q[0] * 0.09, q[1] * 0.09, 0, 1); });
+  a = a.concat(i); i = i.join(", ") || "none";
+  return { shadow: i, mark: a.join(", ") || "none", ground: function (c) { c = p.tint === "black" ? "#000000" : c; return "linear-gradient(90deg, " + c + " 0%, " + rgba(c, 0.45) + " " + p.length * 0.45 + "%, " + rgba(c, 0.13) + " " + p.length * 0.76 + "%, " + rgba(c, 0) + " " + p.length + "%)"; },       // the same colour down to nothing, and softly (measured in the simulator)
+    depth: p.depth / 100, wide: p.wide / 100 };
+}
+function preview(v, glass, pop) {
+  $("stage").className = "prev stage" + ["now", "before", "anim"].filter((k) => $("stage").classList.contains(k)).map((k) => " " + k).join("") + (pop.window === "clear" ? ` clear${pop.line === "off" ? " g-noline" : ""}` : "") + (pop.window === "clear" && lum(pop.ink) < 0.2 ? " inkdark" : "") + (pop.icon === "logo" ? " logo" : "");
+  $("stage").style.setProperty("--ink", pop.ink); $("stage").style.setProperty("--ink2", mix(pop.ink, "#8494ae", 0.2)); $("stage").querySelector(".p-peek").style.fontSize = 13 * pop.size / 100 + "px";
+  $("prev").classList.toggle("logo", pop.icon === "logo"); $("prev").style.setProperty("--logo", pop.logo);
+  const rules = popRules(pop), sty = $("stage").querySelector(".p-peek").style;
+  sty.setProperty("--shadow", rules.shadow); sty.setProperty("--mark", rules.mark); sty.setProperty("--ground", rules.ground("#ffc35c")); sty.setProperty("--depth", rules.depth); sty.setProperty("--wide", rules.wide + "em");
   const st = $("stage"), dot_ = st.querySelector(".p-icon"), peek = st.querySelector(".p-peek");                 // the pop-up as it comes in the simulator, in the same colours
   st.classList.toggle("glass", glass);
   dot_.style.background = rgba(v.icon_bg, v.icon_alpha); peek.style.backgroundColor = rgba(v.bg, v.alpha); peek.style.color = v.text;
@@ -42,7 +58,7 @@ function preview(v, glass) {
   p.querySelector("em").style.color = v.accent;
   btn.style.background = v.accent; btn.style.color = lum(v.accent) > 0.3 ? "#0b1020" : "#fff";
   icon.style.background = rgba(v.icon_bg, v.icon_alpha); icon.style.borderColor = mix(v.icon_bg, v.icon_fg, 0.35); icon.querySelector("svg").style.fill = v.icon_fg;
-  icon.title = "With vehicles out"; idle.title = "With nobody out"; idle.style.opacity = v.icon_idle;
+  icon.title = "With vehicles out"; idle.title = "With no event and nobody dispatched"; idle.style.opacity = v.icon_idle;
   $("hard").hidden = contrast(v.text, mix("#7a93ad", v.grad ? mix(v.bg, v.bg2, 0.5) : v.bg, v.alpha)) >= 3;
 }
 // the page itself in the colours of the panel's theme (solid: a page has nothing to show through)
@@ -66,7 +82,7 @@ function edit(k, v, done) {
 // ---------------------------------------------------------------- drawing
 const seg = (id, v) => all(`#${id} button`).forEach((b) => b.classList.toggle("on", b.dataset.v === v));
 const tick = (n, on) => { n.classList.toggle("on", !!on); n.setAttribute("aria-pressed", !!on); };
-const AWAY = [300, 400, 500, 625, 750, 950, 1200, 1500, 2000, 2500, 3000];
+const AWAY = [300, 450, 525, 600, 750, 950, 1200, 1500, 2000, 2500, 3000];
 const put = (n, v) => { if (document.activeElement !== n || n.type === "checkbox") { if (n.type === "checkbox") n.checked = !!v; else n.value = v; } };
 function render() {
   all("nav button").forEach((b) => { b.classList.toggle("on", b.dataset.view === view); b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false"); });
@@ -93,7 +109,16 @@ function render() {
     n.parentNode.querySelector("b").textContent = n.value + (k === "grad_dir" ? "°" : "%");
   });
   $("grad").checked = !!v.grad; $("gradBox").hidden = !v.grad; $("reset").hidden = !L.edited;
-  preview(v, L.glass);
+  const pop = { ...L.pop, ...((held && held.pop) || {}) };
+  all("[data-pop]").forEach((n) => n.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === pop[n.dataset.pop])));
+  $("popMore").hidden = pop.window !== "clear"; $("popLogo").hidden = pop.icon !== "logo"; all(".ofRound").forEach((n) => { n.hidden = pop.icon === "logo"; });
+  all("[data-ink]").forEach((n) => { if (n.value !== pop[n.dataset.ink]) n.value = pop[n.dataset.ink]; });
+  all("[data-pn]").forEach((n) => {
+    const k = n.dataset.pn; n.value = pop[k];
+    n.parentNode.querySelector("b").textContent = k === "edge" || k === "wide" || k === "spread" ? (pop[k] ? (pop[k] * 0.13).toFixed(1) + " px" : "none") : pop[k] + "%";
+  });
+  document.querySelector('[data-of="dark"]').hidden = !pop.spread && !pop.edge; document.querySelector('[data-of="length"]').hidden = !pop.depth; document.querySelector('[data-of="wide"]').hidden = pop.line === "off";
+  preview(v, L.glass, pop);
 
   garage(S.vehicles);
   voice(S.voice);
@@ -101,7 +126,7 @@ function render() {
   seg("how", c.instant ? "1" : "0"); seg("flames", !c.flames ? "off" : c.air ? "air" : "ground");
   $("awayRow").classList.toggle("dim", c.instant); $("away").disabled = c.instant;
   if (!awayHeld) { $("away").value = AWAY.reduce((q, x, i) => Math.abs(x - c.away) < Math.abs(AWAY[q] - c.away) ? i : q, 0); $("away").nextElementSibling.textContent = c.away + " m"; }
-  seg("livery", c.livery);
+  seg("livery", c.livery); seg("region", c.region || "");
   all("[data-c]").forEach((n) => n.tagName === "BUTTON" ? tick(n, c[n.dataset.c]) : put(n, c[n.dataset.c]));
   all("[data-r]").forEach((n) => { if (n !== render.moving) n.value = c[n.dataset.r]; n.parentNode.querySelector("b").textContent = n.dataset.r === "gap" ? n.value + " m" : n.value === "0" ? "Off" : n.value + "%"; });
   put(document.querySelector('[data-c="metar"]'), P.metar); put(document.querySelector('[data-c="hold_keys"]'), P.hold_keys);
@@ -293,6 +318,13 @@ const click = (id, f) => $(id).addEventListener("click", f);
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) { view = b.dataset.view; history.replaceState(null, "", "#" + view); scrollTo(0, 0); render(); if (view === "trouble") check(); if (view === "positions") places(); } });
 all("nav button").forEach((b) => { b.title = b.querySelector("span").firstChild.textContent; b.setAttribute("aria-label", b.title); });
 click("theme", (e) => { if (e.target.dataset.v) act({ cmd: "look", theme: e.target.dataset.v }); });
+all("[data-pop]").forEach((n) => n.addEventListener("click", (e) => { if (e.target.dataset.v) act({ cmd: "look", pop: { [n.dataset.pop]: e.target.dataset.v } }); }));
+const popEdit = (k, v, done) => {                                // the same as edit(), for the pop-up
+  held = { ...(held || {}), pop: { ...((held && held.pop) || {}), [k]: v } }; render();
+  if (done) act({ cmd: "look", pop: { [k]: v } }).then(() => setTimeout(() => { held = null; }, 200));
+};
+all("[data-ink]").forEach((n) => { n.addEventListener("input", () => popEdit(n.dataset.ink, n.value)); n.addEventListener("change", () => popEdit(n.dataset.ink, n.value, true)); });
+all("[data-pn]").forEach((n) => { n.addEventListener("input", () => popEdit(n.dataset.pn, +n.value)); n.addEventListener("change", () => popEdit(n.dataset.pn, +n.value, true)); });
 click("reset", () => act({ cmd: "look", reset: true }));
 $("scale").addEventListener("input", () => { render.size = true; $("scaleV").textContent = $("scale").value + "%"; });
 $("scale").addEventListener("change", () => act({ cmd: "look", scale: +$("scale").value }).then(() => { $("scale").blur(); render.size = false; }));
@@ -317,7 +349,8 @@ all("[data-n]").forEach((n) => {
   n.addEventListener("input", () => edit(n.dataset.n, val())); n.addEventListener("change", () => edit(n.dataset.n, val(), true));
 });
 $("grad").addEventListener("change", () => edit("grad", $("grad").checked, true));
-click("livery", (e) => { if (e.target.dataset.v !== undefined) act({ cmd: "config", livery: e.target.dataset.v }); });
+click("region", (e) => { if (e.target.dataset.v !== undefined) act({ cmd: "config", region: e.target.dataset.v }); });
+  click("livery", (e) => { if (e.target.dataset.v !== undefined) act({ cmd: "config", livery: e.target.dataset.v }); });
 all("[data-c]").forEach((n) => n.tagName === "BUTTON" ? n.addEventListener("click", () => act({ cmd: "config", [n.dataset.c]: !S.config[n.dataset.c] })) : n.addEventListener("change", () => act({ cmd: "config", [n.dataset.c]: n.checked })));
 all("[data-r]").forEach((n) => {
   n.addEventListener("input", () => { render.moving = n; render(); });

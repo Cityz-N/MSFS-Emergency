@@ -5,8 +5,9 @@ import geo
 
 ROLES = {"ENGINEER": ("halt","point","radio","wave","pickup","case","hold","carry"),
          "ENGINEER2": ("halt","point","radio","wave"),
+         "ROAD": ("sort",),
          "HAZMAT": ("scan","mark","radio"),
-         "FIRE": ("feed","brace","retrieve"),
+         "FIRE": ("feed","brace","retrieve","over"),
          "MEDIC": ("lift","support","prepare"),
          "MEDIC2": ("lift","support","prepare"),
          "DOCTOR": ("lift","point"), "DOCTOR2": ("lift","point")}
@@ -123,6 +124,9 @@ def guides(e,dt):
         else:
             p.obj.hdg=geo.heading(q,nose)
             p.obj.state=pose(p,"halt" if s else "radio", .45+.07*math.sin(e.clock*2))
+        if s==0:
+            # Only the tug's nose guide wears the boom headset.
+            p.obj.state+=100
         p.obj.pos=q
 
 
@@ -147,13 +151,28 @@ def tick(e,dt):
                 for i,p in enumerate(p for p in u.crew if not p.prop):
                     if not p.way:
                         left=spill.closes-spill.covered
-                        act(p, "scan" if not i else "mark" if left>7 else "radio",
-                            min(1.,left/2)*(.55+.16*math.sin(left*1.7)))
+                        if getattr(p,"spill_id",None)!=id(spill):
+                            p.spill_id,p.reached=id(spill),spill.covered
+                        elapsed=spill.covered-p.reached
+                        if i and left<=7:
+                            act(p,"radio",(7-left)/7)
+                        else:
+                            # Approach and withdraw through the ends of the crouch clip.
+                            middle=.5+.09*math.sin(elapsed*1.7)
+                            until=left-(7 if i else 0)
+                            phase=middle*min(1.,elapsed/1.8)
+                            act(p,"mark" if i else "scan",1-(1-phase)*min(1.,until/2))
     if command:
         lead=command.crew[0]
         if not lead.way and not lead.prop:
-            target=next((u for u in e.units if u.kind in ("engine","hazmat","ambulance","crash") and not u.leaving and not u.hidden),None)
-            focus=(target.obj.id if target else None, bool(e.rescue.on))
+            teams=[u for u in e.units if u.kind in ("engine","hazmat","ambulance","crash")
+                   and not u.leaving and not u.hidden and not u.obj.dead]
+            # Prefer the same incident and keep the assignment while it is valid.
+            target=min(teams,key=lambda u:(command.event is not None and u.event!=command.event,
+                       u.moving, u is not getattr(lead,"assigned",None),geo.dist(lead.obj.pos,u.pos)),default=None)
+            lead.assigned=target
+            focus=(target.obj.id if target else None, bool(e.rescue.on),
+                   len(e.rescue.search),len(e.rescue.medical))
             if getattr(lead,"brief",None)!=focus:
                 lead.brief,lead.since=focus,e.clock
             lead.face=geo.heading(lead.obj.pos,target.pos if target else e.pos)
@@ -178,6 +197,15 @@ def tick(e,dt):
                 # One that stays there does not hold them up for its whole service.
                 p.kept=getattr(p,"kept",0.)+dt if near else 0.
                 p.hold=near and p.kept<ON_FOOT
+            if hasattr(p,"signal_face"):
+                if p.way or getattr(p,"ack",0)<=e.clock or p.driver.obj.dead:
+                    if not p.way:
+                        p.face=p.signal_face
+                    del p.signal_face,p.driver
+                else:
+                    p.face=geo.heading(p.obj.pos,p.driver.pos)
+                    if getattr(p,"signalling",-1)>e.clock:
+                        p.face=(p.face+18*math.sin(2.4*e.clock))%360
             if p.hold or getattr(p,"signalling",-1)>e.clock:
                 act(p,"halt",.5)
                 p.ack=e.clock+1.3

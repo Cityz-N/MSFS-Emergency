@@ -232,6 +232,18 @@ h2 + .state > :nth-child(-n+3) { padding-top: 0; }
 .stage.glass .p-icon { background-image: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 55%); }
 .stage.before .p-icon { border-color: #5e5e5e; background: #3d3d3d; opacity: .45; } .stage.before .p-icon svg { fill: #c8c8c8; } .stage.before .p-peek { visibility: hidden; }
 .stage.anim.now .p-icon { animation: bounce .7s ease-out 2; } .stage.anim.now .p-peek { animation: slide .25s ease-out 1; }
+.row.fine { padding-left: 14px; } .row.fine > span { color: var(--muted); font-size: .93em; }
+.seg.slim.many { flex: 1 1 100%; flex-wrap: wrap; } .seg.many button { flex: 1 1 30%; }
+/* the transparent pop-up and the symbol alone, as in the panel */
+.row.ofRound[hidden], label.ofRound[hidden] { display: none; }
+.stage.clear .p-peek { border: 0; border-radius: 0; background: none !important; color: var(--ink) !important; text-shadow: var(--shadow); --side: #ffc35c; padding-left: 14px; }
+.stage.clear .p-peek::before { content: ""; position: absolute; inset: 0; z-index: 0; background: var(--ground); opacity: var(--depth); }
+.stage.clear .p-peek::after { content: ""; position: absolute; left: 0; right: auto; top: 0; bottom: 0; width: var(--wide); border-radius: 1em; background: var(--side); }
+.stage.clear.g-noline .p-peek::after { display: none; }
+.stage.clear .p-peek > * { position: relative; z-index: 1; } .stage.clear .p-peek small { color: var(--ink2); } .stage .p-peek small { font-size: .92em; } .stage.clear .p-peek small i { text-shadow: var(--mark); padding: 0; background: none; color: #ffc35c; font-weight: 600; }
+.stage.inkdark .p-peek small i { color: #8a5200 !important; }
+.logo .p-icon { background: none !important; border-color: transparent !important; } .logo .p-icon svg { fill: var(--logo) !important; stroke: rgba(0, 0, 0, .55); stroke-width: .8; transform: scale(1.35); overflow: visible; }
+.stage.logo .p-icon svg { fill: #e3262b !important; } .stage.logo.before .p-icon svg { fill: #fff !important; }
 @keyframes bounce { 0%, 55%, 100% { transform: none; } 30% { transform: translateY(-.75em); } 75% { transform: translateY(-.22em); } }
 @keyframes slide { from { opacity: 0; transform: translateX(-.8em); } }
 
